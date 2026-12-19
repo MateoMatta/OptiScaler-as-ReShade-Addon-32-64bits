@@ -28,3 +28,7 @@
 [submodule "external/Donut"]
 	path = external/Donut
 	url = https://github.com/NVIDIA-RTX/Donut.git
+[submodule "external/Probe-Diagnostics-ngx_dlss_demo"]
+	path = external/Probe-Diagnostics-ngx_dlss_demo
+	url = https://github.com/MateoMatta/Probe-Diagnostics-ngx_dlss_demo
+	branch = main
