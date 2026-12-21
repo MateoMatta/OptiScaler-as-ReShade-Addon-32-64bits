@@ -268,6 +268,10 @@ Do not use it with multiplayer or anti-cheat systems; compatibility and
 protection against bans are not guaranteed.
 
 ## HOW TO
+**- Connect to my Claude code with access to specific folders**
+```bash
+claude --resume 988636ed-da76-446a-843b-8d935cce6d94 --add-dir "$env:APPDATA\Code\User" --add-dir "$env:USERPROFILE\.copilot" --add-dir "G:\Otros ordenadores\Mi PC\Migracion PCSX2 - Archivos de Documentos - y Juegos - Otros - Backup\Documentos de proyecto Optiscaler wrapper reshade\Para Claude y-o la IA - Handover"
+```
 **I. Push changes in the NGX DLSS Demo**
 
 #General location from Optiscaler as ReShade Addon to access NGX DLSS Demo folder
@@ -326,6 +330,13 @@ cd C:\Users\USER\Documents\Optiscaler_as_ReShade_Addon\OptiScaler-as-ReShade-Add
 
 ## Credit
 This project uses [FreeType](https://gitlab.freedesktop.org/freetype/freetype) licensed under the [FTL](https://gitlab.freedesktop.org/freetype/freetype/-/blob/master/docs/FTL.TXT)
+
+### ReShade add-on research references (non-commercial)
+* **GITC-Uplift** ([ghostinthecamera/GITC-Uplift](https://github.com/ghostinthecamera/GITC-Uplift)): Copyright (c) 2026 Hussain Abdullah, MIT License (full text in `external/Probe-Diagnostics-ngx_dlss_demo/LICENSE.txt`). Three diagnostics in this fork are *inspired by* its ideas, with original code written for this project: tolerant `NVSDK_NGX_Parameter` readback with type fallbacks (`external/Probe-Diagnostics-ngx_dlss_demo/ngx_dlss_demo/NgxParamReader.h`, `event=ngx_param_readback`), motion-vector sanity limits (non-finite values and a ±2-canvas range, `event=mv_sanity`) and a reset-aware jitter-delta tracker (`event=jitter_delta`). No GITC-Uplift source file is copied or redistributed.
+
+* **iMMERSE / MartysMods Launchpad** ([martymcmodding/iMMERSE](https://github.com/martymcmodding/iMMERSE)): Copyright (c) Pascal Gilcher, all rights reserved (proprietary license, no redistribution). Consulted only as a conceptual reference for how a ReShade effect derives optical-flow motion vectors and normals from the depth buffer. **No iMMERSE code, shader or asset is copied, modified or redistributed by this repository.**
+
+These references are used for non-commercial research and interoperability analysis only. This notice is not legal advice; the respective licenses govern.
 
 ## Sponsors
 <table>

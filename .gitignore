@@ -441,3 +441,7 @@ CyberFSR/imgui.ini
 /OptiScaler/resource_build_commit.h
 /OptiScaler/misc/Telemetry.cpp
 /OptiScaler/misc/Telemetry.h
+
+# harness-runs/ directory for staging isolated runs of the diagnostic harness, 
+# so that local evidence runs do not dirty the Git status, without touching external/Probe-Diagnostics-ngx_dlss_demo in .gitignore
+harness-runs/

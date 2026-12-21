@@ -1,0 +1,176 @@
+# Etapa 1 (DX11 x64) — Mapa de recursos capturados y requisitos para Etapa 2
+
+Ambito: demo `external/Probe-Diagnostics-ngx_dlss_demo` (Sponza, 640x360 display, 320x180 render, DLSS Performance),
+RTX 5070, ReShade 6.8, `OptiScaler.addon64` como sonda. No generaliza a otros juegos, GPUs, APIs ni drivers.
+
+Leyenda: ✅✅ verificado por el harness V2 con evidencia en `harness-runs\run-*` · ⚙️ en investigacion · ⛔ no disponible en el demo.
+
+## Evidencia de esta entrega (2026-12-19)
+
+| Run | Selector | Resultado |
+|---|---|---|
+| `run-20261219-053529` | `-SceneJitterOnly -SceneCoverageCapture -ContinueOnError -FastExit` (con build Release x64 del addon y del demo) | PASS, `HARNESS_SUMMARY passed=1 failed=0`, ExitCode 0 |
+| `run-20261219-053554` | `-SceneSamplingOnly` | PASS, ExitCode 0 |
+| `run-20261219-053607` | `-CombinedOnly` | PASS, ExitCode 0 |
+| `run-20261219-053631` | `-ResizeDlssOnly` | PASS, ExitCode 0 |
+| `run-20261219-053644` | `-MultiSwapOnly` | PASS, ExitCode 0 |
+| `run-20261219-053706` | `-GpuPipelineOnly` | PASS, ExitCode 0 |
+
+Iteracion 3 (2026-12-19, HUD + iMMERSE; double-check 2x Sonnet, 0 FAIL):
+
+| Run | Selector | Resultado |
+|---|---|---|
+| `run-20261219-135623` | ciclo obligatorio (build addon + demo, scene-jitter con cobertura) | PASS, ExitCode 0 |
+| `run-20261219-135645` | `-HudOnly` (control negativo endurecido: changed_in_hud >= 99%, opaco+translucido = HUD) | PASS, ExitCode 0 |
+| `run-20261219-135210` / `135221` / `135243` / `135255` / `135315` | Sampling / Combined / ResizeDlss / MultiSwap / GpuPipeline | PASS, ExitCode 0 |
+
+Todos: `logger_shutdown dropped=0 ... truncated=0`, ReShade.log archivado identico byte a byte, 0 `status=error` en trazas.
+
+Iteracion 4 (2026-12-19, tecnicas inspiradas en GITC-Uplift; evidencia del worker, double-check pendiente al cierre de la iteracion):
+
+| Run | Selector | Resultado |
+|---|---|---|
+| `run-20261219-150923` / `150946` / `151007` / `151028` | `-SceneJitterOnly -SceneCoverageCapture` (4 seguidas, tras corregir MV del frame 1) | PASS, ExitCode 0 |
+| `run-20261219-151053` | `-CombinedOnly` | PASS, ExitCode 0 |
+| `run-20261219-151115` | `-ResizeDlssOnly` (ejercita `size_change`) | PASS, ExitCode 0 |
+| `run-20261219-151125` | `-HudOnly` | PASS, ExitCode 0 |
+| `run-20261219-151139` | suite por defecto (17 casos) | PASS, ExitCode 0 |
+
+Iteracion 4 — ciclo final (2026-12-19, GITC + D24; builds addon + demo + shaders):
+
+| Run | Selector | Resultado |
+|---|---|---|
+| `run-20261219-152543` | ciclo obligatorio (scene-jitter + cobertura + empates/limite) | PASS, ExitCode 0 |
+| `run-20261219-152606` / `152618` / `152640` / `152652` / `152712` / `152722` | Sampling / Combined / ResizeDlss / MultiSwap / GpuPipeline / Hud | PASS, ExitCode 0 |
+| `run-20261219-153205` | suite por defecto (17 casos) | `HARNESS_SUMMARY passed=17 failed=0`, ExitCode 0 (328 s) |
+| `run-20261219-152732` | suite por defecto, primer intento | interrumpido por el host (memoria baja); se conserva como evidencia, no cuenta como PASS |
+
+Demo compilado desde fuentes en `external/Probe-Diagnostics-ngx_dlss_demo/build` (CMake 4.4.4, VS 18, NGX SDK 310.9.16,
+NVAPI de `external/nvapi`); exe SHA-256 `2C88EB503694001D6D52F71E8DB7E326EFB6695B5312348F55A8F419B10012E0`.
+
+## Plan de arquitectura (2026-12-21)
+
+Revision unica con Fable 5.2 (arquitectura + auditoria adversarial + causas raiz), auditada por Opus y por double-check (2x Sonnet + 1 re-check, 0 FAIL):
+`ARCHITECTURE_PLAN.md` (criterios de salida de Etapa 1 D/C/K, hoja de ruta E1.1–E1.13 en etapas del tamano de un worker) y
+`STAGE2_CONTRACT_OUTLINE-IPC_BRIDGE_X86_TO_X64.md` (contrato de la Etapa 2, etapas S2.0–S2.6). Hallazgos clave verificados:
+el addon aun NO inicializa el nucleo de OptiScaler (`OptiScaler/dllmain.cpp:2868-2873`); `m_CameraPreviousMatrix` sin inicializar
+(`DemoMain.cpp:505`, usada en `:952`) es defecto confirmado y causa probable de los MV del frame 1; V2 puede pasar en vacio si DLSS
+no arranca (aserciones nuevas bajo `if ($evalInputs.Count)`); el harness no tiene timeout (4 runs colgados con stdout vacio);
+`harness-runs` ocupa ~29,3 GB.
+
+## E1.1 — Harness a prueba de cuelgues (2026-12-21) ✅✅
+
+- `unified-dx11-harness.ps1`: hijo con `-NoProfile -NonInteractive -InputFormat None`, stdin desde archivo vacio, `WaitForExit` con
+  `-TimeoutMinutes` (90 por defecto) / `-TimeoutSeconds`; al vencer escribe `harness-hang-<sello>.txt` (arbol de procesos + `harness-phase.log`)
+  y mata solo el arbol del hijo (exit 124). MSBuild `/nr:false`; busqueda del addon solo en `x64\Release`; staging sin los 8 exes historicos
+  (siguen en `bin`) y DLL > 1 MB por enlace duro.
+- V2: latidos en `results\harness-phase.log` (`v2_start`, `case_start`, `summary`).
+- Evidencia: `run-20261221-013546` (PASS, `logger_shutdown ... truncated=0`); control `run-20261221-013606` (`-TimeoutSeconds 1` →
+  volcado con powershell hijo + `ngx_dlss_demo.exe`, exit 124, sin procesos huerfanos); 30 ejecuciones seguidas `-HudOnly -FastExit`
+  → 30/30 `HARNESS_SUMMARY passed=1 failed=0`, 0 cuelgues; ~87 MB nuevos por run (antes ~350-1170 MB).
+- Double-check (Sonnet): R1–R6 PASS. ⚙️ `STAGING_SIZE`/`HARNESS_TIMEOUT` solo iban a consola → se persisten en E1.2.
+  ⚙️ La mitad "sin arreglo" del experimento de cuelgues no se corrio: la hipotesis de stdin (H1) sigue sin confirmar.
+
+## E1.2 — V2 sin PASS vacios (2026-12-21) ✅✅
+
+- V2: minimo de evaluaciones NGX por caso DLSS (6 por defecto; scene-jitter 68, resize 12, ...); `status=error` denegado por defecto en todo
+  el trace (lista de excepciones vacia); contrato/readback/MV_SANITY/JITTER_DELTA ya no se saltan si faltan entradas (caso DLSS sin entradas = FAIL);
+  razones de jitter exigidas (`first`, `size_change` en resize, `reset` en stencil/history/mode); regex del contrato acepta `inf`;
+  `event=trace_end lines=N write_failed=0` obligatorio como ultima linea; modo `-ReplayDir` (no lanza ni escribe).
+- Demo: `event=aa_fallback from=dlss to=temporal status=error` en los dos puntos de caida a TAA (`DemoMain.cpp` ~1256 y ~1931);
+  `OPTISCALER_DEMO_HIDE_DLSS=1` / `-DiagnosticHideDlss` lo fuerza para pruebas.
+- U: `unified-console.log` por run (STAGING_SIZE, ExitCode, tiempos); rechaza carpeta de run ya existente.
+- Evidencia: ciclo `run-20261221-020232`; selectores 020253/020305/020329/020339/020400/020411; suite 020423 `passed=17 failed=0`
+  (18 `logger_shutdown` limpios, 17 `trace_end`); control vivo 020157 (DLSS oculto → FAIL por `aa_fallback`, y sin esa linea FAIL por minimo NGX);
+  mutaciones de repeticion sobre copias → FAIL en cada una.
+- Double-check (Sonnet): R1–R8, C1–C7 PASS. ⚙️ `diag_frame=` (A12) diferido. ⚙️ margen minimo en scene-jitter (68 vs 72 observados).
+  ⚙️ FastExit muestra `trace_io_errors>0` (sondeo de archivo bloqueado; preexistente).
+
+## E1.3 — MV del frame 1: causa (2026-12-21) ✅✅
+
+- Arreglo: `m_CameraPreviousMatrix` inicializada (`DemoMain.cpp:506`) y vista previa = matriz actual cuando no hay vista previa valida (`:956`).
+  El borrado de MV del camino por defecto se mantiene. Nuevo interruptor `-diagnostic-no-mv-clear`, eventos `mv_sanity stage=pre_clear` /
+  `stage=post_render_mv` (tambien aparece `pre_clear` en el camino por defecto; la agregacion MV_SANITY los ignora), selector V2 `-Frame1MvOnly`
+  (caso `frame1-mv`, umbral `max_abs<=0.01`, en la suite por defecto → 18 casos).
+- A/B: sin arreglo 5/10 FAIL (`run-20261221-021815`…`021927`: 65504/28800, 65504/28800, 65504/27749, 159.5, 159.5; nonfinite=0 siempre);
+  con arreglo 10/10 PASS (`022127`…`022241`, `max_abs=0.001953`). **Confirmado con alta confianza** (p≈0,016), no prueba causal absoluta:
+  un solo par de binarios y lotes no intercalados. ⚙️ El umbral se subio de 0,001 a 0,01 **despues** de ver 0,001953 (redondeo 2^-9);
+  la basura queda >=16000x por encima.
+- Regresion: ciclo `022255` (MV_SANITY `frames=72 max_abs=0.001965`, identico a `run-20261219-152543`); selectores 022320/022330/022350/
+  022359/022419/022427 PASS; suite `022440` `passed=18 failed=0`; 47 logs `logger_shutdown` limpios, 48 traces con `trace_end write_failed=0`.
+- Double-check (Sonnet): R1–R5, C1–C4, C6 PASS; C5 diff de build UNVERIFIABLE (formulacion corregida aqui).
+
+## Recursos y parametros DLSS (punto del frame: justo antes de `NGX_D3D11_EVALUATE_DLSS_EXT`, `NGXWrapper.cpp`)
+
+Nuevo evento `event=ngx_dx11_eval_contract` (`TemporalDiagnostics.cpp: log_dlss_eval_contract`), una linea por evaluate
+muestreado. V2 exige una por cada `ngx_dx11_evaluate_inputs` del mismo frame, con render/jitter/motion_scale/reset identicos,
+proyeccion perspectiva finita y aspecto `m11/m00` igual al viewport (control negativo: aspecto invertido rechazado).
+Controles offline: contrato ausente, jitter alterado y `status=error` son rechazados.
+
+| Recurso / parametro | Estado en el demo | Evidencia | Requisito Etapa 2 (juego real) |
+|---|---|---|---|
+| Color, depth, motion vectors, output, exposure | ✅✅ presentes (ya verificados antes) | `ngx_dx11_evaluate_inputs`, `resource_contract` | Identificar los mismos 5 recursos por hooks NGX o heuristica de bindings |
+| Jitter, MV scale, reset, subrects | ✅✅ cruzados contra `evaluate_inputs` | `DLSS_EVAL_CONTRACT cross_checked=1` | Leer del juego; si no hay DLSS nativo, deducir de la proyeccion |
+| Pre-exposure (`InPreExposure`) | ✅✅ `0.0`; el helper del SDK envia 1.0 cuando es 0 (`nvsdk_ngx_helpers_d3d.h`) | `pre_exposure=0.000000` | Juegos con pre-exposicion: leerla o asumir 1.0 explicitamente |
+| Exposure scale | ✅✅ `0.0` (no usado) | `exposure_scale=0.000000` | Idem |
+| Mascara reactiva (`pInBiasCurrentColorMask`) | ✅✅ nula (el demo no la crea) | `reactive_mask=0…` | El demo NO ofrece referencia; Etapa 2 necesita generarla o capturarla |
+| Mascara de transparencia (`pInTransparencyMask`) | ✅✅ nula; el SDK la marca "Unused/Reserved" | `transparency_mask=0…` | No requerida por DLSS SR actual |
+| Particle / animated-texture / MV3D / depth hi-res / position VS / hit distance / MV reflections | ✅✅ nulas | campos del contrato | Opcionales de investigacion; no bloquean |
+| Frame time delta (`InFrameTimeDeltaInMsec`) | ✅✅ DLSS recibe `0.0` (el demo no lo rellena; el helper del SDK siempre lo envia) | `frame_time_delta_ms=0.000000` | El tiempo real existe en `event=frame_timing` (`frame_start_interval_ns`) |
+| FOV / planos | ✅✅ FOV vertical 59.4898°, horizontal 90.9023°, aspecto 1.777778; z de ndc 0 = 0.1, ndc 1 = 199.97 (Z no invertido) | `fov_y_x_deg`, `planes_ndc0_ndc1` | Derivable de la matriz de proyeccion del juego; reversed-Z/infinite dan `inf` |
+| ID de frame / corte de camara | ✅✅ `frame=` en cada linea; `diagnostic_cut`/`reset` en `event=frame` (verificado en history) | trazas | Etapa 2 debe detectar cortes si el juego no envia reset |
+| Tonemapper / indicator invert | ✅✅ 0 / 0,0 | contrato | Informativo |
+| Lectura tolerante de parametros NGX (inspirado en GITC) | ✅✅ tras `NGX_D3D11_EVALUATE_DLSS_EXT`, se releen del mismo `NVSDK_NGX_Parameter` jitter, MV scale, reset, pre-exposure, exposure scale, subrect y punteros color/MV/depth/output con fallback de tipos; modela que el helper guarda 1.0 cuando el valor es 0 | `event=ngx_param_readback mismatches=0 missing_key_control=not_found` (clave nunca escrita no se encuentra) | Base del hook de Etapa 2: leer los parametros del juego con el mismo lector |
+| Saneado de motion vectors (inspirado en GITC `motion_cs`) | ✅✅ readback completo del MV R16G16_FLOAT: nonfinite=0, fuera de ±2 lienzos=0, max_abs≈0.002 px en scene-jitter; autotest con NaN/±Inf/65504 detecta exacto | `event=mv_sanity`, `event=mv_sanity_selftest` | Control de calidad de MV del juego antes de pasarlos al upscaler |
+| Bug encontrado y corregido: MV basura en frame 1 | ✅✅ sin vista previa valida el demo no rellenaba MV (hasta 28.800 px a 65504, en ~2 de 7 runs, segun el worker); ahora se limpian a 0 en ese frame (DLSS hace reset ahi). ⚙️ Es una mitigacion: oculta el origen (matriz previa no inicializada en el pase G-buffer) y `log_gbuffer` muestrea MV antes del clear | `mv_sanity` estable en 4/4 runs; frame 1 `max_abs=0` | Etapa 2: tratar MV del primer frame / tras corte como no fiables |
+| Delta de jitter (inspirado en GITC `MotionJitterTracker`) | ✅✅ delta_norm = (jitter − anterior)/render, `valid=0` en first / size_change / reset; V2 lo recalcula y cruza `prev_jitter` con el contrato del frame anterior | `event=jitter_delta`, `JITTER_DELTA reasons=first:1,ok:11,size_change:2` (ResizeDlss) | Necesario para compensar MV con jitter en Etapa 2 |
+| HUD-less / UI | ✅✅ con `-diagnostic-hud` (caso V2 `-HudOnly`): HUD sintetico (rect opaco 200,40,40 + rect 50% alfa 40,120,220) dibujado en el backbuffer tras el blit final y antes de ImGui; recurso 1 = copia HUD-less del backbuffer (mismo formato, SRGBA8) tomada justo antes del HUD; recurso 2 = mascara de opacidad RGBA8 (0 fuera, 1.0 opaco, 0.5 translucido) | `event=hud_resources` en frames 30/60/90/120: outside_mismatch=0, opaque/translucent_mismatch=0, control negativo changed_in_hud>0 | Etapa 2: el addon debe recibir HUD-less + mascara (hoy solo existen dentro del demo; no se pasan a OptiScaler.addon64) |
+
+## Referencia externa revisada: GITC-Uplift (solo extraccion de recursos)
+
+Leido via `raw.githubusercontent.com` (main, 2026-12-19): `fx/Uplift.fx`, `shaders/motion_cs.hlsl`,
+`src/ngx_hooks/dlss_capture.cpp`, `src/ngx_hooks/ngx_parameters.cpp`.
+
+- Juegos con DLSS: engancha el evaluate NGX y LEE los parametros del juego (`Color`, `Output`, `MotionVectors`, `Depth`,
+  `ExposureTexture`, `Jitter_Offset_X/Y`, `MV_Scale_X/Y`, `DLSS_Pre_Exposure`, `DLSS_Exposure_Scale`, `Reset`, subrects);
+  valores escalares no definidos o 0 se tratan como 1.0. Lectura tolerante de tipos (uint/int/u64, float/double, recurso/void*).
+- Juegos sin DLSS: motion vectors de iMMERSE Launchpad (`Deferred::get_motion`, offset UV actual→anterior, ×resolucion) o
+  de Lumenite Kernel (flujo 1/8 de resolucion RG16F + confianza R16F, upsample bilateral 3x3). No usa NVIDIA Optical Flow en lo leido.
+- Saneado de MV (`motion_cs.hlsl`): no finitos → 0, clamp a ±2 lienzos, `flip_y`, compensacion de jitter (actual − anterior, NGX guide 3.6/3.7).
+- iMMERSE Launchpad (`martymcmodding/iMMERSE`, main, leido 2026-12-19; notas completas del worker en scratchpad `immerse/IMMERSE_LAUNCHPAD_NOTES.md`):
+  - MV: optical flow propio por piramide de 8 niveles de luma (R16F), block matching por descenso de gradiente con SAD y filtro guiado por profundidad/confianza; salida `Deferred::MotionVectorsTex` RG16F a resolucion de BACKBUFFER, delta UV (`mmx_deferred.fxh:80`, `MartysMods_LAUNCHPAD.fx:1429`). Confianza interna, no exportada. No compensa jitter de camara.
+  - Normales: desde depth (8 vecinos, producto vectorial), octaedricas RG16; `SmoothNormals2` y `CopyNormals` son *passes* de la technique (`LAUNCHPAD.fx:1478-1479`), no archivos.
+  - Depth: `DepthInputTex : DEPTH` + macros `RESHADE_DEPTH_*`; FOV fijo `_MARTYSMODS_GLOBAL_FOV`=60 (`mmx_camera.fxh:23-24`), no lee la proyeccion real.
+  - ReShade: el README pide 5.x+; no se encontraron inicializadores struct/vector/matriz (no hay evidencia de que requiera 6.9).
+  - Licencia propietaria ("All rights reserved", sin redistribucion): solo referencia conceptual; NO copiar codigo.
+  - Aplicable (inferencia): validacion cruzada de MV del motor en Etapa 1 (warp de t-1 con MV del motor y error de luma; normales desde depth para validar linearizacion); fallback de MV en Etapa 2 solo con implementacion propia.
+
+Aplicable a nuestra sonda: (1) lectura tolerante de parametros NGX para el hook de Etapa 2; (2) saneado de MV como
+control adicional; (3) rastreo de delta de jitter para MV con jitter. **Implementadas las tres (iteracion 4)** con codigo
+propio; atribucion MIT en `NgxParamReader.h`, README y `LICENSE.txt` del demo. Fuera de alcance Etapa 1: wrapper/helper/IPC.
+
+## Abiertos (no cerrados por esta entrega)
+
+- ⚙️ (a) Identidad de primitiva/draw en el pase G-buffer original (hoy proviene del pase diagnostico separado).
+- ✅✅ (b) Empates D24 y limite de 8 capas **clasificados** (iteracion 4, runs `run-20261219-152254` y `152329`, conteos identicos):
+  - Nuevas pasadas `main_tie` / `main_deeper` (sin depth test, blend aditivo, RGBA32F) en `material_front_alpha_ps.hlsl`.
+  - Empates: por capa, fragmentos con D24 identico al capturado en la capa anterior, clasificados por identidad (material + draw ID + primitiva).
+    Sponza (320x180): 9238 empates en 8 capas, **todos `same_primitive`** (el propio fragmento capturado re-rasterizando; invariante
+    `same_primitive == prev_covered` en las 8 capas) y **0 `distinct_primitive`**: el descarte estricto no oculta superficies coplanares en esta escena.
+    Control: anulando las texturas de identidad previas, 2820/2820 pasan a `distinct`. ⚙️ Solo prueba el termino de **material**
+    (id >= 1 vs 0); los terminos de draw ID y primitiva no estan ejercitados por ningun control (hallazgo del double-check).
+  - Limite: pasada extra tras la capa 8 → **70 pixeles con fragmentos mas profundos** (132 fragmentos; 46 pixeles con opacidad >= 0.5).
+    Ya no es un descarte silencioso: se cuenta y se registran coordenadas (`event=scene_alpha_limit_pixel`, primeras 64).
+  - ⚙️ PROJECT_HANDOFF citaba 27 pixeles con capas no observadas (ciclo anterior, captura que no termino); hoy se miden 70 con la
+    definicion "cualquier fragmento estrictamente mas profundo". Diferencia de definicion/vista sin investigar.
+  - ⚙️ El camino `distinct_primitive` solo se ejercita con el control de mutacion (no hay empates reales en Sponza). Pendiente: controles que anulen
+    SOLO draw o SOLO primitiva, o una escena sintetica con dos quads coplanares; y validar que el orden de draws coincide entre pasadas (hoy solo el conteo).
+  - Borde teorico: un fragmento a D24 = 16777215 (un cuanto del far) no se captura en la capa 0 (clear 1.0 + LESS); no alcanzable con near/far 0.1/200.
+- ⚙️ Hallazgos menores del double-check (iteracion 4), sin impacto en los PASS actuales: `ngx_param_readback` verifica 11 claves (no sharpness,
+  frame delta, subrects, mascaras); el lector uint vería un `reset=-1` como 0xFFFFFFFF (latente); `jitter_delta` usa "evaluate anterior", no
+  "frame anterior", y V2 no comprueba que `reason=reset/size_change/first` correspondan a su causa; estado estatico de cobertura no se reinicia.
+- ⚙️→limite conocido (D10, 2026-12-21): anisotropia fraccional (`status=issue` en `-SceneSamplingOnly`) es comportamiento del driver NVIDIA (`PS_TEXFILTER_ANISO_OPTS2`; con el ajuste en 1 los desajustes 47/36 pasan a 0). Aceptado como limite fuera de nuestro control en juegos reales; en pruebas se puede alternar el ajuste para sacar datos.
+- Limites conocidos del harness: el contrato se indexa por `frame=` (dos evaluates en el mismo frame fallarian como duplicado);
+  `-SkipDemoBuild` usa el exe de `build\` sin comprobar su antiguedad (el log imprime su SHA-256).
+- `-FastExit`: `TemporalInputs_*.log` se abre con `_wfopen_s(..., L"wx")` (sin lectores concurrentes); el cierre rapido usa
+  el contador de presents del log del addon y se re-verifica contra la traza completa (`FAST_EXIT_VERIFY`).

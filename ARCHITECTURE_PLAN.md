@@ -1,0 +1,543 @@
+# ARCHITECTURE_PLAN — OptiScaler como ReShade Add-on (Etapa 1: Add-on nativo x64)
+
+Fecha de la revisión: 2026-12-21. Autor: ejecución única de arquitecto/auditor (no se compiló ni se ejecutó el harness; solo herramientas de lectura: dumpbin, renderdoccmd --help, grep).
+Estado revisado: repo principal en `2b5b38c3` + cambios sin commit; submódulo del demo en `565e08d` + cambios sin commit (`TemporalDiagnostics.cpp` +699 líneas, V2 sin seguimiento).
+
+Abreviaturas de ruta usadas en todo el documento:
+
+| Abrev. | Ruta |
+|---|---|
+| `DEMO\` | `external\Probe-Diagnostics-ngx_dlss_demo\` |
+| `TD.cpp` | `DEMO\ngx_dlss_demo\TemporalDiagnostics.cpp` |
+| `DemoMain` | `DEMO\ngx_dlss_demo\DemoMain.cpp` |
+| `V2` | `DEMO\dx11-diagnostic-harness-V2.ps1` |
+| `unified` | `unified-dx11-harness.ps1` |
+| `MAPA` | `STAGE1_RESOURCE_MAP-NATIVE_ADD-ON_X64.md` |
+
+Etiquetas de evidencia: **[V]** = verificado leyendo el archivo/log citado en esta revisión; **[V-resumen]** = verificado leyendo solo las líneas de resumen (`HARNESS_SUMMARY`, `harness-stdout.log`), no los logs completos de `results\`; **[I]** = inferencia razonada, no comprobada; **[H]** = hipótesis que necesita experimento.
+
+---
+
+## 1. Resumen ejecutivo
+
+1. La Etapa 1 tiene una **sonda de demo muy sólida** (contrato DLSS, readback de parámetros NGX, sanidad de MV, jitter, capas alfa, HUD-less + máscara) y un **add-on que solo observa** enlaces y swapchain. Casi todo lo "probado" lo prueba el demo, no el add-on.
+2. El add-on **no inicializa el núcleo de OptiScaler**: su `DllMain` solo hace `DisableThreadLibraryCalls`. El binario exporta 53 funciones `NVSDK_NGX_*`, pero llamarlas hoy sería usar un núcleo sin `Config`/`State`/logger.
+3. **MV basura del frame 1: defecto confirmado en el código, vínculo causal pendiente.** `m_CameraPreviousMatrix` no se inicializa (`DemoMain:505`), se usa en el frame 1 (`DemoMain:952`) antes de su primera asignación (`DemoMain:1149`). Que ese defecto sea la causa de la basura observada es una **hipótesis** que debe confirmar E1.3. El borrado actual solo la tapa.
+4. **"27 frente a 70": son métricas distintas, no una contradicción probada.** 27 = píxeles cuyo candidato alfa más cercano no era la superficie elegida (5+22, resueltos después); 70 = píxeles de la vista directa con fragmentos más allá de la capa 8 (`152543`). El solapamiento entre ambos **no se ha calculado** (límite de 64 coordenadas): punto abierto (E1.4/E1.5).
+5. **Hallazgo más grave de la auditoría:** V2 puede dar `PASS` vacío. Todas las aserciones nuevas del contrato viven dentro de `if ($evalInputs.Count)`; si DLSS no arranca, el demo cae a TAA en silencio y varios casos pasan sin comprobar nada.
+6. El **cuelgue silencioso** del harness está documentado en 4 ejecuciones (stdout de 0 bytes, sin carpeta `results`). La causa no está probada; la hipótesis principal es el arranque del `powershell.exe` hijo con stdin heredado y sin tiempo límite.
+7. El control del clasificador de empates solo ejercita el término de **material**; faltan los controles de **draw** y de **primitiva**, y las coordenadas se cortan en 64 de 70.
+8. Hoja de ruta: 17 etapas de tamaño Sonnet (E1.1-E1.13, con E1.7, E1.8 y E1.11 divididas). Primero robustez del harness y aserciones no vacías, luego causas raíz, luego captura del lado del add-on, y al final la conexión mínima con el núcleo (FSR 2.2 nativo DX11, salida a textura propia, sin presentar).
+9. La Etapa 2 (puente IPC x86→x64, solo color, D3D11) tiene su contrato en `STAGE2_CONTRACT_OUTLINE-IPC_BRIDGE_X86_TO_X64.md`.
+10. Hay 11 decisiones tuyas en la sección 7; las más urgentes son el checkpoint en git y la política de disco (`harness-runs` ocupa 30 GB).
+
+---
+
+## 2. Revisión de arquitectura
+
+### 2.1 Componentes
+
+| Componente | Qué es | Evidencia |
+|---|---|---|
+| Add-on `OptiScaler.addon64` | Build `Release\|x64` por defecto, con `OPTISCALER_RESHADE_ADDON`. Exporta 971 símbolos (dumpbin): `NAME`, `DESCRIPTION`, `AddonInit`, `AddonUninit`, los reenvíos del proxy y 53 `NVSDK_NGX_*`. | [V] `OptiScaler\OptiScaler.vcxproj:76-82,122-123`; `OptiScaler\dllmain.cpp:2761-2836` |
+| Frontend proxy `.dll` | Mismo proyecto con `/p:OptiScalerFrontend=Proxy`; usa el `DllMain` completo. | [V] `OptiScaler.vcxproj`; `dllmain.cpp:2875+`; `README.md` sección "Experimental ReShade add-on build" |
+| Núcleo OptiScaler | Entradas NGX (`inputs\NVNGX_DLSS_Dx11.cpp`), proveedores (`upscalers\FeatureProvider_Dx11.*`), `IFeature_Dx11`, `Config`, `State`. | [V] `NVNGX_DLSS_Dx11.cpp:92,360,435,504,598,694`; `FeatureProvider_Dx11.h:13-17`; `IFeature_Dx11.h:53-54` |
+| Demo de sonda | `ngx_dlss_demo` (Donut/nvrhi, Sponza, 640x360 → render 320x180, DLSS Performance) con `temporal_diagnostics::*`. | [V] `DemoMain`, `TD.cpp`, `NGXWrapper.cpp:610-760` |
+| Harness | `unified` compila, copia a `harness-runs\run-<sello>\app` y lanza `V2` como `powershell.exe` hijo. | [V] `unified:42,60,78,137-138`; `V2` |
+| Registro vivo | `MAPA`. | [V] |
+
+### 2.2 Flujo de datos
+
+```
+demo (Donut/nvrhi, D3D11)
+  ├─ G-buffer + MV ─► DLSS (NGX real del driver) ─► blit ─► HUD de diagnóstico ─► Present
+  │        └─ temporal_diagnostics ─► TemporalInputs_<pid>_*.log   (abierto con "wx", flush por línea)
+  └─ ReShade 6.8 (API 20) intercepta D3D11
+           └─ add-on: init/destroy device, resource, view, swapchain; bind_render_targets; present
+                    └─ logger asíncrono propio ─► OptiScaler-ReShade_<pid>_*.log
+V2: une los dos logs (punteros del demo ↔ `bound_view`/`back_buffer` del add-on), aplica aserciones, HARNESS_SUMMARY
+```
+
+- [V] El add-on **no decide** qué recurso es color, profundidad o MV. El demo publica los punteros (`event=ngx_dx11_evaluate_inputs`, `TD.cpp:5554-5566`) y V2 los busca en los eventos del add-on. La identificación es del harness, no del add-on.
+- [V] `OnAddonPresent` solo trata D3D11 y solo registra (`dllmain.cpp:1175-1245`). El add-on anuncia `ngx_callback=unsupported` en `AddonInit`.
+- [V] El add-on no llama a ninguna entrada NGX (`README.md`: "this diagnostic does not call an NGX entry point").
+
+### 2.3 Lo sólido
+
+- [V] Logger del add-on acotado (cola 4096) con contadores de pérdida y `logger_shutdown`; V2 exige `dropped=0 file_write_failed=0 ... truncated=0` (`V2:928,3016`).
+- [V] El trace del demo se abre en exclusiva (`_wfopen_s(..., L"wx")`, `TD.cpp:197`) y hace `fflush` por línea (`TD.cpp:231`): no hay pérdidas por búfer.
+- [V] Invariante de empates **sí** impuesta: `same_primitive == prev_covered` o V2 lanza error (`V2:1228-1247`).
+- [V] Controles negativos reales: aspecto del contrato, clave NGX nunca escrita (`missing_key_control=not_found`), `mv_sanity_selftest` (9 píxeles sintéticos), `changed_in_hud` ≥ 99 % de los píxeles del HUD (`V2:239-262`).
+- [V] Convención de MV comprobada por reproyección con controles de signo y de normalización (`TD.cpp:4672-4858`, `V2:2350-2371`).
+- [V-resumen] Evidencia de iteración 4 (solo se leyeron las líneas de resumen de `harness-stdout.log`, no los logs completos de `results\`): ciclo obligatorio `152543` PASS; selectores `152606/152618/152640/152652/152712/152722` PASS; suite de 17 casos `153205` con `HARNESS_SUMMARY passed=17 failed=0`.
+
+### 2.4 Lo frágil
+
+- [V] **Aserciones condicionales.** Ver A1 en la sección 3.
+- [V] **Acoplamiento por número de frame.** Los eventos de cobertura llevan `frame=119` porque `begin_frame(..., ++m_DiagnosticFrame, ...)` ocurre después (`DemoMain:1932`); V2 los busca con `frame=119` fijo (`V2:1060-1072`).
+- [V] **Muestreo.** Contrato, readback, `mv_sanity` y `log_gbuffer` solo corren en frames muestreados (`TD.cpp:1124-1130`, `if (!log.sampled) return;`).
+- [V] **FastExit a ciegas.** Como el trace está en exclusiva, V2 no puede leerlo en vivo (`observed_frame=-1`, `trace_io_errors=12..16`) y termina por conteo de presents del add-on (`target_frame+300`).
+- [V] **Sin marcador de fin en el trace del demo.** El archivo termina en la última línea escrita (`frame_pacing frame=614` en `152543`); si `writeFailed` se activa (`TD.cpp:216-236`) el trace calla sin dejar rastro dentro del propio archivo.
+- [V] **Harness sin tiempo límite** (`unified:137`).
+
+### 2.5 Deuda técnica
+
+- [V] Tres monolitos: `TD.cpp` 6411 líneas, `V2` 3075 líneas, `dllmain.cpp` 3318 líneas.
+- [V] El `.addon64` arrastra todo el proxy: 971 exports (dumpbin sobre `x64\Release\a\OptiScaler.addon64`), incluidos los reenvíos de `Source.def` y 53 `NVSDK_NGX_*`. Los `NVSDK_NGX_*` salen por `__declspec(dllexport)` (`external\nvngx_dlss_sdk\nvsdk_ngx_defs.h:29-33`), no por `Source.def` (que no contiene ninguno).
+- [V] Solo existen plataformas x64 en `OptiScaler.vcxproj`. La mitad x86 de la Etapa 2 necesita un proyecto nuevo y pequeño.
+- [V] Estado estático que nunca se reinicia en `TD.cpp` (`sceneAlphaCovered*`, `sceneAlphaTieBaseline` en 3201-3203; estado de `track_dlss_jitter` en 5527; `hudState` global en 6152 con handles nvrhi).
+- [V] `harness-runs`: 70 ejecuciones, ~29,3 GB. El staging `app\` ocupa 352-403 MB por ejecución de un caso (el `bin` de origen pesa 351,5 MB); una ejecución de un caso suma ~455 MB en total (`152543`) y la de 17 casos `153205` ~2020 MB. `unified:78` copia todo `bin`, que contiene 10 ejecutables: `ngx_dlss_demo.exe` y 9 de diagnóstico (`ngx_dlss_demo_diagnostics.exe` sin sufijo y 8 con sufijo A, A2, B, C, D, E, F, F2).
+- [V] Mucho trabajo sin commit en los dos repos (ver decisión D1).
+
+---
+
+## 3. Auditoría adversarial
+
+Regla aplicada: cada hallazgo se comprobó en el archivo antes de anotarlo. La columna "Etapa" remite a la sección 6.
+
+| # | Sev. | Dónde | Escenario concreto de fallo | Arreglo propuesto | Etapa |
+|---|---|---|---|---|---|
+| A1 | **Alta** | `V2:2898,2940` (bloques `if ($evalInputs.Count)`); `V2:2547-2559`; `V2:933`; `DemoMain:1918-1923` | DLSS no inicializa (driver, DLL, licencia). El demo cambia a TAA con solo un aviso. No hay líneas `ngx_dx11_evaluate_inputs`, así que desaparecen las aserciones de contrato, readback, `mv_sanity` y `jitter_delta`. `ngx.Count -eq 0` solo es fatal en 3 casos. Además, la búsqueda genérica de `status=error` es una lista de eventos permitidos que no incluye ninguno de los eventos nuevos. Resultado: `PASS` sin haber comprobado nada. Hoy no ocurre (`hud-resources` muestra `ngx=10`), pero nada lo impide. | Mínimo de evaluaciones NGX por cada caso con `-aamode dlss`; búsqueda de `status=error` para **todos** los eventos (denegar por defecto, con lista de excepciones explícita); fallar si el demo registra la caída a TAA. | E1.2 |
+| A2 | **Alta** (causa raíz) | `DemoMain:505`, `:952`, `:1145-1150`, `:1954-1962`; `donut\include\donut\core\math\affine.h:17` | `m_CameraPreviousMatrix` no tiene inicializador y el constructor por defecto de `affine` está vacío. En el frame 1 se pasa a la vista previa del G-buffer; los MV salen de memoria sin inicializar. El borrado de 1961 lo oculta. `log_gbuffer` (1940) muestrea los MV **antes** del borrado. | Inicializar la matriz; conservar el borrado como defensa; medir antes del borrado. | E1.3 |
+| A3 | Media | `DemoMain:1777-1778`; `material_front_alpha_ps.hlsl:59-60` | El control de mutación pone a cero las tres texturas de identidad a la vez. Como el `materialID` ya difiere, el resultado sería `distinct` aunque las comparaciones de primitiva o de draw estuvieran rotas (por ejemplo, comparando siempre `true`). | Controles separados: solo-draw y solo-primitiva (ver E1.4). Comprobar también que el **orden** de draws coincide entre pasadas; hoy solo se compara el número (`DemoMain:1707`). | E1.4 |
+| A4 | Media | `TD.cpp:3461,3529`; `V2:1267` y `V2:1291` (`Min(64, ...)`) | Con 70 píxeles en el límite solo se registran 64 coordenadas (verificado: 64 líneas `scene_alpha_limit_pixel` en `152543`). 6 píxeles quedan sin coordenada. Contradice "sin descarte silencioso" e impide cruzar los 70 con los 89. | Registrar todas las coordenadas (o un mapa de bits por fila) y que V2 exija `filas == remaining`. | E1.4 |
+| A5 | Media | `DemoMain:361-365` (`SetupMaterial` solo dibuja `MD_ALPHA_TESTED`) | Las pasadas de peel/tie/deeper no dibujan geometría opaca. Las 8 capas pueden gastarse en follaje tapado por un muro. "70 píxeles" no significa "70 píxeles visibles afectados". | Variante con oclusión opaca (profundidad opaca previa) y reportar ambas cifras. | E1.5 |
+| A6 | Media | `unified:137-138`, `:42`, `:49`, `:78` | `Start-Process -Wait` sin tiempo límite; la salida de V2 no se ve hasta que termina; 4 ejecuciones colgadas sin evidencia. Búsqueda recursiva del add-on sobre todo el repo (incluye 30 GB). Copia de ~350-400 MB de staging por ejecución. | Latido, vigilante con tiempo límite, `-NonInteractive`, stdin cerrado, `/nr:false`, búsqueda acotada, staging sin ejecutables viejos. | E1.1 |
+| A7 | Media-baja | `TD.cpp:1124-1130`, `:5266`, `:5453`; `V2:2895-3012` | Basura transitoria en un frame no muestreado es invisible. Las razones de `jitter_delta` (`size_change`, `reset`) se imprimen pero no se exigen: si `-ResizeDlssOnly` dejara de provocar `size_change`, seguiría pasando (hoy imprime `size_change:2`). | Exigir razones esperadas por caso; modo opcional "muestrear todo" para un caso corto. | E1.2 |
+| A8 | Media-baja | `NGXWrapper.cpp:610-760`; `V2:2895+` | El "cross-check" contrato ↔ `evaluate_inputs` compara dos impresiones de la misma estructura en el mismo proceso. Detecta deriva de formato, no error de captura. | Observación independiente desde el add-on (hook de `EvaluateFeature`). | E1.8a/E1.8b |
+| A9 | Baja | `DEMO\ngx_dlss_demo\NgxParamReader.h`; `TD.cpp:5384` | Los getters de reserva (int, ull, double, void*) nunca se ejecutan en el demo: el primero siempre acierta. `reset=-1` daría falso desajuste (lectura uint `0xFFFFFFFF` frente a esperado de 64 bits). `log_ngx_param_readback` comprueba 13 claves (jitter x/y, escala MV x/y, reset, pre_exposure, exposure_scale, render ancho/alto, color, output, depth, motion) más 1 clave de control nunca escrita. | Autotest del lector con un `NVSDK_NGX_Parameter` simulado que solo responda a un tipo; normalizar `reset` a 32 bits. | E1.8b |
+| A10 | Baja | `TD.cpp:3201-3203`, `:5527`, `:6144-6152` | Estado estático que sobrevive a cambios de tamaño o de modo; `hudState` libera handles de GPU en la destrucción estática, después del apagado del dispositivo [I]. | Reinicio explícito en cambio de tamaño; liberar `hudState` en un `shutdown()` llamado antes de destruir el dispositivo. | E1.12 |
+| A11 | Baja | `material_front_alpha_ps.hlsl` (`round(saturate(z)*16777215.0)`) | La emulación de D24 en float32 puede diferir de la conversión del hardware en otra GPU. Hoy la valida la invariante de A-empates, solo en la RTX 5070. | Documentar como límite; el autotest ya existente basta para detectar el fallo en otra GPU. | — |
+| A12 | Baja | `DemoMain:1932`; `V2:1060-1072`; regex de contrato `[-0-9.]+` en `V2:2895+` | Etiqueta `frame=119` para datos del frame 120 (falla cerrado, pero confunde). La regex rechaza `inf`: un juego con Z invertida o plano lejano infinito daría "malformed". | Añadir campo `diag_frame=` explícito; aceptar `inf` en la regex. | E1.2 |
+| A13 | Baja | `TD.cpp:6296-6356` (`changedInHud > 0` en `:6339`) | La condición de PASS en C++ del HUD es solo `changedInHud > 0`; V2 la endurece al 99 %. Solo se verifica en los frames 30/60/90/120. | Mover el umbral al C++ o documentar que la verdad está en V2. | E1.9 |
+| A14 | Baja | `TD.cpp:216-236` | Si falla una escritura, el trace queda mudo y sin marca final; V2 ve "faltan eventos", no "fallo de E/S". | Evento final `event=trace_end lines=N write_failed=0` y exigirlo en V2. | E1.2 |
+| A15 | Baja | `V2` casos con `Readback`; `TD.cpp:4684,5646` (`captures >= 8`) | Los readbacks de reproyección se cortan a 8 capturas por proceso sin evento que lo diga. | Registrar `event=readback_budget_exhausted` una vez. | E1.12 |
+
+Comprobado y **no** es un fallo: el `mv_sanity` del frame 1 (`max_abs=0.000000 status=pass` en `152543`) se mide después del borrado, porque `log_mv_sanity` corre dentro de `EvaluateSuperSampling`. Es coherente; lo que falta es la medida **previa** al borrado (A2).
+
+---
+
+## 4. Causas raíz
+
+### 4.1 MV basura en el frame 1
+
+> **Estado tras E1.3 (2026-12-21):** vinculo causal **confirmado con alta confianza** por A/B en el camino diagnostico `-diagnostic-no-mv-clear`: sin arreglo 5/10 ejecuciones con basura finita en frame 1 (65504 / 159,5; `run-20261221-021815`…`021927`), con arreglo 0/10 (`022127`…`022241`, `max_abs=0.001953`); exacto unilateral p≈0,016. Limites: un solo par de binarios, lotes no intercalados, sin diff de fuente archivado entre ambos exes. Lineas actuales: `DemoMain.cpp:506` (inicializacion), `:956` (vista previa = actual si no hay vista previa valida), `:1153` (AdvanceFrame).
+
+
+- **Evidencia [V]:**
+  - `DemoMain:505`: `dm::affine3 m_CameraPreviousMatrix;` sin inicializador. `affine.h:17`: `affine() { }`.
+  - `DemoMain:952`: `renderPlanarViewPrevious->SetMatrices(m_CameraPreviousMatrix, projection);`
+  - `DemoMain:1145-1150`: la primera asignación ocurre en `AdvanceFrame()`, al final del frame 1.
+  - `DemoMain:998,1480-1486`: el G-buffer se dibuja con `enableMotionVectors = true` y la vista previa.
+  - `DemoMain:1954-1962`: si `!m_PreviousViewsValid`, se borra la textura de MV a 0.
+- **Defecto confirmado en el código:** el frame 1 usa una matriz sin inicializar (`DemoMain:505`, usada en `:952` antes de la primera asignación en `:1149`). **Vínculo causal con la basura observada: hipótesis [H]**, a confirmar con E1.3. Si es la causa, explicaría la intermitencia (depende de lo que hubiera en esa memoria), pero eso no está medido.
+- **Hipótesis [H]:** que sea la causa de la basura observada y la **única** fuente. Los reinicios posteriores (`m_PreviousViewsValid=false` en `DemoMain:866,1082,1197`) usan una matriz antigua pero válida, no basura.
+- **No verificado:** la cifra del worker ("28 800 px a 65504, ~2 de 7 ejecuciones").
+- **Experimento falsable:**
+  1. Añadir `event=prev_view_matrix frame=1 finite=<0|1> hash=<fnv>` y un `mv_sanity stage=pre_clear`.
+  2. Interruptor de diagnóstico `-diagnostic-no-mv-clear` (solo para la prueba).
+  3. Sin el arreglo, 10 ejecuciones con el interruptor: se espera al menos una con `pre_clear` `nonfinite>0` o `max_abs` enorme. Si las 10 salen limpias, la hipótesis de frecuencia queda en duda (no la existencia del defecto, que está en el código).
+  4. Con la matriz inicializada, 10 ejecuciones con el interruptor: las 10 deben dar `pre_clear max_abs=0` en el frame 1. Una sola que falle refuta "única fuente".
+
+### 4.2 "27 frente a 70 píxeles"
+
+- **Evidencia [V]:**
+  - `PROJECT_HANDOFF.md`: 89 píxeles cambian entre dos valores de perfil NVIDIA (30 en vista directa + 59 en inversa). Aciertos por capa: directa `25,4,1,0,0,0,0,0`; inversa `37,15,5,1,0,1,0,0`.
+  - `DEMO\README.md:186-215`: "27" = 5 + 22 = píxeles cuyo candidato alfa más cercano no era la superficie elegida. Aritmética: directa 4+1 = 5; inversa 15+5+1+1 = 22.
+  - `152543`: `SCENE_ALPHA_LIMIT remaining_after_limit=70 extra_fragments=132 remaining_opacity_ge_half=46`.
+- **Conclusión [V] parcial:** son métricas distintas, no una contradicción probada:
+  - "27" en `DEMO\README.md:202` = píxeles previamente sin resolver cuyo cambio de candidato (5+22) se explicó después al encontrar los candidatos.
+  - Ojo: `PROJECT_HANDOFF.md:80` **también** usa "27", pero para "píxeles cuyas capas posteriores no se observaron" en un ciclo cuya captura no terminó. Es otra población con el mismo número.
+  - "70" = píxeles actuales de la vista directa con fragmentos más allá de la capa 8 (`run-20261219-152543`).
+  - El solapamiento entre los conjuntos **no se calcula** (tope de 64 coordenadas, A4): punto abierto.
+
+| | "27" | "70" |
+|---|---|---|
+| Población | Píxeles antes sin resolver entre los 89 que cambian entre perfiles (el handoff usa también "27" con otro significado) | Todos los 57 600 píxeles de la vista directa |
+| Vistas | Directa + inversa | Solo directa |
+| Criterio | El candidato coincidente está en la capa ≥ 1 | Queda al menos un fragmento alfa más profundo que la capa 8 |
+| Oclusión opaca | No aplica | No se considera (A5) |
+
+- **Pendiente [H]:** cuántos de los 70 caen dentro de los 89. Hoy no se puede calcular: faltan 6 coordenadas (A4).
+- **Experimento falsable (E1.5):** con todas las coordenadas registradas, V2 imprime `LIMIT_VS_CHANGED limit=70 changed=89 intersection=K`. Predicción a refutar: `K` es pequeño y la variante con oclusión opaca reduce los 70. Si la variante con oclusión da 70 exactos, A5 no afecta a esta escena.
+
+### 4.3 Cuelgue silencioso de V2 al arrancar
+
+- **Hechos [V]:**
+  - 4 ejecuciones con `harness-stdout.log` y `harness-stderr.log` de 0 bytes y sin carpeta `results`: `run-20261219-134427`, `-144535`, `-150115`, `-150625`. V2 no llegó a su `New-Item $OutputPath` (~línea 107).
+  - `unified:137-138`: `Start-Process powershell.exe ... -Wait -PassThru -NoNewWindow -RedirectStandardOutput ... -RedirectStandardError ...`. Sin redirección de stdin, sin `-NonInteractive`, sin tiempo límite.
+  - Transcripción de un worker (`...\subagents\agent-a3e75b4b49ce7f9a9.jsonl`): el `powershell.exe` hijo tenía CPU 0, sin procesos hijo y sin demo; hubo que matarlo.
+  - Los cuelgues ocurrieron con el harness lanzado desde cadenas de Git Bash con salida redirigida; dos justo después de una compilación nueva del demo.
+- **Hipótesis sin ordenar (no se ha medido su probabilidad relativa; H1-H3 son etiquetas, no un ranking):**
+  - **H1:** el `powershell.exe` hijo se bloquea al iniciar el host por el stdin/consola heredados (la herramienta del agente no da una consola real).
+  - **H2:** análisis de Defender/AMSI tras copiar ~350-400 MB de binarios y un script de 3075 líneas.
+  - **H3:** presión de memoria (15 GB, hubo una ejecución interrumpida por memoria: `152732`).
+  - Riesgo adicional verificado: MSBuild con `/m` y sin `/nr:false` deja nodos vivos que pueden retener handles heredados.
+- **Nada de esto está probado.** No se ejecutó ningún experimento.
+- **Experimento falsable (E1.1):**
+  1. Primera línea de V2: latido a `harness-phase.log` (`phase=v2_start pid=...`), y otro al entrar en cada caso. Distingue "no arrancó" de "arrancó y se bloqueó".
+  2. Lanzar el hijo con `-NonInteractive -InputFormat None` y stdin cerrado; sustituir `-Wait` por `WaitForExit(<límite>)`.
+  3. Al vencer el límite: volcar a `harness-hang-<sello>.txt` el estado del proceso (hilos, `WaitReason`, línea de comandos, hijos, memoria libre) y solo entonces matarlo.
+  4. Reproducción (solo **después** de que el arreglo de staging de E1.1 haya aterrizado, ver presupuesto de disco en E1.1): 30 lanzamientos seguidos de `-HudOnly` en el mismo contexto (cadena de Git Bash con redirección), con y sin el arreglo. Predicción de H1: ≥ 1 cuelgue sin el arreglo y 0 con él. Si cuelga también con stdin cerrado, H1 queda refutada y el volcado apunta a H2/H3.
+
+### 4.4 Objetivo (a): identidad de primitiva/draw en la pasada ORIGINAL del G-buffer
+
+- **Restricción:** la pasada original no puede cambiar (formato del slot 0, alpha-to-coverage, `clip`, profundidad). Añadir un MRT la alteraría.
+- **Hechos [V]:**
+  - La pasada original es `GBufferFillPass` vía `RenderCompositeView` (`DemoMain:1480-1486`), con batching y sin observador.
+  - Existe el patrón "profundidad EQUAL, escritura de color enmascarada" en `DiagnosticObjectIdPass` (`DemoMain:368-386`).
+  - `IGeometryDrawObserver::BeforeDraw` desactiva el batching cuando hay observador.
+  - Los ordinales de draw cambian entre procesos (`PROJECT_HANDOFF.md`).
+  - RenderDoc 1.47 instalado: `renderdoccmd capture -w -c <plantilla> <exe> <args>` y `qrenderdoc --python <script.py>` existen (comprobado con `--help`). `renderdoc_app.h` está en la carpeta de instalación.
+- **Diseño propuesto (dos fuentes independientes que deben coincidir):**
+  1. **Identidad dentro del demo, sin tocar la pasada original.** Justo después de `GBufferFill`, una pasada con la profundidad original en solo lectura y comparación `EQUAL`, que replica el `clip` del material y escribe `(materialID, SV_PrimitiveID, id de draw normalizado)` en un destino propio. Una segunda pasada aditiva cuenta cuántos fragmentos pasan `EQUAL` por píxel; cuenta > 1 = píxel ambiguo, que se reporta, no se descarta.
+  2. **Oráculo externo con RenderDoc sobre la pasada original real.** Capturar el frame 120 del demo **sin ReShade** (la identidad del G-buffer no depende del add-on, y así se evita la coexistencia ReShade + RenderDoc). Un script de Python usa el historial de píxel sobre el slot 0 del G-buffer para N píxeles y obtiene evento y primitiva del último fragmento que pasó.
+  3. **Normalización del draw:** el id de draw se sustituye por un hash estable (rangos de índices y vértices + hash de la transformación + materialID), igual en ambas fuentes.
+- **Riesgos [H]:** que NGX no arranque bajo RenderDoc (entonces capturar con `-aamode taa` y comprobar que el jitter de la escena es el mismo, o inyectar la captura con la API en proceso); que el historial de píxel de RenderDoc no dé `primitiveID` fiable con alpha-to-coverage.
+- **Experimento falsable (E1.6 y E1.7):** muestra = los 70 del límite + los 89 cambiantes + 200 al azar con semilla fija. `IDENTITY_ORACLE compared=N mismatches=0 ambiguous=A`. Control de mutación: desplazar en 1 el id de primitiva del lado del demo debe dar `mismatches=N`. Si el oráculo no puede dar primitiva, el criterio (a) se cierra solo con la fuente 1 y se anota como `UNVERIFIABLE` de forma independiente.
+
+---
+
+## 5. Criterios de salida de la Etapa 1
+
+Cada criterio debe poder fallar. "Evidencia" cita lo que ya existe; "Hueco" es lo que falta.
+
+### 5.1 Lo que solo prueba el DEMO (ya hecho, o casi)
+
+| # | Criterio | Evidencia | Hueco |
+|---|---|---|---|
+| D1 | Contrato de evaluación DLSS completo y coherente en todos los frames muestreados | `152543`: `DLSS_EVAL_CONTRACT frames=72` | A1 (no vacío), A12 (`inf`) |
+| D2 | Readback de parámetros NGX sin desajustes y con control de clave ausente | `NGX_PARAM_READBACK mismatches=0`, `missing_key_control=not_found` | A9 |
+| D3 | MV finitos, en rango y con convención comprobada (signo, unidades) | `MV_SANITY max_abs=0.001965`; controles de reproyección en la suite `153205` | 4.1 (frame 1 sin borrado) |
+| D4 | Jitter coherente y razones correctas en cambios de tamaño y reset | `JITTER_DELTA first:1, ok:71` es de `152543`; `size_change:2` es de `152640` | A7 (exigir razones) |
+| D5 | Capas alfa: 8 capas, empates clasificados, límite reportado sin descarte | `152543`: 9238 empates `same_primitive`, límite 70/132/46 | A3, A4, A5 |
+| D6 | Identidad en la pasada original del G-buffer (objetivo a) | — | 4.4 completo |
+| D7 | HUD-less + máscara válidos dentro del demo | `152722`: `HUD_RESOURCES samples=4 hud_pixels=16320 ... status=pass` | A13 |
+| D8 | Ningún caso con DLSS puede pasar sin evaluaciones NGX | — | A1 |
+
+### 5.2 Lo que debe capturar y validar el ADD-ON (hueco principal)
+
+| # | Criterio | Evidencia | Hueco |
+|---|---|---|---|
+| C1 | El add-on observa por sí mismo la llamada de evaluación NGX y registra recursos, dimensiones, jitter, escala de MV y reset | — | Todo (E1.8a, E1.8b) |
+| C2 | Lo observado por el add-on coincide con el contrato del demo en cada frame muestreado (misma dirección de recurso, mismos valores) | Hoy solo hay unión de punteros hecha por V2 con `bound_view` | E1.8b |
+| C3 | El add-on valida contenido de al menos profundidad y MV (formato, tamaño, finitud, rango) con lectura propia y declarada | — | E1.8b |
+| C4 | El add-on recibe HUD-less y máscara del demo y repite la comprobación `changed_in_hud` | Recursos solo dentro del demo (`MAPA`) | E1.9 |
+| C5 | Logger del add-on limpio en todos los casos | `logger_shutdown` exigido por V2 | — |
+| C6 | Ciclo de vida: cambio de tamaño, varios swapchains, recurso tardío, sin fugas ni eventos duplicados | Casos `resource-resize*`, `multi-swapchain`, `late-addon-resource` en `153205` | Repetir con C1-C4 activos |
+
+### 5.3 "Luego conecta OptiScaler usando sus interfaces reales": conexión mínima segura
+
+| # | Criterio | Evidencia | Hueco |
+|---|---|---|---|
+| K1 | El núcleo se inicializa en modo add-on **sin** instalar hooks ni reenvíos de proxy; un log lo demuestra (`core_init hooks_installed=0`) | Hoy no se inicializa (`dllmain.cpp:2868-2873`) | E1.10 |
+| K2 | Se crea una feature DX11 y se evalúa con los recursos capturados en C1. **Ruta recomendada (D5):** llamadas en proceso a las funciones `NVSDK_NGX_D3D11_*` del propio módulo (`NVNGX_DLSS_Dx11.cpp`), tras el inventario de E1.10. **Alternativa explícita:** `FeatureProvider_Dx11::GetFeature` + `IFeature_Dx11::Init/Evaluate` directos | Interfaces leídas en ambos casos | E1.11a/b |
+| K3 | La salida va a una textura **propia del add-on**, no se presenta, y tiene contenido no trivial (difiere de un escalado bilineal en una métrica acotada, tamaño de display, control negativo de entrada constante) | — | E1.11b |
+| K4 | No interferencia: con la conexión activa, todas las aserciones de escena del demo siguen dando los mismos resultados | — | E1.11c |
+| K5 | El estado del contexto D3D11 se guarda y se restaura; comprobado con el caso `all-target-bindings` | — | E1.11c |
+| K6 | El build del proxy (`/p:OptiScalerFrontend=Proxy`) sigue compilando | Regla de `CLAUDE.md` | Comprobar en cada etapa que toque `dllmain.cpp` |
+
+**Lo que NO se debe suponer** (verificado o declarado sin verificar):
+
+- Que los exports `NVSDK_NGX_*` del `.addon64` sean una ABI utilizable **a través del cargador/tabla de exportación**: existen (53), pero el núcleo detrás no está inicializado. Esto no impide la ruta recomendada, que llama a las mismas funciones como código del propio módulo, en proceso, después de inicializar el núcleo (E1.10). [V]
+- Que `Source.def` describa NGX: no contiene ninguna entrada `NVSDK_NGX_*`. [V]
+- Que se puedan renombrar DLL entre proxy y add-on. (Regla de `CLAUDE.md`.)
+- Que DLSS esté disponible: `CreateFeature` elige `Dx11Upscaler` de la configuración, si no DLSS si hay capacidad, si no FSR 2.2 (`NVNGX_DLSS_Dx11.cpp:504+`). [V]
+- Que `NVSDK_NGX_D3D11_Init_Ext` sea inocuo: llama a `NVNGXProxy::InitNVNGX()` y a `UpdateInitPaths` cuando `DLSSEnabled` (`NVNGX_DLSS_Dx11.cpp:92-160`). Sus efectos completos **no se han inventariado**. [V parcial]
+- Que `IFeature_Dx11` no dibuje: crea `Menu_Dx11` (ImGui) cuando `!OverlayMenu` (`IFeature_Dx11.cpp:81-82`). [V]
+- Que el contador de presents sea un id de frame universal (`README.md` lo advierte). [V]
+
+---
+
+## 6. Hoja de ruta (Etapa 1)
+
+Tamaños: S ≈ un worker corto; M ≈ un worker completo; L ≈ partir en dos si se atasca. Todas las etapas terminan con el ciclo obligatorio de `CLAUDE.md` y `double-check`. Orden recomendado: el de la tabla.
+
+| Etapa | Objetivo | Tamaño | Depende de |
+|---|---|---|---|
+| E1.1 | Harness que no se cuelga en silencio y staging ligero | M | — |
+| E1.2 | V2 sin PASS vacíos | M | E1.1 |
+| E1.3 | MV del frame 1: confirmar la causa | S | E1.1 (staging), E1.2 |
+| E1.4 | Controles de empate solo-draw y solo-primitiva; coordenadas completas | M | E1.2 |
+| E1.5 | Cerrar "27 frente a 70" y variante con oclusión opaca | M | E1.4 |
+| E1.6 | Objetivo (a), fuente 1: identidad `EQUAL` dentro del demo | M | E1.4 |
+| E1.7a | Objetivo (a), fuente 2: captura RenderDoc sin ReShade y apertura del `.rdc` | S | E1.6 |
+| E1.7b | Objetivo (a), fuente 2: script oráculo y comparación | M | E1.7a |
+| E1.8a | Add-on: punto de enganche y observación de punteros de la evaluación NGX | M | E1.2 |
+| E1.8b | Add-on: valores de parámetros y validación de contenido (profundidad y MV) | M | E1.8a |
+| E1.9 | Add-on: recibir HUD-less y máscara | M | E1.8b |
+| E1.10 | Inicialización mínima del núcleo en modo add-on | M | E1.8a |
+| E1.11a | Conexión: crear y liberar la feature FSR 2.2 sin evaluar | S | E1.10 |
+| E1.11b | Conexión: evaluar a textura propia con comprobación de calidad | M | E1.11a, E1.8b |
+| E1.11c | Conexión: no interferencia y restauración de estado | S | E1.11b |
+| E1.12 | Refactor incremental de `TD.cpp` y V2 | M | Cualquiera tras E1.2 |
+| E1.13 | Cierre: suite completa, `MAPA` actualizado, lista de traspaso a la Etapa 2 | S | Todas |
+
+### E1.1 — Harness que no se cuelga en silencio y staging ligero
+
+- **Archivos:** `unified`, `V2` (solo cabecera y entrada de caso).
+- **Semilla del brief:**
+  - Añade latidos de fase a `harness-phase.log` (primera línea ejecutable de V2 y al entrar en cada caso).
+  - Lanza el hijo con `-NonInteractive -InputFormat None`, stdin cerrado y `WaitForExit(<límite>)` en vez de `-Wait`.
+  - Al vencer el límite, vuelca el estado del proceso a `harness-hang-<sello>.txt` antes de matar **solo** los procesos que lanzó el harness.
+  - Añade `/nr:false` a MSBuild; acota la búsqueda del add-on a `x64\Release`; no copies `ngx_dlss_demo_diagnostics-*.exe` al staging.
+  - No borres ninguna ejecución anterior ni ningún log.
+- **Presupuesto de disco (condición previa de toda repetición de 30/20 ejecuciones):** hoy `harness-runs` ocupa ~29,3 GB; cada ejecución de un caso añade ~350-400 MB de staging y la de 17 casos ~2 GB. 30 lanzamientos sin el arreglo de staging serían ~11-12 GB más. Por eso el arreglo de staging de esta etapa debe aterrizar **antes** de cualquier repetición (E1.1 y E1.3): copiar solo los archivos necesarios, y para el contenido de `bin` de solo lectura usar enlaces duros o una unión (junction) en lugar de copias. El disco se gestiona **sin borrar evidencia**; si aun así faltara espacio, mover ejecuciones antiguas a otra unidad solo con consentimiento explícito del usuario (D2). Nunca se proponen borrados de logs.
+- **Comprobación falsable:** 30 lanzamientos de `-HudOnly -FastExit` desde una cadena de Git Bash con redirección: 30 con `HARNESS_SUMMARY`, 0 archivos `harness-hang-*`. Control: forzar un límite de 1 s debe producir el volcado y código de salida distinto de 0.
+- **Riesgo:** cambiar la forma de lanzar puede alterar la captura de stdout; comprobar que `harness-stdout.log` conserva las mismas líneas `PASS`.
+
+### E1.2 — V2 sin PASS vacíos
+
+- **Archivos:** `V2`, `TD.cpp` (evento `trace_end`, campo `diag_frame`), `DemoMain` (evento de caída a TAA).
+- **Semilla del brief:**
+  - Declara por caso `MinNgxEvaluations`; todo caso con `-aamode dlss` falla si hay menos.
+  - Sustituye la lista de permitidos de `V2:933` por "cualquier `status=error` falla salvo excepciones nombradas".
+  - Saca las aserciones nuevas del `if ($evalInputs.Count)`: sin entradas en un caso DLSS = fallo.
+  - Exige razones de `jitter_delta` por caso (`size_change ≥ 1` en `resource-resize-dlss`, `reset` donde corresponda).
+  - Acepta `inf` en la regex del contrato; exige `event=trace_end write_failed=0`.
+  - Añade modo `-ReplayDir <carpeta results>` que aplica las aserciones a logs ya guardados, sin lanzar el demo.
+- **Comprobación falsable:** prueba de mutación con `-ReplayDir` sobre una **copia** de los logs de `152722`: (1) quitar las líneas `ngx_dx11_evaluate_inputs` debe dar `FAIL`; (2) insertar una línea `event=mv_sanity ... status=error` debe dar `FAIL`; (3) sin mutar, `PASS`. Los logs originales no se tocan.
+- **Riesgo:** el modo de repetición exige separar análisis de lanzamiento en V2; si resulta grande, entregarlo como E1.2b.
+
+### E1.3 — MV del frame 1: confirmar la causa
+
+> **Hecho (2026-12-21):** ver estado en 4.1 y en el `MAPA` (seccion E1.3).
+
+- **Archivos:** `DemoMain`, `TD.cpp`, `V2`.
+- **Semilla del brief:** aplica el experimento de 4.1. Inicializa `m_CameraPreviousMatrix`; cuando `!m_PreviousViewsValid` usa la matriz actual como previa. Conserva el borrado. Añade `mv_sanity stage=pre_clear` y el interruptor `-diagnostic-no-mv-clear`.
+- **Condición previa:** el arreglo de staging de E1.1 ya aterrizó (presupuesto de disco de E1.1); sin él no se lanzan las 10 + 10 ejecuciones.
+- **Objetivo real:** confirmar o refutar el vínculo causal entre la matriz sin inicializar y la basura observada (4.1).
+- **Comprobación falsable:** selector nuevo `-Frame1MvOnly`: 10 ejecuciones con el interruptor; todas con `stage=pre_clear frame=1 nonfinite=0 max_abs=0`. Antes del arreglo, registrar cuántas de 10 fallan.
+- **Riesgo:** bajo. No cambiar el comportamiento de frames posteriores (comparar `MV_SANITY max_abs` con `152543`).
+
+### E1.4 — Controles de empate y coordenadas completas
+
+- **Archivos:** `DemoMain:1664-1806`, `material_front_alpha_ps.hlsl`, `TD.cpp:3425-3540`, `V2:1267,1291`.
+- **Semilla del brief:**
+  - Control **solo-draw**: material y posición reales, textura de draw a cero. Como los ids de draw son ≥ 1, todo debe salir `distinct`.
+  - Control **solo-primitiva**: material y draw reales, textura de primitiva borrada a −1 (el 0 es una primitiva legal). Todo debe salir `distinct`.
+  - Control **positivo**: las tres reales → debe reproducir el resultado normal.
+  - Registra un hash del orden de draws por pasada y exige que coincida.
+  - Elimina el tope de 64 coordenadas (o emite un mapa de bits por fila).
+- **Comprobación falsable:** `-SceneJitterOnly -SceneCoverageCapture`: en `SCENE_ALPHA_TIE_CONTROL`, para cada término mutado (`kind=draw`, `kind=primitive`, `kind=material`) `distinct` debe ser igual a la línea base de empates de la capa 1 (2820 en `run-20261219-152543`; se lee de la línea base de ese mismo run, no se fija en V2); `limit_pixel_rows == remaining_after_limit` (70). Mutación de código temporal: forzar `previousDraw.x == previousDraw.x` en el shader debe hacer fallar el control solo-draw.
+- **Riesgo:** medio; el control solo-primitiva depende del formato de la textura de posición (canal `w`).
+
+### E1.5 — "27 frente a 70" y oclusión opaca
+
+- **Archivos:** `DemoMain` (pasada de profundidad opaca previa), `TD.cpp`, `V2`.
+- **Semilla del brief:** añade una variante del conteo de límite con la profundidad opaca como techo. Publica las coordenadas de los 89 píxeles cambiantes en el mismo formato. V2 calcula la intersección.
+- **Comprobación falsable:** `LIMIT_VS_CHANGED limit=<n> limit_visible=<m> changed=89 intersection=<k>` con `m ≤ n`; control: `m == n` cuando se desactiva la pasada opaca.
+- **Riesgo:** los 89 dependen de dos valores de perfil NVIDIA; si el worker no puede cambiar el perfil, usar las coordenadas ya guardadas en logs anteriores y declararlo.
+
+### E1.6 — Objetivo (a), identidad dentro del demo
+
+- **Archivos:** `DemoMain` (pasada nueva tras `GBufferFill`), shader nuevo, `TD.cpp`, `V2`.
+- **Semilla del brief:** implementa la fuente 1 de 4.4. No modifiques `GBufferFillPass` ni sus destinos. Reporta píxeles ambiguos.
+- **Comprobación falsable:** `GBUFFER_IDENTITY pixels=57600 identified=<n> ambiguous=<a> background=<b>` con `n + a + b == 57600`; el hash del slot 0 del G-buffer debe ser idéntico con y sin la pasada nueva (prueba de que la original no cambió).
+- **Riesgo:** medio; el batching se desactiva al usar observador, lo que cambia el orden de draws respecto a la pasada original. Por eso se normaliza por hash.
+
+### E1.7a — Objetivo (a), captura RenderDoc sin ReShade
+
+- **Archivos:** selector nuevo en V2 (solo captura), sin script de análisis aún.
+- **Semilla del brief:** captura el frame 120 **sin ReShade** con `renderdoccmd capture`. Si NGX no arranca bajo RenderDoc, decláralo y usa TAA con la misma secuencia de jitter. Comprueba que el `.rdc` se abre y lista eventos.
+- **Objetivo:** tener una captura utilizable (o declarar `UNVERIFIABLE`) antes de escribir el oráculo.
+- **Comprobación falsable:** `RDC_CAPTURE frame=120 rdc_bytes>0 events>0 reshade_loaded=0` comprobado por script/grep; control: pedir el frame 999999 debe fallar con código distinto de 0.
+- **Riesgo:** alto (incógnita de NGX bajo RenderDoc). Si no hay captura utilizable, parar y reportar `UNVERIFIABLE`.
+- **Tamaño:** S.
+
+### E1.7b — Objetivo (a), script oráculo y comparación
+
+- **Archivos:** script nuevo `DEMO\tools\renderdoc_identity_oracle.py`, selector en V2, integración opcional de `renderdoc_app.h` tras un indicador.
+- **Semilla del brief:** con `qrenderdoc --python` y la captura de E1.7a, consulta el historial de píxel de la muestra y compara con el volcado de E1.6.
+- **Comprobación falsable:** `IDENTITY_ORACLE compared=N mismatches=0`; control de mutación con `mismatches=N`.
+- **Riesgo:** alto; el historial de píxel puede no dar `primitiveID` fiable con alpha-to-coverage. Si el oráculo no da primitiva, cerrar (a) con la fuente 1 y anotar `UNVERIFIABLE` de forma independiente.
+- **Tamaño:** M.
+
+### E1.8a — Add-on: punto de enganche y punteros de la evaluación NGX
+
+- **Archivos:** `OptiScaler\dllmain.cpp` (solo bajo `OPTISCALER_RESHADE_ADDON`) o, mejor, un archivo nuevo `OptiScaler\AddonNgxObserver.{h,cpp}`; `V2`.
+- **Semilla del brief:**
+  - Primero, solo lectura: lista de módulos cargados por el demo y símbolo NGX que llama realmente el SDK estático; parar si no hay un punto de enganche estable.
+  - Intercepta `NVSDK_NGX_D3D11_EvaluateFeature` y registra `event=addon_ngx_evaluate` con los cuatro punteros (color, salida, profundidad, MV).
+  - Usa la biblioteca de hooks que el núcleo ya enlaza (Detours: `OptiScaler.vcxproj:63,522`); no añadas MinHook.
+  - Opt-in por variable de entorno; desactivado por defecto.
+- **Comprobación falsable:** V2 exige, para cada `ngx_dx11_eval_contract` del demo, un `addon_ngx_evaluate` con los mismos cuatro punteros (conteo igual). Control: con la variable sin poner, 0 eventos y el caso que los exige falla.
+- **Riesgo:** alto (enganche no verificado).
+- **Tamaño:** M.
+
+### E1.8b — Add-on: valores y validación de contenido
+
+- **Archivos:** mismos que E1.8a; `V2`.
+- **Semilla del brief:** lee los parámetros con un lector tolerante (idea de GITC, MIT, con atribución); registra tamaños, formatos, jitter, escala de MV y reset en `addon_ngx_evaluate`. Añade lectura propia y **declarada** de profundidad y MV en frames muestreados (`event=addon_mv_sanity`, `event=addon_depth_sanity`).
+- **Comprobación falsable:** los valores numéricos del add-on coinciden con los del contrato del demo en cada frame muestreado; `addon_mv_sanity` igual a `mv_sanity` del demo; control de mutación: alterar un valor leído (p. ej. el jitter) en una copia de los logs con `-ReplayDir` debe dar `FAIL`.
+- **Riesgo:** medio.
+- **Tamaño:** M.
+
+### E1.9 — Add-on: HUD-less y máscara
+
+- **Archivos:** `TD.cpp` (HUD), add-on, `V2` (`hud-resources`).
+- **Semilla del brief:** el demo etiqueta las dos texturas con `SetPrivateData` y un GUID fijo del proyecto. El add-on las localiza entre los recursos que ya rastrea, registra `event=addon_hud_resources` y repite la comprobación de cambio dentro de la máscara.
+- **Comprobación falsable:** punteros del add-on == punteros del demo; `addon changed_in_hud ≥ 99 %`; control: quitar la etiqueta debe dar `status=missing` y `FAIL`.
+- **Riesgo:** medio; decidir el mecanismo de traspaso es la decisión D6.
+
+### E1.10 — Inicialización mínima del núcleo
+
+- **Archivos:** `OptiScaler\dllmain.cpp` (ruta add-on), posible `OptiScaler\AddonCoreInit.{h,cpp}`.
+- **Semilla del brief:** primero, inventario escrito de efectos secundarios de `CheckWorkingMode`, `PrepareLogger`, `NVSDK_NGX_D3D11_Init_Ext` y `IFeature_Dx11::Init`. Después, inicializa solo `Config`, `State` y el logger del núcleo. Ningún hook, ningún reenvío. Opt-in.
+- **Ruta (D5):** este inventario decide si la ruta recomendada (llamadas en proceso a `NVSDK_NGX_D3D11_*` del propio módulo) es viable; si no lo es, se usa la alternativa `FeatureProvider_Dx11::GetFeature` directo y se anota en el inventario.
+- **Comprobación falsable:** `event=core_init config=1 state=1 hooks_installed=0`; suite por defecto de 17 casos sin cambios; el build del proxy compila.
+- **Riesgo:** alto; el núcleo asume el arranque del proxy. Si el inventario muestra dependencias de hooks, parar y devolver el inventario.
+
+### E1.11a — Conexión: crear y liberar la feature
+
+- **Archivos:** add-on, `V2` (caso `addon-upscale-stage2`, ya reservado en `V2:229-231`).
+- **Semilla del brief:** por la ruta recomendada de D5 (llamadas en proceso a `NVSDK_NGX_D3D11_*` del módulo; la alternativa es `FeatureProvider_Dx11::GetFeature` directo), crea una feature FSR 2.2 nativa DX11 con los tamaños de C1 y libérala. Menú ImGui desactivado. Sin evaluar.
+- **Comprobación falsable:** `event=addon_upscale_create result=ok backend=fsr22 handles_after==handles_before` tras 100 ciclos crear/liberar; control negativo: tamaño de salida 0x0 debe dar `result=error`.
+- **Tamaño:** S.
+
+### E1.11b — Conexión: evaluar a textura propia
+
+- **Archivos:** add-on, `V2`.
+- **Semilla del brief:** con los recursos de E1.8b, evalúa a una textura **propia** del add-on; no presentes la salida. La lectura de la salida para medir va en modo de prueba declarado.
+- **Comprobación falsable (varias condiciones, todas deben cumplirse):**
+  1. `event=addon_upscale result=ok backend=fsr22 feature_success=1` (la feature FSR informa éxito).
+  2. Tamaño de salida igual al esperado (`output=640x360`).
+  3. La salida difiere de un escalado bilineal de la misma entrada con una métrica acotada: diferencia media absoluta (en [0,1]) mayor que un mínimo (no es un simple escalado/copia) y menor que un máximo (no es basura). Los umbrales iniciales se calibran con una ejecución y se fijan en V2 antes de usarlos como criterio.
+  4. Control negativo: con una entrada constante (color uniforme, MV a cero) la salida es casi constante (desviación típica por debajo de un umbral pequeño); si no, el caso falla.
+  5. `nonblack=1` y `distinct_values` se conservan solo como comprobaciones auxiliares, no como criterio único.
+- **Riesgo:** alto; los umbrales de 3 y 4 dependen de la escena y deben justificarse con la ejecución de calibración.
+- **Tamaño:** M.
+
+### E1.11c — Conexión: no interferencia y estado
+
+- **Archivos:** add-on, `V2`.
+- **Semilla del brief:** guarda y restaura el estado del contexto D3D11 alrededor de la evaluación.
+- **Comprobación falsable:** aserciones de escena del demo idénticas con y sin conexión (comparación de las líneas `PASS` y de los contadores); `all-target-bindings` sin enlaces nuevos fuera de la ventana de evaluación; control: omitir la restauración en una copia de prueba debe hacer fallar `all-target-bindings`.
+- **Tamaño:** S.
+
+### E1.12 — Refactor incremental
+
+- **Vale la pena, pero solo así:**
+  - `TD.cpp`: extracción mecánica por tema a archivos nuevos (`TD_Alpha.cpp`, `TD_Hud.cpp`, `TD_Ngx.cpp`), un tema por etapa, sin cambiar lógica.
+  - V2: apoyarse en `-ReplayDir` (E1.2) y mover aserciones a módulos cargados con dot-sourcing.
+- **Comprobación falsable:** logs normalizados (sin fecha, `qpc`, `pid`, punteros) idénticos antes y después para el ciclo obligatorio; `-ReplayDir` sobre las ejecuciones `1525xx`/`153205` con los mismos `PASS`.
+- **Riesgo:** medio; no mezclar con cambios funcionales.
+
+### E1.13 — Cierre
+
+- Suite por defecto + todos los selectores; actualizar `MAPA`; rellenar la lista "lo que la Etapa 2 hereda".
+- **Comprobación falsable (script/grep sobre la ejecución de cierre):**
+  1. `HARNESS_SUMMARY passed=<todos> failed=0` con la suite completa (17 casos actuales + N casos nuevos de la Etapa 1: `passed` = 17+N).
+  2. `ExitCode 0` del harness.
+  3. Cada caso tiene `event=logger_shutdown dropped=0 file_write_failed=0 ... truncated=0` en su `OptiScaler-ReShade_*.log` (grep que cuente igual número de líneas que casos).
+  4. `MAPA` contiene el id de ejecución de cierre y los ids de las ejecuciones que respaldan cada criterio D1-D8, C1-C6 y K1-K6 (grep de cada id).
+  - Si cualquiera falla, la etapa no se cierra.
+
+---
+
+## 7. Recomendaciones y DECISIONES DEL USUARIO
+
+### 7.1 Herramientas y proceso
+
+- **Modo de repetición de V2** (`-ReplayDir`): es la mejora de proceso con más retorno. Permite probar aserciones con mutaciones sobre logs guardados, sin GPU y sin memoria.
+- **RenderDoc** solo como oráculo de E1.7 y sin ReShade.
+- **Disco y memoria:** dejar de copiar ejecutables viejos al staging reduce cada ejecución de forma notable; con 15 GB de RAM, una ejecución de harness a la vez.
+- **Un checkpoint en git antes de E1.12.**
+- **Verificadores en frío** (double-check): pedirles siempre una prueba de mutación, no solo releer.
+
+### 7.2 Decisiones (la opción recomendada va primero)
+
+| # | Pregunta | Opciones |
+|---|---|---|
+| D1 | ¿Autorizas un commit de checkpoint (sin push) en ambos repos antes de seguir? | **Sí, en una rama de trabajo** / No, seguir sin commit |
+| D2 | `harness-runs` ocupa 30 GB. ¿Qué hago con las carpetas `app` (binarios, no logs)? | **Dejar de copiar ejecutables viejos desde ahora y no borrar nada antiguo** / Además, permitir borrar solo `app\` de ejecuciones antiguas conservando `results\` (aviso: `harness-runs` es evidencia según `CLAUDE.md`; `app\` es staging, no logs, pero cualquier borrado exige consentimiento explícito del usuario y `results\` nunca se toca; la opción recomendada sigue siendo la que no borra) / No cambiar nada |
+| D3 | ¿Aceptas cerrar el objetivo (a) con "identidad `EQUAL` posterior + oráculo RenderDoc"? | **Sí** / Solo con instrumentación dentro de la pasada original (más riesgo de alterarla) |
+| D4 | Primer backend para la conexión mínima | **FSR 2.2 nativo DX11** (sin DLL externa) / DLSS / XeSS |
+| D5 | Ruta de conexión al núcleo | **Llamadas en proceso a las entradas `NVSDK_NGX_D3D11_*` del propio módulo (no por el cargador), tras el inventario de E1.10** / `FeatureProvider_Dx11::GetFeature` directo (alternativa) |
+| D6 | Cómo entrega el demo HUD-less y máscara al add-on | **Etiqueta `SetPrivateData` con GUID del proyecto** / Parámetros NGX tipo DLSS-G / Textura de efecto de ReShade |
+| D7 | Biblioteca de hooks para E1.8 | **Detours, que el núcleo ya enlaza** / Adelantar MinHook (etapa 11 del grupo ampliado) |
+| D8 | ¿Permites que el demo cargue `renderdoc.dll` de forma opcional (indicador de diagnóstico)? | **Sí, opt-in** / No, solo `renderdoccmd` externo |
+| D9 | ¿Cuándo hacer el refactor (E1.12)? | **Después de E1.2 y por extracción mecánica** / Al final de la Etapa 1 / No hacerlo |
+| D10 | Anisotropía fraccionaria (`status=issue` en el `MAPA`) | **Aceptarla como límite conocido fuera de la Etapa 1** / Investigarla ahora |
+| D11 | Vehículo de prueba de la Etapa 2 | **Productor x86 propio + host x64, sin ReShade, y después add-on x86** / Directo con un juego real de 32 bits |
+
+**Decisiones del usuario (2026-12-21):** D1 commits manuales por el usuario. D2 no borrar nada; ~100 GB de evidencia aceptados (870 GB libres); al final del proyecto proponer enlaces y preguntar por los exes viejos. D3, D5–D9 según recomendación. D4 FSR 2.2 nativo DX11 dentro de `OptiScaler.addon64`, salida privada. D10 aceptada como límite conocido del driver; en pruebas se puede activar/desactivar `PS_TEXFILTER_ANISO_OPTS2` en el perfil del driver para obtener datos (en juegos reales no se controla). D11 aceptada; la Etapa 2 no empieza hasta cerrar la Etapa 1 al 100 % (hasta donde sea posible).
+
+**Caso en contra (disenso) de las decisiones señaladas:**
+
+- **D1:** el commit de checkpoint mezcla ~700 líneas sin confirmar y el SHA del submódulo en un solo punto, de modo que revertir un cambio concreto después sería más difícil que con commits pequeños por tema; la alternativa de seguir sin commit conserva la historia limpia pero deja la evidencia sin respaldo en git.
+- **D5:** llamar a las entradas `NVSDK_NGX_D3D11_*` del propio módulo arrastra comportamiento de proxy (`InitNVNGX`, `UpdateInitPaths`, menú) aún no inventariado; `FeatureProvider_Dx11::GetFeature` directo es una superficie más estrecha y evita ese arrastre, a costa de saltarse la validación de parámetros de la capa NGX y de acoplarse a clases internas.
+
+### 7.3 Etapas posteriores (numeración del grupo AMPLIADO)
+
+| Etapa | Título | Qué hereda de la Etapa 1 |
+|---|---|---|
+| 2 | Puente IPC x86→x64 (transporte D3D11 solo color) | Formato de logs, disciplina de harness. Ver el documento de contrato. Etapas de worker: **S2.0 = spike T0** (¿un proceso D3D11 de 32 bits abre una textura compartida por uno x64 en esta máquina?, primera etapa y condición de parada); luego S2.1 esqueleto y compilación (T9), S2.2 canal de control y LUID (T8), S2.3 compartir/abrir/anillo (T1), S2.4 verificación de contenido (T2, T3), S2.5 cambio de tamaño (T4), S2.6 fallos de pares y formato (T5, T6, T7). Detalle en la sección 9b del documento de contrato. |
+| 3 | Flujo óptico y proveedores (NVOFA / fuente de MV tipo SVP) | Convención de MV validada (unidades, signo) y `mv_sanity`. **Aquí entran los MV que no vienen del motor.** |
+| 4 | ReShade como "plugin de OptiScaler" (integración inversa) | K1-K6. |
+| 5 | Experimentos con el puente de dxvk-remix | Contrato de la Etapa 2. |
+| 6 | Reusar NVOF/profundidad ya presentes en DLSS5 AIO ReShade | Lector tolerante, contrato de profundidad. |
+| 7 | Implementación del puente x86→x64, DX9→DX11 (idea en Rust) | Etapa 2 ampliada a profundidad, MV, HUD-less y máscara. |
+| 8 | Referencia: add-on HSF DLSS FG | C4 (HUD-less + máscara). |
+| 9 | Referencia: RTX Encore | — |
+| 10 | "Opción definitiva": GITC-Uplift (helper64, `Uplift.fx`, Launchpad) | **Aquí va la interoperabilidad con `Uplift.fx` y `MartysMods_LAUNCHPAD`.** Solo con la copia instalada por el usuario. |
+| 11 | MinHook | Sustituye o complementa Detours si D7 lo pide. |
+| 12 | 3DGameBridgeProjects | — |
+| 13 | Listas de inicialización de ReShade 6.9 | Notas de iMMERSE: sin evidencia de que Launchpad las requiera. |
+| 14 | BFI (experimento lateral) | — |
+
+---
+
+## 8. Lo que NO haría
+
+- No conectaría el núcleo a través de los símbolos exportados `NVSDK_NGX_*` del `.addon64` (resolución por cargador o `GetProcAddress`) con el núcleo sin inicializar, que es el estado actual. La ruta recomendada (D5) sí llama a las entradas `NVSDK_NGX_D3D11_*` del propio módulo, en proceso, pero solo tras E1.10; la alternativa es `FeatureProvider_Dx11::GetFeature` directo.
+- No presentaría la salida del upscaler en la Etapa 1.
+- No reescribiría `TD.cpp` ni V2 de una vez.
+- No quitaría el borrado de MV del frame 1 al arreglar la matriz: se queda como defensa.
+- No daría por cerrado (a) con una sola fuente sin decirlo.
+- No metería RenderDoc y ReShade en el mismo proceso para E1.7.
+- No copiaría código, constantes ni shaders de iMMERSE (propietario); solo interoperar con la copia instalada.
+- No empezaría IPC, x86, DX9, DX12, Vulkan, FG, HDR ni MV propios dentro de la Etapa 1.
+- No borraría logs ni ejecuciones, ni tocaría `DEMO\archive\dx11-diagnostic-harness-V1.ps1`, ni revertiría `external\FidelityFX-SDK-v2`.
+- No usaría Haiku ni aceptaría un `PASS` que no pueda fallar.
+
+---
+
+## Anexo: afirmaciones NO verificadas en esta revisión
+
+- Causa exacta del cuelgue de V2 (solo hipótesis H1-H3).
+- Que la matriz sin inicializar sea la única fuente de MV basura, y la frecuencia "~2 de 7".
+- Solapamiento entre los 70 píxeles del límite y los 89 cambiantes.
+- Que NGX arranque bajo RenderDoc y que el historial de píxel dé primitiva fiable con alpha-to-coverage.
+- Qué módulo y símbolo NGX llama realmente el demo (punto de enganche de E1.8a).
+- Que el núcleo pueda inicializarse sin sus hooks; efectos completos de `Init_Ext` y de `IFeature_Dx11::Init`.
+- Efecto real de la liberación tardía de `hudState`.
+- Equivalencia de la emulación D24 en otras GPU.
+- De las ejecuciones `152640`, `152722` y `153205` solo se leyeron las líneas de resumen de `harness-stdout.log`, no los logs completos de `results\` (etiqueta [V-resumen] en 2.3).
+- Los archivos fuente de GITC en el scratchpad solo se inspeccionaron por búsqueda; las notas de iMMERSE sí se leyeron.
+
+---
+
+## Registro de revisión (double-check 2026-12-21)
+
+- M1: MV del frame 1 reformulados como defecto confirmado en el código + vínculo causal como hipótesis a confirmar por E1.3 (resumen ejecutivo 3, sección 4.1, E1.3).
+- M2: "27 frente a 70" reformulado como métricas distintas; se añade el uso de "27" en `PROJECT_HANDOFF.md:80` y el solapamiento queda como punto abierto (resumen 4, sección 4.2).
+- M3: E1.7, E1.8 y E1.11 divididas en E1.7a/b, E1.8a/b y E1.11a/b/c con objetivo, comprobación y tamaño; la fila de la Etapa 2 declara S2.0 (spike T0) como primera etapa y trocea el resto (sección 6 y 7.3).
+- M4: E1.13 con comprobación por script/grep; E1.11b con comprobación multicondición (bilineal acotado, tamaño, éxito de FSR, control de entrada constante).
+- M5: presupuesto de disco y condición previa del arreglo de staging antes de repeticiones de 30/20 ejecuciones (E1.1, E1.3, 4.3), sin borrar evidencia.
+- M6: `distinct=2820` fijo sustituido por la línea base de empates de la capa 1 por término mutado (E1.4).
+- M7: ruta de conexión unificada en K2, D5, E1.10, E1.11a y sección 8 (recomendada: llamadas en proceso a las entradas del propio módulo; alternativa: `FeatureProvider_Dx11::GetFeature`).
+- m1: evidencia de iteración 4 etiquetada [V-resumen] (leyenda, 2.3, anexo).
+- m2: línea 3 corregida (no se compiló ni se ejecutó el harness; solo herramientas de lectura).
+- m3: hipótesis de cuelgue marcadas como sin ordenar (4.3).
+- m4: D2 con aviso de evidencia, consentimiento y `results\` intocable.
+- m5 y m6: aplicados en el documento de contrato de la Etapa 2 (no en este archivo).
+- m7: casos en contra añadidos para D1 y D5 (sección 7.2).
+- c1/c2: ejecutables de `bin` (10 en total, 9 de diagnóstico) y tamaños de staging/ejecución corregidos (sección 2.5, A6, 4.3).
+- c3: `Min(64, ...)` en `V2:1267` y `V2:1291` (A4, E1.4).
+- c4: lógica PASS del HUD en `TD.cpp:6296-6356`, `changedInHud > 0` en `:6339` (A13).
+- c5: `log_ngx_param_readback` comprueba 13 claves + 1 de control (A9).
+- c6: add-on exporta 971 símbolos, incluidos 53 `NVSDK_NGX_*` (2.1).
+- c7: `JITTER_DELTA first:1, ok:71` de `152543` y `size_change:2` de `152640` (D4).
+- c8: ruta `external\nvngx_dlss_sdk\nvsdk_ngx_defs.h` (2.5).
+- c9: aplicado en el documento de contrato de la Etapa 2.

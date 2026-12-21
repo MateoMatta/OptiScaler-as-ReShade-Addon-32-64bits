@@ -1,0 +1,258 @@
+param(
+    [string]$HarnessArgs = "-SceneJitterOnly -SceneCoverageCapture",
+    [ValidateRange(8, 120)][int]$SecondsPerCase = 15,
+    [switch]$SkipOptiBuild,
+    [switch]$SkipDemoBuild,
+    [switch]$ContinueOnError,
+    [switch]$FastExit,
+    # E1.2 negative control, forwarded to V2 (-DiagnosticHideDlss): V2 sets OPTISCALER_DEMO_HIDE_DLSS=1 for the demo, which
+    # then treats DLSS as unavailable (falls back to temporal AA) so V2 must FAIL every DLSS case. Nothing is removed from
+    # bin\ or from the staged app folder: omitting nvngx_dlss.dll from the staged folder was tried and does NOT disable DLSS
+    # (NGX is still found), see E1.2 report.
+    [switch]$DiagnosticHideDlss,
+    # E1.1: watchdog. Default 90 min (a 17-case suite takes ~25 min). -TimeoutSeconds (>0) overrides it, for tests.
+    [ValidateRange(1, 1440)][int]$TimeoutMinutes = 90,
+    [ValidateRange(0, 86400)][int]$TimeoutSeconds = 0
+)
+
+$ErrorActionPreference = "Stop"
+
+# --- RUTAS FIJAS DEL REPOSITORIO Y SUBMODULO ---
+$OptiRepo        = $PSScriptRoot
+$DemoRepo        = Join-Path $OptiRepo "external\Probe-Diagnostics-ngx_dlss_demo"
+if (-not (Test-Path -LiteralPath $DemoRepo -PathType Container)) {
+    throw "No se encontro el submodulo en: $DemoRepo. Ejecuta 'git submodule update --init --recursive'."
+}
+
+$MSBuildPath = "C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\MSBuild\Current\Bin\MSBuild.exe"
+if (-not (Test-Path -LiteralPath $MSBuildPath -PathType Leaf)) {
+    $MSBuildPath = "C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\MSBuild.exe"
+}
+$CMakePath = "C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\Common7\IDE\CommonExtensions\CMake\CMake\bin\cmake.exe"
+if (-not (Test-Path -LiteralPath $CMakePath -PathType Leaf)) {
+    # Fallback: CMake instalado por winget (Kitware.CMake) o el que este en PATH
+    $WingetCMake = Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA "Microsoft\WinGet\Packages\Kitware.CMake_*\*\bin\cmake.exe") -ErrorAction SilentlyContinue |
+                   Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    $CMakePath = if ($WingetCMake) { $WingetCMake.FullName } else { "cmake" }
+}
+
+$OptiSln         = Join-Path $OptiRepo "OptiScaler.sln"
+$DemoBuildDir    = Join-Path $DemoRepo "build"
+$DemoSourceBin   = Join-Path $DemoRepo "bin\ngx_dlss_demo"
+$ExistingHarness = Join-Path $DemoRepo "dx11-diagnostic-harness-V2.ps1"
+if (-not (Test-Path -LiteralPath $ExistingHarness -PathType Leaf)) {
+    throw "No se encontro el harness V2 en: $ExistingHarness"
+}
+
+# --- 1. COMPILACION DE OPTISCALER.ADDON64 (MSBuild Release|x64) ---
+if (-not $SkipOptiBuild) {
+    Write-Host "=== [1/4] COMPILANDO OPTISCALER.ADDON64 (MSBuild Release|x64) ===" -ForegroundColor Cyan
+    & $MSBuildPath $OptiSln /p:Configuration=Release /p:Platform=x64 /m /nr:false /v:minimal /nologo
+    if ($LASTEXITCODE -ne 0) {
+        Write-Error "FALLO COMPILACION OPTISCALER.ADDON64 (ExitCode: $LASTEXITCODE)"
+        exit 1
+    }
+}
+
+# E1.1: busqueda acotada a x64\Release (y subcarpetas); no se recorre todo el repositorio.
+$AddonSearchRoot = Join-Path $OptiRepo "x64\Release"
+$AddonBuilt = $null
+if (Test-Path -LiteralPath $AddonSearchRoot -PathType Container) {
+    $AddonBuilt = Get-ChildItem -LiteralPath $AddonSearchRoot -Recurse -File -Filter "OptiScaler.addon64" -ErrorAction SilentlyContinue |
+                  Sort-Object LastWriteTime -Descending | Select-Object -First 1
+}
+if (-not $AddonBuilt) {
+    Write-Error "No se encontro OptiScaler.addon64 compilado en $AddonSearchRoot (compila Release|x64 o quita -SkipOptiBuild)"
+    exit 1
+}
+
+# --- 2. COMPILACION DE NGX_DLSS_DEMO Y DONUT_SHADERS (CMake x64) ---
+if (-not $SkipDemoBuild -and (Test-Path -LiteralPath $DemoBuildDir -PathType Container)) {
+    Write-Host "=== [2/4] COMPILANDO NGX_DLSS_DEMO Y DONUT_SHADERS ===" -ForegroundColor Cyan
+    & $CMakePath --build $DemoBuildDir --config Release --target ngx_dlss_demo donut_shaders -- /m:4 /v:minimal
+    if ($LASTEXITCODE -ne 0) {
+        Write-Error "FALLO COMPILACION DEMO (ExitCode: $LASTEXITCODE)"
+        exit 1
+    }
+}
+
+# --- 3. STAGING AISLADO E INMUTABLE (CERO BORRADO DE LOGS NI CONFIGS) ---
+$Timestamp   = Get-Date -Format "yyyyMMdd-HHmmss"
+$RunRoot     = Join-Path $OptiRepo "harness-runs\run-$Timestamp"
+$AppStageDir = Join-Path $RunRoot "app"
+$ResultsDir  = Join-Path $RunRoot "results"
+$DxbcStage   = Join-Path $RunRoot "donut\shaders\dxbc"
+
+# E1.2 (0b): a run folder is never reused (same-second collision): fail instead of staging into it.
+if (Test-Path -LiteralPath $RunRoot) {
+    throw "RUN_FOLDER_EXISTS: $RunRoot already exists (same-second collision); refusing to reuse it. Re-run in a moment."
+}
+New-Item -ItemType Directory -Force -Path $AppStageDir, $DxbcStage | Out-Null
+# E1.2 (0a): lines that used to be console-only are also appended to $RunRoot\unified-console.log.
+$UnifiedLog = Join-Path $RunRoot "unified-console.log"
+function Write-RunLine([string]$Line) {
+    Write-Host $Line
+    Add-Content -LiteralPath $UnifiedLog -Value $Line -Encoding ASCII
+}
+Write-RunLine "UNIFIED_START timestamp=$(Get-Date -Format 'yyyy-MM-ddTHH:mm:ss.fff') run_root=$RunRoot"
+Write-Host "=== [3/4] STAGING AISLADO EN: $RunRoot ===" -ForegroundColor Cyan
+
+# E1.1 staging ligero. Copia los binarios base del demo, EXCEPTO los exe historicos con sufijo
+# (ngx_dlss_demo_diagnostics-*.exe; siguen intactos en bin\). Los .dll > 1 MB se enlazan (hard link, mismo volumen):
+# el run nunca los escribe. Todo lo demas (ini, exe, addon, logs) es copia real. Nunca se copia ENCIMA de un
+# enlace (escribiria en bin\): las superposiciones posteriores borran el destino antes (Copy-StageFile).
+$script:StageLinkedBytes = 0L
+$script:StageCopiedBytes = 0L
+$script:StageLinkedCount = 0
+$script:StageCopiedCount = 0
+function Copy-StageFile([string]$Source, [string]$Destination, [switch]$AllowLink) {
+    $len = (Get-Item -LiteralPath $Source).Length
+    if (Test-Path -LiteralPath $Destination -PathType Leaf) { Remove-Item -LiteralPath $Destination -Force }
+    if ($AllowLink -and $len -gt 1MB) {
+        try {
+            New-Item -ItemType HardLink -Path $Destination -Target $Source -ErrorAction Stop | Out-Null
+            $script:StageLinkedBytes += $len; $script:StageLinkedCount++
+            return
+        } catch { Write-Warning "HardLink fallo para $Source, se copia: $_" }
+    }
+    Copy-Item -LiteralPath $Source -Destination $Destination -Force
+    $script:StageCopiedBytes += $len; $script:StageCopiedCount++
+}
+$SourceBinFull = (Resolve-Path -LiteralPath $DemoSourceBin).Path.TrimEnd("\")
+Get-ChildItem -LiteralPath $SourceBinFull -Recurse -File | ForEach-Object {
+    $rel = $_.FullName.Substring($SourceBinFull.Length + 1)
+    if ($rel -notmatch "\\" -and $_.Name -like "ngx_dlss_demo_diagnostics-*.exe") { return }
+    $dest = Join-Path $AppStageDir $rel
+    $destDir = Split-Path -Parent $dest
+    if (-not (Test-Path -LiteralPath $destDir -PathType Container)) { New-Item -ItemType Directory -Force -Path $destDir | Out-Null }
+    Copy-StageFile -Source $_.FullName -Destination $dest -AllowLink:($_.Extension -eq ".dll")
+}
+
+# Desplegar el OptiScaler.addon64 recien compilado
+Copy-StageFile -Source $AddonBuilt.FullName -Destination (Join-Path $AppStageDir "OptiScaler.addon64")
+Write-Host "Desplegado addon: $($AddonBuilt.FullName)"
+
+# Copiar shaders DXBC compilados (requeridos por -SceneCoverageCapture)
+$SourceDxbc = Join-Path $DemoRepo "bin\donut\shaders\dxbc"
+if (Test-Path -LiteralPath $SourceDxbc -PathType Container) {
+    Copy-Item "$SourceDxbc\*.bin" $DxbcStage -Force
+}
+
+# Si existe el build CMake del demo, desplegar SU exe/DLLs y superponer SUS shaders DXBC
+# (bin\ contiene binarios commiteados que pueden ser anteriores a las fuentes actuales).
+# NOTA (E1.2 0c): este overlay copia TODOS los .exe/.dll del build, incluido nvngx_dlss.dll, como copia REAL (sin
+# enlace) A PROPOSITO: Copy-StageFile borra antes el destino, de modo que el hard link a bin\ del paso anterior se
+# sustituye por un archivo propio del run y nunca se escribe sobre bin\.
+$BuiltDemoDir  = Join-Path $DemoBuildDir "ngx_dlss_demo\Release"
+$BuiltDemoExe  = Join-Path $BuiltDemoDir "ngx_dlss_demo.exe"
+$BuiltDxbc     = Join-Path $DemoBuildDir "donut\shaders\dxbc"
+$StagedExe = $null
+if (Test-Path -LiteralPath $BuiltDemoExe -PathType Leaf) {
+    Get-ChildItem -LiteralPath $BuiltDemoDir -File | Where-Object { $_.Extension -in @('.exe', '.dll') } |
+        ForEach-Object { Copy-StageFile -Source $_.FullName -Destination (Join-Path $AppStageDir $_.Name) }
+    $StagedExe = Join-Path $AppStageDir "ngx_dlss_demo.exe"
+    Write-Host "Desplegado demo compilado: $BuiltDemoExe ($((Get-FileHash -LiteralPath $BuiltDemoExe -Algorithm SHA256).Hash))"
+    if (Test-Path -LiteralPath $BuiltDxbc -PathType Container) {
+        Copy-Item "$BuiltDxbc\*.bin" $DxbcStage -Force
+        Write-Host "Desplegados shaders DXBC compilados: $BuiltDxbc"
+    }
+}
+if (-not $StagedExe) {
+    $StagedExe = Join-Path $AppStageDir "ngx_dlss_demo_diagnostics.exe"
+    if (-not (Test-Path -LiteralPath $StagedExe -PathType Leaf)) {
+        $StagedExe = Join-Path $AppStageDir "ngx_dlss_demo.exe"
+    }
+    Write-Warning "No hay build CMake del demo en $DemoBuildDir; usando binario commiteado $StagedExe"
+}
+
+$StageLogical = (Get-ChildItem -LiteralPath $AppStageDir -Recurse -File | Measure-Object Length -Sum).Sum
+if ($DiagnosticHideDlss) { Write-RunLine "DIAGNOSTIC_HIDE_DLSS forwarded to V2 (OPTISCALER_DEMO_HIDE_DLSS=1)" }
+Write-RunLine ("STAGING_SIZE logical_mb={0:N1} linked_mb={1:N1} ({2} files) copied_mb={3:N1} ({4} files)" -f ($StageLogical / 1MB), ($script:StageLinkedBytes / 1MB), $script:StageLinkedCount, ($script:StageCopiedBytes / 1MB), $script:StageCopiedCount)
+
+# --- 4. EJECUCION DE DX11-DIAGNOSTIC-HARNESS-V2.PS1 ---
+Write-Host "=== [4/4] EJECUTANDO DX11-DIAGNOSTIC-HARNESS ===" -ForegroundColor Cyan
+$ArgumentList = @(
+    "-NoProfile", "-NonInteractive", "-InputFormat", "None", "-ExecutionPolicy", "Bypass",
+    "-File", "`"$ExistingHarness`"",
+    "-Executable", "`"$StagedExe`"",
+    "-MediaPath", "`"$(Join-Path $DemoRepo 'media')`"",
+    "-OutputPath", "`"$ResultsDir`"",
+    "-SecondsPerCase", $SecondsPerCase,
+    "-ShaderPath", "`"$DxbcStage`""
+)
+$extraTokens = @()
+if ($HarnessArgs) {
+    $extraTokens = @($HarnessArgs.Split(" ", [System.StringSplitOptions]::RemoveEmptyEntries))
+}
+foreach ($forwarded in @(@{ Switch = $ContinueOnError; Token = '-ContinueOnError' }, @{ Switch = $FastExit; Token = '-FastExit' }, @{ Switch = $DiagnosticHideDlss; Token = '-DiagnosticHideDlss' })) {
+    if ($forwarded.Switch -and ($extraTokens -notcontains $forwarded.Token)) { $extraTokens += $forwarded.Token }
+}
+$ArgumentList += $extraTokens
+
+$harnessWatch = [System.Diagnostics.Stopwatch]::StartNew()
+$HarnessStdout = Join-Path $RunRoot "harness-stdout.log"
+$HarnessStderr = Join-Path $RunRoot "harness-stderr.log"
+# stdin cerrado: archivo vacio como entrada redirigida (EOF inmediato). Sin -Wait: vigilante con limite.
+$HarnessStdin = Join-Path $RunRoot "harness-stdin-empty.txt"
+New-Item -ItemType File -Force -Path $HarnessStdin | Out-Null
+$LimitMs = if ($TimeoutSeconds -gt 0) { [int64]$TimeoutSeconds * 1000 } else { [int64]$TimeoutMinutes * 60 * 1000 }
+if ($LimitMs -gt [int]::MaxValue) { $LimitMs = [int]::MaxValue }
+$proc = Start-Process -FilePath "powershell.exe" -ArgumentList $ArgumentList -PassThru -NoNewWindow `
+    -RedirectStandardInput $HarnessStdin -RedirectStandardOutput $HarnessStdout -RedirectStandardError $HarnessStderr
+$null = $proc.Handle   # cachea el handle para que ExitCode sea legible tras WaitForExit
+$timedOut = -not $proc.WaitForExit([int]$LimitMs)
+if ($timedOut) {
+    $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
+    $HangFile = Join-Path $RunRoot "harness-hang-$stamp.txt"
+    $ResultsPhase = Join-Path $ResultsDir "harness-phase.log"
+    # Arbol de procesos del hijo (solo descendientes por ParentProcessId, mas el propio hijo).
+    $all = @(Get-CimInstance -ClassName Win32_Process)
+    $treeIds = New-Object System.Collections.Generic.List[int]
+    $treeIds.Add([int]$proc.Id)
+    for ($i = 0; $i -lt $treeIds.Count; $i++) {
+        foreach ($c in $all) { if ($c.ParentProcessId -eq $treeIds[$i] -and -not $treeIds.Contains([int]$c.ProcessId)) { $treeIds.Add([int]$c.ProcessId) } }
+    }
+    $lines = New-Object System.Collections.Generic.List[string]
+    $lines.Add("HARNESS_HANG timestamp=$stamp limit_ms=$LimitMs child_pid=$($proc.Id) elapsed_s=$([math]::Round($harnessWatch.Elapsed.TotalSeconds, 1))")
+    $lines.Add("FREE_MEMORY_MB=$([math]::Round((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1024))")
+    $lines.Add("--- PROCESS TREE (pid ppid name cpu_s start cmdline) ---")
+    foreach ($id in $treeIds) {
+        $w = $all | Where-Object { $_.ProcessId -eq $id } | Select-Object -First 1
+        $gp = Get-Process -Id $id -ErrorAction SilentlyContinue
+        $cpu = if ($gp -and $null -ne $gp.CPU) { [math]::Round($gp.CPU, 2) } else { "n/a" }
+        $st = if ($gp) { try { $gp.StartTime.ToString("o") } catch { "n/a" } } else { "n/a" }
+        if ($w) { $lines.Add("$($w.ProcessId) $($w.ParentProcessId) $($w.Name) cpu=$cpu start=$st cmd=$($w.CommandLine)") }
+    }
+    $lines.Add("--- FILE SIZES ---")
+    foreach ($p in @($HarnessStdout, $HarnessStderr, $ResultsPhase)) {
+        $sz = if (Test-Path -LiteralPath $p -PathType Leaf) { (Get-Item -LiteralPath $p).Length } else { "missing" }
+        $lines.Add("$p bytes=$sz")
+    }
+    $lines.Add("--- harness-phase.log (full) ---")
+    if (Test-Path -LiteralPath $ResultsPhase -PathType Leaf) { foreach ($l in (Get-Content -LiteralPath $ResultsPhase)) { $lines.Add($l) } }
+    else { $lines.Add("(harness-phase.log not present: V2 never reached its first executable line)") }
+    Set-Content -LiteralPath $HangFile -Value $lines -Encoding ASCII
+    # Matar SOLO el arbol del hijo (descendientes primero).
+    for ($i = $treeIds.Count - 1; $i -ge 0; $i--) { Stop-Process -Id $treeIds[$i] -Force -ErrorAction SilentlyContinue }
+    Start-Sleep -Milliseconds 500
+    Write-RunLine "HARNESS_TIMEOUT limit_ms=$LimitMs dump=$HangFile"
+}
+$harnessWatch.Stop()
+$HarnessExit = if ($timedOut) { 124 } else { $proc.ExitCode }
+# Salida integra del harness (sin truncar), preservada como evidencia en $RunRoot
+foreach ($stream in @($HarnessStdout, $HarnessStderr)) {
+    if (Test-Path -LiteralPath $stream -PathType Leaf) {
+        Write-Host "--- $stream ---"
+        Get-Content -LiteralPath $stream | ForEach-Object { Write-Host $_ }
+    }
+}
+Write-RunLine "HARNESS_ELAPSED_SECONDS=$([math]::Round($harnessWatch.Elapsed.TotalSeconds, 1))"
+
+Write-Host "`n=== EVIDENCIA COMPLETA PRESERVADA EN: $ResultsDir ===" -ForegroundColor Green
+Write-RunLine "ExitCode: $HarnessExit"
+Write-RunLine "UNIFIED_END timestamp=$(Get-Date -Format 'yyyy-MM-ddTHH:mm:ss.fff')"
+Get-ChildItem -Path $ResultsDir -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object {
+    Write-Host "ARCHIVO: $($_.FullName) ($($_.Length) bytes)"
+}
+
+exit $HarnessExit
