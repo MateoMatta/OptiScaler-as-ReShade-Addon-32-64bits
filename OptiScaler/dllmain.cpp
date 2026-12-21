@@ -6,6 +6,7 @@
 #include "AddonSwapchainEpochs.h"
 #if defined(OPTISCALER_RESHADE_ADDON)
 #include "AddonNgxObserver.h"
+#include "AddonHudResources.h"
 #endif
 #endif
 
@@ -714,6 +715,7 @@ static void OnAddonInitResource(reshade::api::device* device, const reshade::api
         desc.type != reshade::api::resource_type::texture_2d)
         return;
 
+    AddonHudResources::OnInitResource(resource.handle);
     if (_addonResourceLifetimes)
     {
         AcquireSRWLockExclusive(&_addonResourceLock);
@@ -751,6 +753,7 @@ static void OnAddonDestroyResource(reshade::api::device* device, reshade::api::r
 {
     if (device != nullptr && device->get_api() == reshade::api::device_api::d3d11)
     {
+        AddonHudResources::OnDestroyResource(resource.handle);
         if (_addonResourceLifetimes)
         {
             AcquireSRWLockExclusive(&_addonResourceLock);
@@ -1198,6 +1201,8 @@ static void OnAddonPresent(reshade::api::command_queue* queue, reshade::api::swa
         return;
 
     const uint64_t frame = _addonPresentCount.fetch_add(1, std::memory_order_relaxed) + 1;
+    if (queue != nullptr)
+        AddonHudResources::OnPresent(queue->get_native(), swapchain->get_current_back_buffer().handle, frame);
     if (InAddonDetailWindow(frame) ||
         (_addonDetailPresentStart != 0 && frame == _addonDetailPresentStart + AddonDetailPresentCount))
     {
@@ -2797,6 +2802,7 @@ extern "C" __declspec(dllexport) bool AddonInit(HMODULE hModule, HMODULE reshade
 
         LogAddonEvent("event=addon_attach module=%p", static_cast<void*>(hModule));
         AddonNgxObserver::Initialize(&LogAddonEvent, &_addonPresentCount);
+        AddonHudResources::Initialize(&LogAddonEvent);
         LogAddonEvent(
             "event=log_configuration level=%d file=%u console=%u debug=%u "
             "ngx_callback=unsupported async=internal_bounded_wait dumps=unsupported console_creation=unsupported "
@@ -2861,6 +2867,7 @@ extern "C" __declspec(dllexport) void AddonUninit(HMODULE hModule, HMODULE resha
             reshade::unregister_event<reshade::addon_event::init_device>(OnAddonInitDevice);
         }
         AddonNgxObserver::Shutdown();
+        AddonHudResources::Shutdown();
         LogAddonEvent("event=addon_detach presents=%llu target_bind_callbacks=%llu shader_bind_callbacks=%llu shader_aux_callbacks=%llu",
                       static_cast<unsigned long long>(_addonPresentCount.load(std::memory_order_relaxed)),
                       static_cast<unsigned long long>(_addonBindCount.load(std::memory_order_relaxed)),

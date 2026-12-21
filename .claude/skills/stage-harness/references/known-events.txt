@@ -1,5 +1,5 @@
 # known-events.txt - allow-list of `event=<name>` tokens for Get-RunSummary.ps1 (unknown-event detection).
-# GENERATED 2026-12-21 11:31 by scripts\Update-KnownEvents.ps1 FROM references\events-schema.json (single source of truth) - do not edit by hand.
+# GENERATED 2026-12-21 11:52 by scripts\Update-KnownEvents.ps1 FROM references\events-schema.json (single source of truth) - do not edit by hand.
 # Sources of the schema: every event=<name> literal in DEMO\ngx_dlss_demo\*.cpp|*.h (TemporalDiagnostics.cpp, DemoMain.cpp, NGXWrapper.cpp, ...),
 #          ROOT\OptiScaler\dllmain.cpp, AddonResourceSnapshot.h, AddonSwapchainEpochs.h + names/fields observed in runs.
 # Update: edit the schema with Update-EventsSchema.ps1 (-FromSources / -FromRuns / -AddEvent), then run Update-KnownEvents.ps1.
@@ -9,6 +9,10 @@ aa_fallback
 addon_attach
 addon_depth_sanity
 addon_detach
+addon_hud_check
+addon_hud_observe
+addon_hud_observe_summary
+addon_hud_resources
 addon_mv_sanity
 addon_ngx_evaluate
 addon_ngx_hook
@@ -73,6 +77,7 @@ gpu_sync_complete
 gpu_sync_error
 gpu_sync_marker
 hud_resources
+hud_tag
 identity_selftest
 influence_begin
 influence_error

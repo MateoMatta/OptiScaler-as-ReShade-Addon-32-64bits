@@ -4,7 +4,8 @@
 "baselines": {
  "cycle": {"run": "run-20261221-081933", "selector": "-SceneJitterOnly -SceneCoverageCapture", "case": "scene-jitter"},
  "hud": {"run": "run-20261221-082109", "selector": "-HudOnly", "case": "hud-resources"},
- "ngxobs": {"run": "run-20261221-113042", "selector": "-AddonNgxObserveOnly", "case": "ngx-observe"}
+ "ngxobs": {"run": "run-20261221-113042", "selector": "-AddonNgxObserveOnly", "case": "ngx-observe"},
+ "hudobs": {"run": "run-20261221-115141", "selector": "-AddonHudObserveOnly", "case": "hud-observe"}
 },
 "mutations": [
  {"id": "cycle-drop-trace-end", "baseline": "cycle", "mutation": "DeleteLines", "pattern": "event=trace_end", "noTraceEndFix": true},
@@ -47,6 +48,19 @@
  {"id": "ngxobs-drop-addon-depth-sanity", "baseline": "ngxobs", "mutation": "DeleteLines", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "event=addon_depth_sanity"},
  {"id": "ngxobs-alter-depth-stat", "baseline": "ngxobs", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_depth_sanity frame=120 .*? max=)[0-9.]+", "replacement": "${1}1.500000"},
  {"id": "ngxobs-depth-sanity-error", "baseline": "ngxobs", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_depth_sanity frame=960 .*?status=)pass", "replacement": "${1}error"},
- {"id": "ngxobs-drop-readback-summary", "baseline": "ngxobs", "mutation": "DeleteLines", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "event=addon_ngx_readback_summary"}
+ {"id": "ngxobs-drop-readback-summary", "baseline": "ngxobs", "mutation": "DeleteLines", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "event=addon_ngx_readback_summary"},
+ {"id": "hudobs-alter-hudless-pointer", "baseline": "hudobs", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_hud_resources frame=60 hudless=0x)[0-9A-Fa-f]+", "replacement": "${1}1234"},
+ {"id": "hudobs-alter-mask-pointer", "baseline": "hudobs", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_hud_resources frame=120 hudless=0x[0-9A-Fa-f]+ mask=0x)[0-9A-Fa-f]+", "replacement": "${1}5678"},
+ {"id": "hudobs-alter-demo-pointer", "baseline": "hudobs", "mutation": "ReplaceText", "pattern": "(event=hud_resources frame=90 hudless=)[0-9A-Fa-f]+", "replacement": "${1}0000000000000001"},
+ {"id": "hudobs-status-missing", "baseline": "hudobs", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_hud_resources frame=30 .*status=)ok", "replacement": "${1}missing"},
+ {"id": "hudobs-drop-one-resources", "baseline": "hudobs", "mutation": "DeleteLines", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "event=addon_hud_resources frame=90 "},
+ {"id": "hudobs-drop-all-resources", "baseline": "hudobs", "mutation": "DeleteLines", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "event=addon_hud_resources"},
+ {"id": "hudobs-drop-check", "baseline": "hudobs", "mutation": "DeleteLines", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "event=addon_hud_check frame=60 "},
+ {"id": "hudobs-low-changed", "baseline": "hudobs", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_hud_check frame=120 .*?changed_in_hud=)16320", "replacement": "${1}16000"},
+ {"id": "hudobs-alter-hud-pixels", "baseline": "hudobs", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_hud_check frame=30 size=640x360 hud_pixels=)16320", "replacement": "${1}16321"},
+ {"id": "hudobs-check-status-error", "baseline": "hudobs", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_hud_check frame=90 .*status=)ok", "replacement": "${1}error"},
+ {"id": "hudobs-drop-observe", "baseline": "hudobs", "mutation": "DeleteLines", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "event=addon_hud_observe mode=enabled"},
+ {"id": "hudobs-drop-summary", "baseline": "hudobs", "mutation": "DeleteLines", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "event=addon_hud_observe_summary"},
+ {"id": "hudobs-summary-missing", "baseline": "hudobs", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_hud_observe_summary samples=4 ok=)4 missing=0", "replacement": "${1}3 missing=1"}
 ]
 }
