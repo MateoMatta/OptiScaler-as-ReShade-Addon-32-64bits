@@ -6,7 +6,8 @@
  "hud": {"run": "run-20261221-082109", "selector": "-HudOnly", "case": "hud-resources"},
  "ngxobs": {"run": "run-20261221-113042", "selector": "-AddonNgxObserveOnly", "case": "ngx-observe"},
  "hudobs": {"run": "run-20261221-115141", "selector": "-AddonHudObserveOnly", "case": "hud-observe"},
- "coreinit": {"run": "run-20261221-121420", "selector": "-AddonCoreInitOnly", "case": "core-init"}
+ "coreinit": {"run": "run-20261221-121420", "selector": "-AddonCoreInitOnly", "case": "core-init"},
+ "upscale": {"run": "run-20261221-125321", "selector": "-AddonUpscaleCreateOnly", "case": "upscale-create"}
 },
 "mutations": [
  {"id": "cycle-drop-trace-end", "baseline": "cycle", "mutation": "DeleteLines", "pattern": "event=trace_end", "noTraceEndFix": true},
@@ -70,6 +71,16 @@
  {"id": "coreinit-shutdown-hooks", "baseline": "coreinit", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=core_shutdown hooks_installed=)0", "replacement": "${1}1"},
  {"id": "coreinit-logger-open", "baseline": "coreinit", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=core_shutdown .*logger_closed=)1", "replacement": "${1}0"},
  {"id": "coreinit-drop-init", "baseline": "coreinit", "mutation": "DeleteLines", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "event=core_init "},
- {"id": "coreinit-drop-shutdown", "baseline": "coreinit", "mutation": "DeleteLines", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "event=core_shutdown"}
+ {"id": "coreinit-drop-shutdown", "baseline": "coreinit", "mutation": "DeleteLines", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "event=core_shutdown"},
+ {"id": "upscale-backend-not-fsr22", "baseline": "upscale", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_upscale_create result=ok backend=)fsr22", "replacement": "${1}dlss"},
+ {"id": "upscale-handles-after-differs", "baseline": "upscale", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_upscale_create result=ok .*? handles_after=)\\d+", "replacement": "${1}1"},
+ {"id": "upscale-hooks-installed", "baseline": "upscale", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_upscale_create result=ok .*? hooks_installed=)0", "replacement": "${1}1"},
+ {"id": "upscale-drop-negative-control", "baseline": "upscale", "mutation": "DeleteLines", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "control=zero_output"},
+ {"id": "upscale-main-line-error", "baseline": "upscale", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_upscale_create result=)ok", "replacement": "${1}error"},
+ {"id": "upscale-cycles-99", "baseline": "upscale", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_upscale_create result=ok backend=fsr22 cycles=)100", "replacement": "${1}99"},
+ {"id": "upscale-negative-control-ok", "baseline": "upscale", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_upscale_create result=)error( control=zero_output)", "replacement": "${1}ok${2}"},
+ {"id": "upscale-drop-route", "baseline": "upscale", "mutation": "DeleteLines", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "event=addon_upscale_route"},
+ {"id": "upscale-hooks-before", "baseline": "upscale", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_upscale_route .*? hooks_before=)0", "replacement": "${1}2"},
+ {"id": "upscale-handle-series-drift", "baseline": "upscale", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_upscale_handles cycle=60 handles=)\\d+", "replacement": "${1}2000"}
 ]
 }

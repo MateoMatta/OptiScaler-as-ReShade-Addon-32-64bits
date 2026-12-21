@@ -28,3 +28,5 @@ Fixed rules (apply to every stage):
 - Every PowerShell child: `powershell -NoProfile -NonInteractive -InputFormat None -ExecutionPolicy Bypass ...` with empty stdin.
 - Every harness/replay call has a wall-clock timeout that kills only its own process tree; a timeout is HUNG = FAIL.
 - Never busy-wait (`until ...; do :; done`) or sleep-poll; use background-task notifications or `timeout`.
+- Never start long background `sleep N` timers as a wait fallback, and before your final report make sure no background shell
+  or timer you started is still running (2026-12-21: leftover `sleep 580..1700` and one idle bash kept finished workers "alive" up to ~86 min).

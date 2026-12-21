@@ -257,6 +257,16 @@ bool Initialize(HMODULE module, LogFn log)
     }
 }
 
+bool IsActive() { return _active; }
+
+unsigned HooksChangedSinceBaseline()
+{
+    if (!_active)
+        return 0;
+    const Snapshot now = TakeSnapshot(_module);
+    return CountChanged(_before.code, now.code) + CountChanged(_before.iat, now.iat);
+}
+
 void Shutdown()
 {
     if (!_dllModuleReplaced && !_active)

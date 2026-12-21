@@ -19,6 +19,12 @@ using LogFn = void (*)(const char* format, ...);
 // Reads the environment variable. Returns true when the core was initialised.
 bool Initialize(HMODULE module, LogFn log);
 
+// True while the core init is active (Initialize returned true and Shutdown has not run).
+bool IsActive();
+
+// Number of hook-measurement entries (probed prologues + IAT) that differ from the snapshot taken before the core init, measured now.
+unsigned HooksChangedSinceBaseline();
+
 // Emits event=core_shutdown (hooks re-measured), closes the core logger. Safe to call when disabled.
 void Shutdown();
 } // namespace AddonCoreInit
