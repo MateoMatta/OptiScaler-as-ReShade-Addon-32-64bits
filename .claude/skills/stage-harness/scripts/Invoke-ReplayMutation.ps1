@@ -23,6 +23,10 @@
 .PARAMETER Replacement Replacement for ReplaceText.
 .PARAMETER Case        Optional case folder name(s) to copy (default: all). Use to keep scratch copies small.
 .PARAMETER WorkDir     Scratch root (default: the session scratchpad folder).
+.PARAMETER FirstOnly  DeleteLines only: delete just the first matching line of each file (default: every match).
+.PARAMETER TimeoutSec  Wall-clock limit of the V3 replay child (default 300 s). On expiry the child's own process tree is killed
+                       (taskkill /T /F on that PID only) and the verdict is HUNG (never PASS, never "killed"); exit code 124.
+.PARAMETER HarnessScript Test hook: run this script instead of V3 (used to prove the timeout with a sleeper).
 .PARAMETER Keep        Do not mention cleanup (the copy is never deleted by this script; delete it yourself when done).
 
 .EXAMPLE
@@ -40,6 +44,9 @@ param(
     [string[]]$Case = @(),
     [string]$WorkDir = (Join-Path $env:TEMP 'stage-harness'),
     [switch]$NoTraceEndFix,
+    [switch]$FirstOnly,
+    [ValidateRange(5, 36000)][int]$TimeoutSec = 300,
+    [string]$HarnessScript = '',
     [ValidateSet('', 'PASS', 'FAIL')][string]$Expect = ''
 )
 $ErrorActionPreference = 'Stop'
@@ -49,7 +56,7 @@ $d = $PSScriptRoot
 while ($d -and -not (Test-Path -LiteralPath (Join-Path $d 'unified-dx11-harness.ps1'))) { $d = Split-Path -Parent $d }
 if (-not $d) { throw 'Cannot locate ROOT (unified-dx11-harness.ps1).' }
 $root = $d
-$V3 = Join-Path $root 'external\Probe-Diagnostics-ngx_dlss_demo\dx11-diagnostic-harness-V3.ps1'
+$V3 = if ($HarnessScript) { $HarnessScript } else { Join-Path $root 'external\Probe-Diagnostics-ngx_dlss_demo\dx11-diagnostic-harness-V3.ps1' }
 if (-not (Test-Path -LiteralPath $V3)) { throw "V3 not found: $V3" }
 $run = if (Test-Path -LiteralPath $RunDir -PathType Container) { (Resolve-Path -LiteralPath $RunDir).Path } else { Join-Path (Join-Path $root 'harness-runs') $RunDir }
 $src = Join-Path $run 'results'
@@ -73,7 +80,11 @@ if ($Mutation -ne 'None') {
         foreach ($l in [System.IO.File]::ReadAllLines($f.FullName, [System.Text.Encoding]::GetEncoding(28591))) { $lines.Add($l) }
         $before = $lines.Count
         switch ($Mutation) {
-            'DeleteLines' { [void]$lines.RemoveAll([Predicate[string]]{ param($l) $l -match $Pattern }) }
+            'DeleteLines' {
+                if ($FirstOnly) {
+                    for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -match $Pattern) { $lines.RemoveAt($i); break } }
+                } else { [void]$lines.RemoveAll([Predicate[string]]{ param($l) $l -match $Pattern }) }
+            }
             'InsertBeforeTraceEnd' {
                 $idx = -1
                 for ($i = $lines.Count - 1; $i -ge 0; $i--) { if ($lines[$i] -match '\bevent=trace_end\b') { $idx = $i; break } }
@@ -96,10 +107,26 @@ if ($Mutation -ne 'None') {
 }
 
 $argList = @('-NoProfile', '-NonInteractive', '-InputFormat', 'None', '-ExecutionPolicy', 'Bypass', '-File', $V3, '-ReplayDir', $replay) + @($Selector -split '\s+' | Where-Object { $_ })
-$ErrorActionPreference = 'Continue'
-$out = & powershell.exe @argList 2>&1 | ForEach-Object { "$_" }
-$code = $LASTEXITCODE
-$ErrorActionPreference = 'Stop'
+# Child runs with redirected+closed stdin (never interactive) under a wall-clock timeout; on expiry only this child's tree is killed.
+$psi = New-Object System.Diagnostics.ProcessStartInfo
+$psi.FileName = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+$psi.Arguments = (($argList | ForEach-Object { if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ } }) -join ' ')
+$psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+$psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
+$proc = [System.Diagnostics.Process]::Start($psi)
+$proc.StandardInput.Close()
+$outTask = $proc.StandardOutput.ReadToEndAsync(); $errTask = $proc.StandardError.ReadToEndAsync()
+$hung = -not $proc.WaitForExit($TimeoutSec * 1000)
+if ($hung) {
+    & taskkill.exe /T /F /PID $proc.Id 2>&1 | Out-Null
+    [void]$proc.WaitForExit(10000)
+    [void][System.Threading.Tasks.Task]::WaitAll(@($outTask, $errTask), 10000)
+}
+$text = ''
+if ($outTask.IsCompleted) { $text += $outTask.Result }
+if ($errTask.IsCompleted) { $text += "`n" + $errTask.Result }
+$out = @($text -split "`r?`n" | Where-Object { $_ -ne '' })
+$code = if ($hung) { 124 } else { $proc.ExitCode }
 $passed = ($code -eq 0) -and (@($out | Where-Object { $_ -match '^HARNESS_SUMMARY\s+passed=\d+\s+failed=0' }).Count -gt 0)
 $first = $out | Where-Object { $_ -match '^HARNESS_FAILURE' } | Select-Object -First 1
 if (-not $first) {
@@ -111,7 +138,8 @@ if (-not $first) {
 }
 if (-not $first) { $first = $out | Where-Object { $_ -match '\bFAIL\b|Exception' } | Select-Object -First 1 }
 if (-not $first) { $first = '-' }
-$verdict = if ($passed) { 'PASS' } else { 'FAIL' }
+$verdict = if ($hung) { 'HUNG' } elseif ($passed) { 'PASS' } else { 'FAIL' }
+if ($hung) { $first = "HUNG_TIMEOUT after ${TimeoutSec}s (child process tree killed); last output: " + $(if (@($out).Count) { @($out)[-1] } else { '-' }) }
 Write-Output ("VERDICT={0} V2_EXIT={1} first_failure={2} REPLAY_DIR={3}" -f $verdict, $code, $first, $replay)
 if ($Expect) { if ($verdict -eq $Expect) { exit 0 } else { exit 1 } }
 exit $code

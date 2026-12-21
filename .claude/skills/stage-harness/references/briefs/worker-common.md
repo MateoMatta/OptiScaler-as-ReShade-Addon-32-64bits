@@ -23,3 +23,8 @@ Fixed rules (apply to every stage):
 9. Update ROOT\STAGE1_RESOURCE_MAP-NATIVE_ADD-ON_X64.md when new evidence or an evaluation changes it.
 10. Return: file list, commands run, run folders produced, evidence per check, deviations. End the report with the line
     `FINAL-COLD-CHECK: no` unless the parent asked for a cold check, in which case `FINAL-COLD-CHECK: yes <verdict>`.
+
+## No hung processes (mandatory, since 2026-12-21)
+- Every PowerShell child: `powershell -NoProfile -NonInteractive -InputFormat None -ExecutionPolicy Bypass ...` with empty stdin.
+- Every harness/replay call has a wall-clock timeout that kills only its own process tree; a timeout is HUNG = FAIL.
+- Never busy-wait (`until ...; do :; done`) or sleep-poll; use background-task notifications or `timeout`.

@@ -6,6 +6,7 @@
 - **Harness Unificado:** `.\unified-dx11-harness.ps1` (compila addon + demo y ejecuta `external\Probe-Diagnostics-ngx_dlss_demo\dx11-diagnostic-harness-V3.ps1` con `-ShaderPath`; reenvía `-ContinueOnError` y `-FastExit`).
 - **Harness V1 (archivado):** `external\Probe-Diagnostics-ngx_dlss_demo\archive\dx11-diagnostic-harness-V1.ps1` — solo referencia histórica; NO modificar ni borrar (SHA256 `d3dfa8bd...58cd`). V2 (archivado en `archive\`, SHA256 en `archive\ARCHIVE_HASHES.txt`) y `archive\TemporalDiagnostics-pre-E1.12.*` tampoco se modifican. Todo uso nuevo va por V3 (script de entrada + modulos en `harness\`).
 - **Evidencia inmutable:** `.\harness-runs\run-*\results\`
+- **Traspaso entre sesiones:** al empezar una sesión lee el `STAGE*_HANDOFF-NEXT_STEPS.md` más reciente (una sesión por Etapa; traspaso en archivo al final, no `/compact`).
 
 ## Orquestación (`mrtooher/fable-mode` `skills-v6.6`)
 - Usa exclusivamente las skills `fable-mode`, `fable-opus`, `fable-sonnet`, `double-check` y `execution-guardrails`.

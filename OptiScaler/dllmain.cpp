@@ -4,6 +4,9 @@
 #include <reshade.hpp>
 #include "AddonResourceSnapshot.h"
 #include "AddonSwapchainEpochs.h"
+#if defined(OPTISCALER_RESHADE_ADDON)
+#include "AddonNgxObserver.h"
+#endif
 #endif
 
 #include "Util.h"
@@ -875,6 +878,7 @@ static void LogAddonBoundView(reshade::api::device* device, reshade::api::comman
 static void OnAddonBindTargets(reshade::api::command_list* commands, uint32_t count,
                                const reshade::api::resource_view* targets, reshade::api::resource_view depth)
 {
+    AddonNgxObserver::TryInstall();
     if (_addonLogLevel > 1 || commands == nullptr)
         return;
     auto* device = commands->get_device();
@@ -1176,6 +1180,7 @@ static void OnAddonPresent(reshade::api::command_queue* queue, reshade::api::swa
                            const reshade::api::rect*, const reshade::api::rect*, uint32_t,
                            const reshade::api::rect*)
 {
+    AddonNgxObserver::TryInstall();
     if (swapchain == nullptr)
     {
         LogAddonEvent("event=present error=null_swapchain");
@@ -1395,7 +1400,7 @@ static void RunAgilityUpgrade(HMODULE dx12Module)
                 {
                     widePath = widePath + L"\\D3D12_OptiScaler\\";
 
-                    // Properly convert wstring → string
+                    // Properly convert wstring -> string
                     int size = WideCharToMultiByte(CP_UTF8, 0, widePath.c_str(), -1, nullptr, 0, nullptr, nullptr);
                     path.resize(size - 1);
                     WideCharToMultiByte(CP_UTF8, 0, widePath.c_str(), -1, path.data(), size, nullptr, nullptr);
@@ -2791,6 +2796,7 @@ extern "C" __declspec(dllexport) bool AddonInit(HMODULE hModule, HMODULE reshade
         }
 
         LogAddonEvent("event=addon_attach module=%p", static_cast<void*>(hModule));
+        AddonNgxObserver::Initialize(&LogAddonEvent, &_addonPresentCount);
         LogAddonEvent(
             "event=log_configuration level=%d file=%u console=%u debug=%u "
             "ngx_callback=unsupported async=internal_bounded_wait dumps=unsupported console_creation=unsupported "
@@ -2854,6 +2860,7 @@ extern "C" __declspec(dllexport) void AddonUninit(HMODULE hModule, HMODULE resha
             reshade::unregister_event<reshade::addon_event::destroy_device>(OnAddonDestroyDevice);
             reshade::unregister_event<reshade::addon_event::init_device>(OnAddonInitDevice);
         }
+        AddonNgxObserver::Shutdown();
         LogAddonEvent("event=addon_detach presents=%llu target_bind_callbacks=%llu shader_bind_callbacks=%llu shader_aux_callbacks=%llu",
                       static_cast<unsigned long long>(_addonPresentCount.load(std::memory_order_relaxed)),
                       static_cast<unsigned long long>(_addonBindCount.load(std::memory_order_relaxed)),
