@@ -4,7 +4,7 @@
 "baselines": {
  "cycle": {"run": "run-20261221-081933", "selector": "-SceneJitterOnly -SceneCoverageCapture", "case": "scene-jitter"},
  "hud": {"run": "run-20261221-082109", "selector": "-HudOnly", "case": "hud-resources"},
- "ngxobs": {"run": "run-20261221-110935", "selector": "-AddonNgxObserveOnly", "case": "ngx-observe"}
+ "ngxobs": {"run": "run-20261221-113042", "selector": "-AddonNgxObserveOnly", "case": "ngx-observe"}
 },
 "mutations": [
  {"id": "cycle-drop-trace-end", "baseline": "cycle", "mutation": "DeleteLines", "pattern": "event=trace_end", "noTraceEndFix": true},
@@ -31,6 +31,22 @@
  {"id": "ngxobs-drop-hook-line", "baseline": "ngxobs", "mutation": "DeleteLines", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "event=addon_ngx_hook"},
  {"id": "ngxobs-summary-count-mismatch", "baseline": "ngxobs", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_ngx_observe_summary evaluates=)\\d+", "replacement": "${1}7"},
  {"id": "ngxobs-alter-output-pointer", "baseline": "ngxobs", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_ngx_evaluate frame=120 present=\\d+ .*? output=0x[0-9A-Fa-f]*)[0-9A-Fa-f]\\b", "replacement": "${1}F"},
- {"id": "ngxobs-alter-depth-pointer", "baseline": "ngxobs", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_ngx_evaluate frame=2880 present=\\d+ .*? depth=0x[0-9A-Fa-f]*)[0-9A-Fa-f]\\b", "replacement": "${1}F"}
+ {"id": "ngxobs-alter-depth-pointer", "baseline": "ngxobs", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_ngx_evaluate frame=2880 present=\\d+ .*? depth=0x[0-9A-Fa-f]*)[0-9A-Fa-f]\\b", "replacement": "${1}F"},
+ {"id": "ngxobs-alter-jitter", "baseline": "ngxobs", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_ngx_params frame=120 .*? jitter=)[-0-9.]+", "replacement": "${1}0.123456"},
+ {"id": "ngxobs-alter-mv-scale", "baseline": "ngxobs", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_ngx_params frame=3 .*? mv_scale=)[-0-9.]+", "replacement": "${1}2.000000"},
+ {"id": "ngxobs-alter-reset", "baseline": "ngxobs", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_ngx_params frame=1 .*? reset=)\\d+", "replacement": "${1}0"},
+ {"id": "ngxobs-alter-render-size", "baseline": "ngxobs", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_ngx_params frame=240 render=)\\d+", "replacement": "${1}321"},
+ {"id": "ngxobs-alter-output-size", "baseline": "ngxobs", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_ngx_params frame=2 .*? output_size=)\\d+x\\d+", "replacement": "${1}641x360"},
+ {"id": "ngxobs-alter-depth-format", "baseline": "ngxobs", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_ngx_params frame=5 .*? depth_format=)\\d+", "replacement": "${1}45"},
+ {"id": "ngxobs-drop-params", "baseline": "ngxobs", "mutation": "DeleteLines", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "event=addon_ngx_params frame=480 "},
+ {"id": "ngxobs-alter-addon-mv-stat", "baseline": "ngxobs", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_mv_sanity frame=240 .*?max_abs=)[0-9.]+", "replacement": "${1}0.500000"},
+ {"id": "ngxobs-alter-demo-mv-stat", "baseline": "ngxobs", "mutation": "ReplaceText", "pattern": "(frame=360 event=mv_sanity render=.*?max_abs=)[0-9.]+", "replacement": "${1}0.100000"},
+ {"id": "ngxobs-alter-addon-mv-pixels", "baseline": "ngxobs", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_mv_sanity frame=1 .*? pixels=)\\d+", "replacement": "${1}57599"},
+ {"id": "ngxobs-drop-addon-mv-sanity", "baseline": "ngxobs", "mutation": "DeleteLines", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "event=addon_mv_sanity"},
+ {"id": "ngxobs-drop-one-addon-mv-sanity", "baseline": "ngxobs", "mutation": "DeleteLines", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "event=addon_mv_sanity frame=600 "},
+ {"id": "ngxobs-drop-addon-depth-sanity", "baseline": "ngxobs", "mutation": "DeleteLines", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "event=addon_depth_sanity"},
+ {"id": "ngxobs-alter-depth-stat", "baseline": "ngxobs", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_depth_sanity frame=120 .*? max=)[0-9.]+", "replacement": "${1}1.500000"},
+ {"id": "ngxobs-depth-sanity-error", "baseline": "ngxobs", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_depth_sanity frame=960 .*?status=)pass", "replacement": "${1}error"},
+ {"id": "ngxobs-drop-readback-summary", "baseline": "ngxobs", "mutation": "DeleteLines", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "event=addon_ngx_readback_summary"}
 ]
 }
