@@ -1,11 +1,15 @@
 {
 "version": 1,
 "comment": "events-schema.json: single source of truth for harness events. Types: int, float, hex, word (int fits float/hex, any value fits word, empty values fit all). required = present on every observed line. Regenerate known-events.txt with Update-KnownEvents.ps1; extend with Update-EventsSchema.ps1 (-FromSources / -FromRuns). Validate logs with Test-LogSchema.ps1.",
-"generated": "2026-12-21 08:35",
+"generated": "2026-12-21 11:08",
 "events": {
  "aa_fallback": {"observed":false,"required":{},"optional":{"from":"word","to":"word","status":"word"}},
  "addon_attach": {"observed":true,"required":{"module":"hex"},"optional":{}},
  "addon_detach": {"observed":true,"required":{"presents":"int","shader_aux_callbacks":"int","shader_bind_callbacks":"int","target_bind_callbacks":"int"},"optional":{}},
+ "addon_ngx_evaluate": {"observed":true,"required":{"color":"hex","depth":"hex","frame":"int","mv":"hex","output":"hex","present":"int","status":"word"},"optional":{}},
+ "addon_ngx_hook": {"observed":true,"required":{"module":"word","present":"int","status":"word","symbol":"word","target":"hex"},"optional":{}},
+ "addon_ngx_observe": {"observed":true,"required":{"env":"word","mode":"word"},"optional":{}},
+ "addon_ngx_observe_summary": {"observed":true,"required":{"evaluates":"int","hook_installed":"int","missing":"int"},"optional":{}},
  "addon_registered": {"observed":true,"required":{"api_version":"int"},"optional":{}},
  "addon_registration_failed": {"observed":false,"required":{},"optional":{}},
  "back_buffer": {"observed":true,"required":{"flags":"hex","format":"int","index":"int","probe_us":"int","resource":"hex","samples":"int","size":"word","timing_valid":"int","type":"int","usage":"hex"},"optional":{"error":"word","width":"int","height":"int"}},

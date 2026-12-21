@@ -3,7 +3,8 @@
 "comment": "Fixed library of replay mutations for Invoke-MutationSuite.ps1. Every mutation must make the V3 replay FAIL; the unmutated control of each baseline must PASS. mutation = Invoke-ReplayMutation.ps1 -Mutation; pattern/text/replacement as there. Add an entry whenever a new assertion is added. KNOWN GAP (not an entry): a finite but huge mv_sanity max_abs (e.g. 99999.0) is NOT rejected by the V3 replay (only nonfinite/out_of_range/status are asserted); it is caught by Compare-RunMetrics (tolerance 1e-4) and by -Golden.",
 "baselines": {
  "cycle": {"run": "run-20261221-081933", "selector": "-SceneJitterOnly -SceneCoverageCapture", "case": "scene-jitter"},
- "hud": {"run": "run-20261221-082109", "selector": "-HudOnly", "case": "hud-resources"}
+ "hud": {"run": "run-20261221-082109", "selector": "-HudOnly", "case": "hud-resources"},
+ "ngxobs": {"run": "run-20261221-110935", "selector": "-AddonNgxObserveOnly", "case": "ngx-observe"}
 },
 "mutations": [
  {"id": "cycle-drop-trace-end", "baseline": "cycle", "mutation": "DeleteLines", "pattern": "event=trace_end", "noTraceEndFix": true},
@@ -23,6 +24,13 @@
  {"id": "hud-drop-hud-resources", "baseline": "hud", "mutation": "DeleteLines", "pattern": "event=hud_resources"},
  {"id": "hud-inject-status-error", "baseline": "hud", "mutation": "InsertBeforeTraceEnd", "text": "[2026-12-21 08:21:11.000] pid=1 qpc=1 frame=130 event=hud_resources status=error stage=readback"},
  {"id": "hud-corrupt-opaque-mismatch", "baseline": "hud", "mutation": "ReplaceText", "pattern": "(event=hud_resources .*?opaque_mismatch=)\\d+", "replacement": "${1}9"},
- {"id": "hud-corrupt-translucent-mismatch", "baseline": "hud", "mutation": "ReplaceText", "pattern": "(event=hud_resources .*?translucent_mismatch=)\\d+", "replacement": "${1}9"}
+ {"id": "hud-corrupt-translucent-mismatch", "baseline": "hud", "mutation": "ReplaceText", "pattern": "(event=hud_resources .*?translucent_mismatch=)\\d+", "replacement": "${1}9"},
+ {"id": "ngxobs-alter-color-pointer", "baseline": "ngxobs", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_ngx_evaluate frame=1 present=\\d+ color=0x[0-9A-Fa-f]*)[0-9A-Fa-f]\\b", "replacement": "${1}F"},
+ {"id": "ngxobs-alter-mv-pointer", "baseline": "ngxobs", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_ngx_evaluate frame=2 present=\\d+ .*? mv=0x[0-9A-Fa-f]*)[0-9A-Fa-f]\\b", "replacement": "${1}F"},
+ {"id": "ngxobs-drop-addon-evaluates", "baseline": "ngxobs", "mutation": "DeleteLines", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "event=addon_ngx_evaluate"},
+ {"id": "ngxobs-drop-hook-line", "baseline": "ngxobs", "mutation": "DeleteLines", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "event=addon_ngx_hook"},
+ {"id": "ngxobs-summary-count-mismatch", "baseline": "ngxobs", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_ngx_observe_summary evaluates=)\\d+", "replacement": "${1}7"},
+ {"id": "ngxobs-alter-output-pointer", "baseline": "ngxobs", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_ngx_evaluate frame=120 present=\\d+ .*? output=0x[0-9A-Fa-f]*)[0-9A-Fa-f]\\b", "replacement": "${1}F"},
+ {"id": "ngxobs-alter-depth-pointer", "baseline": "ngxobs", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_ngx_evaluate frame=2880 present=\\d+ .*? depth=0x[0-9A-Fa-f]*)[0-9A-Fa-f]\\b", "replacement": "${1}F"}
 ]
 }
