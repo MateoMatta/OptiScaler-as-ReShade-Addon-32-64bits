@@ -1,7 +1,7 @@
 {
 "version": 1,
 "comment": "events-schema.json: single source of truth for harness events. Types: int, float, hex, word (int fits float/hex, any value fits word, empty values fit all). required = present on every observed line. Regenerate known-events.txt with Update-KnownEvents.ps1; extend with Update-EventsSchema.ps1 (-FromSources / -FromRuns). Validate logs with Test-LogSchema.ps1.",
-"generated": "2026-12-21 11:52",
+"generated": "2026-12-21 12:18",
 "events": {
  "aa_fallback": {"observed":false,"required":{},"optional":{"from":"word","to":"word","status":"word"}},
  "addon_attach": {"observed":true,"required":{"module":"hex"},"optional":{}},
@@ -35,6 +35,8 @@
  "combined_error": {"observed":false,"required":{},"optional":{"stage":"word","hr":"hex"}},
  "combined_srgb": {"observed":true,"required":{"linear":"word","srgb":"word","status":"word"},"optional":{}},
  "combined_stencil": {"observed":true,"required":{"depth":"float","samples":"int","status":"word","stencil":"int"},"optional":{}},
+ "core_init": {"observed":true,"required":{"changed_iat":"int","changed_prologues":"int","config":"int","core_log":"word","hooks_installed":"int","iat_entries":"int","ini":"int","logger":"int","probes":"int","state":"int"},"optional":{}},
+ "core_shutdown": {"observed":true,"required":{"changed_iat":"int","changed_prologues":"int","hooks_installed":"int","logger_closed":"int"},"optional":{}},
  "destroy_command_queue": {"observed":true,"required":{"queue":"hex"},"optional":{}},
  "destroy_device": {"observed":true,"required":{"device":"hex"},"optional":{}},
  "destroy_resource": {"observed":true,"required":{"device":"hex","resource":"hex"},"optional":{}},

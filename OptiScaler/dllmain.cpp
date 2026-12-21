@@ -7,6 +7,7 @@
 #if defined(OPTISCALER_RESHADE_ADDON)
 #include "AddonNgxObserver.h"
 #include "AddonHudResources.h"
+#include "AddonCoreInit.h"
 #endif
 #endif
 
@@ -2803,6 +2804,7 @@ extern "C" __declspec(dllexport) bool AddonInit(HMODULE hModule, HMODULE reshade
         LogAddonEvent("event=addon_attach module=%p", static_cast<void*>(hModule));
         AddonNgxObserver::Initialize(&LogAddonEvent, &_addonPresentCount);
         AddonHudResources::Initialize(&LogAddonEvent);
+        AddonCoreInit::Initialize(hModule, &LogAddonEvent);
         LogAddonEvent(
             "event=log_configuration level=%d file=%u console=%u debug=%u "
             "ngx_callback=unsupported async=internal_bounded_wait dumps=unsupported console_creation=unsupported "
@@ -2824,6 +2826,7 @@ extern "C" __declspec(dllexport) bool AddonInit(HMODULE hModule, HMODULE reshade
         if (!reshade::register_addon(hModule, reshadeModule))
         {
             LogAddonEvent("event=addon_registration_failed");
+            AddonCoreInit::Shutdown();
             StopAddonLogger();
             return false;
         }
@@ -2868,6 +2871,7 @@ extern "C" __declspec(dllexport) void AddonUninit(HMODULE hModule, HMODULE resha
         }
         AddonNgxObserver::Shutdown();
         AddonHudResources::Shutdown();
+        AddonCoreInit::Shutdown();
         LogAddonEvent("event=addon_detach presents=%llu target_bind_callbacks=%llu shader_bind_callbacks=%llu shader_aux_callbacks=%llu",
                       static_cast<unsigned long long>(_addonPresentCount.load(std::memory_order_relaxed)),
                       static_cast<unsigned long long>(_addonBindCount.load(std::memory_order_relaxed)),

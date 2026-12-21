@@ -5,7 +5,8 @@
  "cycle": {"run": "run-20261221-081933", "selector": "-SceneJitterOnly -SceneCoverageCapture", "case": "scene-jitter"},
  "hud": {"run": "run-20261221-082109", "selector": "-HudOnly", "case": "hud-resources"},
  "ngxobs": {"run": "run-20261221-113042", "selector": "-AddonNgxObserveOnly", "case": "ngx-observe"},
- "hudobs": {"run": "run-20261221-115141", "selector": "-AddonHudObserveOnly", "case": "hud-observe"}
+ "hudobs": {"run": "run-20261221-115141", "selector": "-AddonHudObserveOnly", "case": "hud-observe"},
+ "coreinit": {"run": "run-20261221-121420", "selector": "-AddonCoreInitOnly", "case": "core-init"}
 },
 "mutations": [
  {"id": "cycle-drop-trace-end", "baseline": "cycle", "mutation": "DeleteLines", "pattern": "event=trace_end", "noTraceEndFix": true},
@@ -61,6 +62,14 @@
  {"id": "hudobs-check-status-error", "baseline": "hudobs", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_hud_check frame=90 .*status=)ok", "replacement": "${1}error"},
  {"id": "hudobs-drop-observe", "baseline": "hudobs", "mutation": "DeleteLines", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "event=addon_hud_observe mode=enabled"},
  {"id": "hudobs-drop-summary", "baseline": "hudobs", "mutation": "DeleteLines", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "event=addon_hud_observe_summary"},
- {"id": "hudobs-summary-missing", "baseline": "hudobs", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_hud_observe_summary samples=4 ok=)4 missing=0", "replacement": "${1}3 missing=1"}
+ {"id": "hudobs-summary-missing", "baseline": "hudobs", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_hud_observe_summary samples=4 ok=)4 missing=0", "replacement": "${1}3 missing=1"},
+ {"id": "coreinit-hooks-installed", "baseline": "coreinit", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=core_init config=1 state=1 hooks_installed=)0", "replacement": "${1}1"},
+ {"id": "coreinit-config-zero", "baseline": "coreinit", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=core_init config=)1", "replacement": "${1}0"},
+ {"id": "coreinit-state-zero", "baseline": "coreinit", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=core_init config=1 state=)1", "replacement": "${1}0"},
+ {"id": "coreinit-changed-iat", "baseline": "coreinit", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "changed_iat=0 core_log", "replacement": "changed_iat=1 core_log"},
+ {"id": "coreinit-shutdown-hooks", "baseline": "coreinit", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=core_shutdown hooks_installed=)0", "replacement": "${1}1"},
+ {"id": "coreinit-logger-open", "baseline": "coreinit", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=core_shutdown .*logger_closed=)1", "replacement": "${1}0"},
+ {"id": "coreinit-drop-init", "baseline": "coreinit", "mutation": "DeleteLines", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "event=core_init "},
+ {"id": "coreinit-drop-shutdown", "baseline": "coreinit", "mutation": "DeleteLines", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "event=core_shutdown"}
 ]
 }

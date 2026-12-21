@@ -207,6 +207,7 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
     <ClInclude Include="AddonSwapchainEpochs.h" />
     <ClInclude Include="AddonNgxObserver.h" />
     <ClInclude Include="AddonHudResources.h" />
+    <ClInclude Include="AddonCoreInit.h" />
     <ClInclude Include="framegen\nvngx\Nvngx_Combo.h" />
     <ClInclude Include="framegen\reprojection\swapchain\reprojectionSwapchain.h" />
     <ClInclude Include="fsr4\FSR4DriverProvider.h" />
@@ -851,6 +852,7 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
     <ClCompile Include="dllmain.cpp" />
     <ClCompile Include="AddonNgxObserver.cpp" />
     <ClCompile Include="AddonHudResources.cpp" />
+    <ClCompile Include="AddonCoreInit.cpp" />
     <ClCompile Include="inputs\NVNGX_DLSS_Vk.cpp" />
     <ClCompile Include="upscalers\xess\XeSSFeature.cpp" />
     <ClInclude Include="upscalers\xess\XeSSFeature.h" />
