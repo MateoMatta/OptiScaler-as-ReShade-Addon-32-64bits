@@ -268,6 +268,18 @@ Do not use it with multiplayer or anti-cheat systems; compatibility and
 protection against bans are not guaranteed.
 
 ## HOW TO
+**0. Install the `stage-harness` Claude Code skill (after cloning)**
+
+The repository ships a project skill at `.claude/skills/stage-harness/` (harness run summaries, regression runner, replay mutations, repo hygiene, run-metric comparison, worker/checker brief templates and the log-reading policy). It is active automatically when Claude Code runs inside this repository. Once you have downloaded the repository, if you also want it available in your other projects, open Claude Code in the repository root and send Claude this prompt:
+
+```text
+Copy the project skill folder .claude/skills/stage-harness/ (including scripts/ and references/) from this repository into my user skills folder (%USERPROFILE%\.claude\skills\stage-harness\ on Windows, ~/.claude/skills/stage-harness/ elsewhere). Do not overwrite an existing copy without asking me first; if one exists, show me the differences. Keep files byte-identical (ASCII, CRLF). Afterwards list the copied files, verify their SHA256 hashes match the originals, and confirm the skill appears in the available skills list.
+```
+
+The project also ships two hooks in `.claude/settings.json` (`.claude/hooks/pre-guard.ps1` blocks deleting anything inside `harness-runs` and any change to the archived V1/V2 harnesses and the archived `TemporalDiagnostics-pre-E1.12.*` copies (hashes in `archive/ARCHIVE_HASHES.txt`); `.claude/hooks/post-hygiene.ps1` runs the hygiene check after edits to the project's own code files). Open `/hooks` once (or restart Claude Code) after cloning so they load.
+
+----------------------------------
+
 **- Connect to my Claude code with access to specific folders**
 ```bash
 claude --resume 988636ed-da76-446a-843b-8d935cce6d94 --add-dir "$env:APPDATA\Code\User" --add-dir "$env:USERPROFILE\.copilot" --add-dir "G:\Otros ordenadores\Mi PC\Migracion PCSX2 - Archivos de Documentos - y Juegos - Otros - Backup\Documentos de proyecto Optiscaler wrapper reshade\Para Claude y-o la IA - Handover"

@@ -1,0 +1,36 @@
+# Log-reading modes (policy agreed with the user, 2026-12-21)
+
+At the START of each Etapa (stage), before the first sub-stage, ask the user:
+
+  "Para la lectura repetitiva de registros/reportes casi iguales de esta Etapa: (A) modo muestreado (lectura integral solo en la
+   primera, la intermedia y la ultima sub-etapa; el resto con Get-RunSummary + tabla de Invoke-StageRegression) o (B) lectura
+   integral manual en todas las sub-etapas con fable-mode en su ultima version (v6.6 a 2026-12-21; verifico mrtooher/fable-mode)?"
+
+Do not assume the answer carries over between stages: ask again at every Etapa start.
+
+## (B) full read
+Original rule of ROOT\CLAUDE.md: read every log of every run in full (never -Tail), no summary tool as a substitute. Use the latest
+fable-mode release. (The tools may still be used as an index, never as the evidence.)
+
+## (A) sampled mode
+- Full manual read of ALL logs (CLAUDE.md rule, WITHOUT Get-RunSummary) in three sub-stages of the Etapa: the FIRST, the MIDDLE and
+  the LAST. Middle = position floor(n/2) counting the sub-stage list from 1 (integer division).
+- Every other sub-stage: run Invoke-StageRegression.ps1 (it calls Get-RunSummary.ps1 on every run and writes
+  harness-runs\regression-<stamp>.md) and consume that table plus Get-RunSummary output. The summary itself reads every byte of
+  results\ (FILES_READ / BYTES_READ prove it); what is saved is the model reading tokens.
+- ESCALATE to a full manual read of the affected run(s) on any `NEEDS_FULL_READ` (exit code 2): a FAIL, ExitCode != 0, unclean
+  logger_shutdown, missing trace_end / write_failed != 0, status=error > 0, aa_fallback > 0, a harness-hang file, a baseline deviation
+  reported by Compare-RunMetrics.ps1 (strict metric differs), or an UNKNOWN event (event name not in references\known-events.txt).
+  After reading, decide whether the new event is intended; if so add it with Update-KnownEvents.ps1.
+
+## Stage 1 sub-stage list and the middle position
+Stage 1 has n = 17 positions (counted from 1):
+ 1 E1.1 | 2 E1.2 | 3 E1.3 | 4 E1.4 | 5 E1.5 | 6 E1.6 | 7 E1.7a | 8 E1.7b | 9 E1.8a | 10 E1.8b | 11 E1.9 | 12 E1.10 |
+ 13 E1.11a | 14 E1.11b | 15 E1.11c | 16 E1.12 | 17 E1.13
+n/2 with integer division = 17/2 = 8 -> position 8 = **E1.7b**.
+Full-manual-read sub-stages for Stage 1 in mode (A): E1.1, E1.7b, E1.13. (If the list is counted from 0 the middle would be E1.8a,
+but the policy counts from 1, as agreed. If the list is ever re-split, recompute n and the middle.)
+Sub-stages already done before this policy was adopted (E1.1..E1.5 and the E1.6 work so far) were read under the original rule.
+
+## Complements, does not modify, fable-mode
+This policy only decides how run logs are read; fable-mode / fable-sonnet / double-check files are not edited.

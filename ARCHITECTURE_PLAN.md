@@ -10,7 +10,7 @@ Abreviaturas de ruta usadas en todo el documento:
 | `DEMO\` | `external\Probe-Diagnostics-ngx_dlss_demo\` |
 | `TD.cpp` | `DEMO\ngx_dlss_demo\TemporalDiagnostics.cpp` |
 | `DemoMain` | `DEMO\ngx_dlss_demo\DemoMain.cpp` |
-| `V2` | `DEMO\dx11-diagnostic-harness-V2.ps1` |
+| `V3` | `DEMO\dx11-diagnostic-harness-V3.ps1` (desde E1.12; V2 archivado en `DEMO\archive\dx11-diagnostic-harness-V2.ps1`; las menciones a "V2" de este plan describen el harness anterior a E1.12) |
 | `unified` | `unified-dx11-harness.ps1` |
 | `MAPA` | `STAGE1_RESOURCE_MAP-NATIVE_ADD-ON_X64.md` |
 

@@ -1,0 +1,25 @@
+# Worker brief - fixed rules (paste this file's path into every worker brief; only the stage-specific part changes)
+
+Read first: C:\Users\USER\.claude\skills\fable-sonnet\SKILL.md from "## Core Loop (pass this to the subagent)" to the end and
+follow it. Do NOT spawn agents. Do NOT run double-check (the parent does). Never use Haiku.
+
+Paths: ROOT = C:\Users\USER\Documents\Optiscaler_as_ReShade_Addon\OptiScaler-as-ReShade-Addon-32-64bits ;
+DEMO = ROOT\external\Probe-Diagnostics-ngx_dlss_demo ; U = ROOT\unified-dx11-harness.ps1 ; V3 = DEMO\dx11-diagnostic-harness-V3.ps1 ;
+RUNS = ROOT\harness-runs ; TD = DEMO\ngx_dlss_demo\TemporalDiagnostics.cpp.
+
+Fixed rules (apply to every stage):
+1. Read and obey ROOT\CLAUDE.md. Never delete logs or run folders (RUNS\run-* is immutable evidence). Never touch the archived V1
+   harness (SHA256 d3dfa8bdbc7e5841157124006f196c9c65a60ef04135613a7c0edf5c58d558cd). All new use goes through V3.
+2. No git commit / push in ROOT or DEMO. Only the main thread commits+pushes, after a sub-stage is closed.
+3. Scripts: PowerShell 5.1, ASCII only, CRLF line endings, 0 parse errors. `sed` may strip CRs: verify CRLF after any sed edit
+   (Test-RepoHygiene.ps1 -Changed does it). Prefer Python/.NET byte-exact edits for CRLF files.
+4. One harness at a time (16 GB RAM). Never launch two U / V3 runs in parallel. Long runs go to the background and are awaited.
+5. New shaders must be registered in DonutShaders.cfg AND in the V3 preflight list: a missing .bin makes the demo open a modal dialog
+   and the run hangs (the watchdog dumps harness-hang-*.txt).
+6. Replay (-ReplayDir) is launched from powershell.exe directly (Invoke-ReplayMutation.ps1 does it), never through a bash pipe.
+7. Read logs in full (no -Tail / head truncation). In sampled mode (see log-reading-modes.md) the summary tool replaces the manual
+   read only for the sub-stages the policy allows; any NEEDS_FULL_READ forces a full manual read of that run.
+8. Evidence discipline: distinguish verified fact, item under investigation, and evidence limitation (CLAUDE.md markers).
+9. Update ROOT\STAGE1_RESOURCE_MAP-NATIVE_ADD-ON_X64.md when new evidence or an evaluation changes it.
+10. Return: file list, commands run, run folders produced, evidence per check, deviations. End the report with the line
+    `FINAL-COLD-CHECK: no` unless the parent asked for a cold check, in which case `FINAL-COLD-CHECK: yes <verdict>`.

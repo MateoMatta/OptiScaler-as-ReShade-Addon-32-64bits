@@ -133,7 +133,36 @@ no arranca (aserciones nuevas bajo `if ($evalInputs.Count)`); el harness no tien
 - Regresion: selectores SceneSampling/Combined/ResizeDlss/MultiSwap/GpuPipeline/Hud/Frame1Mv PASS (`040244`..`040401`); suite `040414` `passed=18 failed=0`; 18 `logger_shutdown` limpios y 18 `trace_end write_failed=0`.
 - Abierto: el oraculo externo (E1.7) sigue pendiente; la identidad es del demo, no verificada contra la pasada original real por una herramienta independiente. A2C se replica via driver; si el driver cambiara el criterio de cobertura, apareceria como `unidentified`.
 
-- ⚙️ **Double-check de E1.6 PENDIENTE** (pausado por limite de tokens, 2026-12-21). Sin ejercitar: caminos `ambiguous`/`background` (0 en ambas vistas). Validacion externa contra la pasada original real: E1.7 (RenderDoc).
+- Double-check de E1.6 (Sonnet, 2026-12-21): R1–R6, C1–C7 PASS. Precisiones: la verificacion cruzada independiente cubre solo los pixeles marcados (976 directa / 3640 inversa), no los 57600 (una mutacion en un pixel no marcado pasa); la lectura de profundidad es de solo lectura por estado (EQUAL, sin escritura), no por vista DSV de solo lectura; el cruce comparte la funcion de hash de draws con la pasada de identidad, asi que no es totalmente independiente. **El objetivo (a) NO esta cerrado** hasta el oraculo externo (E1.7). Sin ejercitar: caminos `ambiguous`/`background` (0 en ambas vistas). Validacion externa contra la pasada original real: E1.7 (RenderDoc).
+
+## E1.7a - Captura RenderDoc de la pasada ORIGINAL del G-buffer, sin ReShade (2026-12-21)
+- Metodo: captura en proceso (API `renderdoc_app.h` 1.6, copiada a `ngx_dlss_demo\renderdoc_app.h`) tras `-diagnostic-renderdoc-capture-frame N`; `renderdoccmd capture` no puede apuntar a un numero de frame, asi que no se usa. Selector V2 `-RenderDocCaptureOnly` (stage propio `<run>\renderdoc-app`: exe + DLL sin `dxgi.dll` de ReShade ni add-on). Ayudante `tools\renderdoc_list_events.py` (`qrenderdoc --python`) lista acciones.
+- ⚙️ NGX/DLSS NO arranca bajo RenderDoc: `aa_fallback from=dlss to=temporal` en el frame 1 (run-20261221-065357); control sin RenderDoc y sin ReShade: 0 `aa_fallback`, 83 evaluaciones NGX. Causa raiz de NGX bajo RenderDoc: no investigada (limitacion de evidencia).
+- Alternativa usada: `-aamode temporal` a 320x180 = tamano de render DLSS de E1.6 (misma rejilla de 57600 pixeles). Jitter identico a la corrida DLSS de E1.6 (run-20261221-040211, scene-jitter): 70 frames comunes, 0 diferencias, frame 120 incluido (-0.390625,0.191358). Limitacion: sesgo de LOD de texturas (DLSS lo baja) puede diferir en modo temporal; no verificado y relevante para `clip`/alpha-a-cobertura en E1.7b.
+- ✅✅ Captura utilizable: run-20261221-065656, `RDC_CAPTURE frame=120 rdc_bytes=457773100 events=2187 draws=2087 reshade_loaded=0`; grupo `GBufferFill` con 95 draws; driver D3D11. El `.rdc` pesa ~437 MB (no se borra: evidencia).
+
+- Double-check de E1.7a (Sonnet, 2026-12-21): R1, R2, R4–R6 y C1–C4 PASS; R3 (NGX falla *por* RenderDoc) solo como correlacion: en `065357` V2 conto `reshade_modules=1` sin nombrar el modulo, y el control sin RenderDoc se lanzo a mano (fuera de V2).
+- ⚙️ **La captura TAA NO equivale al G-buffer en modo DLSS:** frente a `040211`, `lod` +2,0 en 268/281 puntos (falta el sesgo LOD negativo de DLSS), `normal` distinto en 281/281, `id` distinto en 7/281 y `depth` en 14/281. Solo coinciden jitter y tamano de render. Correccion antes de E1.7b: aplicar el sesgo LOD de DLSS en la captura y repetir la comparacion.
+- Control `065612`: falla tras la espera de 10 s (11,7 s en total), exit 1, `frame_not_reached`.
+
+## E1.7a-fix - La captura TAA reproduce el G-buffer de DLSS (2026-12-21)
+- Mecanismo: DLSS usa `lodBias = log2(renderX / displayX) - 1` (DemoMain.cpp, formula de la guia de DLSS) y lo aplica como `mipBias` de los 4 samplers (`CreateRenderPasses`); en TAA vale 0. Con render 320x180 y display 640x360 el sesgo es **-2** (de ahi el +2,0 de la captura anterior). Nuevo `-diagnostic-lod-bias-like-dlss <displayWidth>` (TD `diagnostic_lod_bias_like_dlss`) calcula la misma formula en el camino TAA; V2 `-RenderDocCaptureOnly` lo pasa por defecto (`-RenderDocLodDisplayWidth 640`). Traza: `event=diagnostic_lod_bias like_dlss=1 status=ok render_width=320 display_width=640 bias=-2`.
+- ✅✅ `RDC_GBUFFER_EQUIV` (run-20261221-071304 vs DLSS run-20261221-040211): 282 puntos `scene_implicit_point`, `id`/`depth`/`lod`/`name`/`normal` iguales en 282/282. Las diferencias previas de `id`, `depth` y `normal` eran consecuencia del LOD (normal map muestreado con otro mip, `clip`/alpha); no hay otra causa.
+- NGX bajo RenderDoc: el DLSS arranca `nvngx_dlss.dll` pero, frente al control sin RenderDoc, no se cargan `nvcuda.dll`/`nvcuda64.dll` ni los modelos NGX (`rdc-modules.txt`): NGX falla antes de inicializar CUDA. El `reshade_modules=1` de `065357` no se reprodujo en 5 corridas (0 en todas); limitacion de evidencia.
+- Control reproducible en V2 (`-RenderDocControlNoCapture`, DLSS 640x360 sin RenderDoc): `RDC_CONTROL ngx_evaluations>0 aa_fallback=0`.
+
+- Double-check (Sonnet, 2026-12-21): R1, R2, C1, C2, C4 PASS (recalculo independiente: 282/282 en id/depth/lod/name/normal frente a `040211`); `diagnostic_lod_bias` anadido a known-events (071304 ahora RUN_OK).
+  Precisiones: la lista de modulos del control con `nvcuda.dll` esta en `run-20261221-071411` (071324 solo informa `modules=94`); en la ejecucion DLSS bajo RenderDoc la lista no tiene `nvcuda.dll` y NGX cae a TAA, pero **la causa no esta establecida**; `reshade_modules=1` de `065357` sigue **sin explicar**. Los runs RenderDoc no tienen log del addon (sin ReShade), asi que la regla `logger_shutdown` no aplica a ellos.
+
+## Herramientas `stage-harness` (2026-12-21) ✅✅
+
+- Skill del proyecto `.claude\skills\stage-harness\`: `Get-RunSummary.ps1` (lee todos los logs completos; `NEEDS_FULL_READ` ante FAIL,
+  apagado sucio, sin `trace_end`, `status=error`, cuelgue o eventos desconocidos frente a `references\known-events.txt`, 220 nombres),
+  `Invoke-StageRegression.ps1` (ciclo + 7 selectores + inversa opcional + suite), `Invoke-ReplayMutation.ps1`, `Test-RepoHygiene.ps1`,
+  `Compare-RunMetrics.ps1` (MV_SANITY `max_abs` estricto con tolerancia 1e-4), plantillas de brief y politica de lectura (modo A/B por Etapa).
+  `unified-dx11-harness.ps1`: aviso `BUILD_REUSE_WARNING`. Hooks del proyecto: `pre-guard.ps1` y `post-hygiene.ps1` (requieren `/hooks` o reinicio).
+- Double-check (Sonnet): R1–R9, C1–C6 PASS; correcciones aplicadas (ruta de trabajo por defecto `%TEMP%\stage-harness`, tolerancia MV).
+- Etapa 1 en modo (A): lectura manual integra en E1.1, E1.7b (posicion 8 de 17) y E1.13.
 
 ## Recursos y parametros DLSS (punto del frame: justo antes de `NGX_D3D11_EVALUATE_DLSS_EXT`, `NGXWrapper.cpp`)
 
@@ -186,7 +215,7 @@ propio; atribucion MIT en `NgxParamReader.h`, README y `LICENSE.txt` del demo. F
 
 ## Abiertos (no cerrados por esta entrega)
 
-- ⚙️ (a) Identidad de primitiva/draw del pase G-buffer original: fuente 1 hecha en E1.6 (ver seccion); falta el oraculo RenderDoc (E1.7).
+- ⚙️ (a) Identidad de primitiva/draw del pase G-buffer original: fuente 1 hecha en E1.6 (ver seccion); falta el oraculo RenderDoc (E1.7b; E1.7a ya dejo la captura).
 - ✅✅ (b) Empates D24 y limite de 8 capas **clasificados** (iteracion 4, runs `run-20261219-152254` y `152329`, conteos identicos):
   - Nuevas pasadas `main_tie` / `main_deeper` (sin depth test, blend aditivo, RGBA32F) en `material_front_alpha_ps.hlsl`.
   - Empates: por capa, fragmentos con D24 identico al capturado en la capa anterior, clasificados por identidad (material + draw ID + primitiva).
@@ -209,3 +238,12 @@ propio; atribucion MIT en `NgxParamReader.h`, README y `LICENSE.txt` del demo. F
   `-SkipDemoBuild` usa el exe de `build\` sin comprobar su antiguedad (el log imprime su SHA-256).
 - `-FastExit`: `TemporalInputs_*.log` se abre con `_wfopen_s(..., L"wx")` (sin lectores concurrentes); el cierre rapido usa
   el contador de presents del log del addon y se re-verifica contra la traza completa (`FAST_EXIT_VERIFY`).
+
+## E1.12 - Refactor "divide y venceras" + harness V3 (2026-12-21)
+
+- Archivados (SHA256 en `DEMO\archive\ARCHIVE_HASHES.txt`, protegidos por `pre-guard.ps1` y `Test-RepoHygiene`): V2 `f99a0b9f…71de4`, `TemporalDiagnostics-pre-E1.12.cpp` `9cbe9cf2…db881`, `.h` `8c9749f0…cce99`.
+- Harness activo: `DEMO\dx11-diagnostic-harness-V3.ps1` (entrada de 220 lineas) + 20 partes dot-sourced en `DEMO\harness\`. Extraccion mecanica **salvo** `$PSScriptRoot`→`$DemoRoot` y el traspaso del codigo de salida de RenderDoc (`exit` dentro de un archivo dot-sourced solo termina ese archivo).
+- `TemporalDiagnostics.cpp` dividido parcialmente: `TD_Internal.h` (Logger unico, inline), `TD_Hud.cpp`, `TD_RenderDoc.cpp`; el .cpp baja de 7075 a 6521 lineas; `TemporalDiagnostics.h` sin cambios. ⚙️ Pendiente: scene-sampling, alpha/identidad, taa-history/influence, output, combined, NGX/mv_sanity.
+- Antes/despues ✅✅: ciclo `071428` vs `074830` strict_diff=0 (197 iguales); suite `075055` 18/18, con 4 diferencias ±1 en el conteo de cuadros TAA muestreados, que tambien aparecen entre dos suites previas al refactor (`065906` vs `071620`: 5) → ahora informativo (`^PASS\[case=…\]\.taa$`); RenderDoc `075741` RDC_GBUFFER_EQUIV 282/282; replay de V3 sobre copia de `071428` = misma salida (salvo `IDENTITY_SAMPLE file=none(replay)`).
+- Run `073929` es **hibrido**: captura RenderDoc + suite completa de 18 casos en la misma ejecucion, por el `exit` previo al arreglo. Se conserva; no es evidencia de ninguna de las dos cosas por separado.
+- Double-check (Sonnet): R1–R3, R5, C1–C4 PASS; R4 (referencia activa a V2 en `ARCHITECTURE_PLAN.md:13`) corregido. La equivalencia V2-vs-V3 en `040211` y `071602` la afirmo el worker; el checker solo reprodujo `071428`.

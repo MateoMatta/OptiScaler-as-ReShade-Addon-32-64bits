@@ -5,8 +5,8 @@ param(
     [switch]$SkipDemoBuild,
     [switch]$ContinueOnError,
     [switch]$FastExit,
-    # E1.2 negative control, forwarded to V2 (-DiagnosticHideDlss): V2 sets OPTISCALER_DEMO_HIDE_DLSS=1 for the demo, which
-    # then treats DLSS as unavailable (falls back to temporal AA) so V2 must FAIL every DLSS case. Nothing is removed from
+    # E1.2 negative control, forwarded to V3 (-DiagnosticHideDlss): V3 sets OPTISCALER_DEMO_HIDE_DLSS=1 for the demo, which
+    # then treats DLSS as unavailable (falls back to temporal AA) so V3 must FAIL every DLSS case. Nothing is removed from
     # bin\ or from the staged app folder: omitting nvngx_dlss.dll from the staged folder was tried and does NOT disable DLSS
     # (NGX is still found), see E1.2 report.
     [switch]$DiagnosticHideDlss,
@@ -39,9 +39,9 @@ if (-not (Test-Path -LiteralPath $CMakePath -PathType Leaf)) {
 $OptiSln         = Join-Path $OptiRepo "OptiScaler.sln"
 $DemoBuildDir    = Join-Path $DemoRepo "build"
 $DemoSourceBin   = Join-Path $DemoRepo "bin\ngx_dlss_demo"
-$ExistingHarness = Join-Path $DemoRepo "dx11-diagnostic-harness-V2.ps1"
+$ExistingHarness = Join-Path $DemoRepo "dx11-diagnostic-harness-V3.ps1"
 if (-not (Test-Path -LiteralPath $ExistingHarness -PathType Leaf)) {
-    throw "No se encontro el harness V2 en: $ExistingHarness"
+    throw "No se encontro el harness V3 en: $ExistingHarness"
 }
 
 # --- 1. COMPILACION DE OPTISCALER.ADDON64 (MSBuild Release|x64) ---
@@ -146,6 +146,20 @@ if (Test-Path -LiteralPath $SourceDxbc -PathType Container) {
 $BuiltDemoDir  = Join-Path $DemoBuildDir "ngx_dlss_demo\Release"
 $BuiltDemoExe  = Join-Path $BuiltDemoDir "ngx_dlss_demo.exe"
 $BuiltDxbc     = Join-Path $DemoBuildDir "donut\shaders\dxbc"
+# Tool 7 (stage-harness skill): BUILD_REUSE_WARNING. With -SkipDemoBuild the exe staged below is whatever is already in
+# $DemoBuildDir. Warning only (never a failure, behavior otherwise unchanged) when that exe may be STALE: some demo source
+# (ngx_dlss_demo\*.cpp|*.h) or the committed bin\ngx_dlss_demo\ngx_dlss_demo.exe is newer than the built exe.
+# The line is also appended to unified-console.log so Get-RunSummary / the run evidence keep it.
+if ($SkipDemoBuild -and (Test-Path -LiteralPath $BuiltDemoExe -PathType Leaf)) {
+    $BuiltStamp = (Get-Item -LiteralPath $BuiltDemoExe).LastWriteTime
+    $StaleBy = $null
+    $NewerSrc = Get-ChildItem -LiteralPath (Join-Path $DemoRepo "ngx_dlss_demo") -File -ErrorAction SilentlyContinue |
+                Where-Object { $_.Extension -in @(".cpp", ".h") -and $_.LastWriteTime -gt $BuiltStamp } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if ($NewerSrc) { $StaleBy = "source_newer_than_built_exe file=$($NewerSrc.Name)" }
+    $BinExe = Join-Path $DemoSourceBin "ngx_dlss_demo.exe"
+    if (-not $StaleBy -and (Test-Path -LiteralPath $BinExe -PathType Leaf) -and (Get-Item -LiteralPath $BinExe).LastWriteTime -gt $BuiltStamp) { $StaleBy = "bin_exe_newer_than_built_exe" }
+    if ($StaleBy) { Write-RunLine "BUILD_REUSE_WARNING -SkipDemoBuild reuses $BuiltDemoExe but $StaleBy; rebuild if the demo changed." }
+}
 $StagedExe = $null
 if (Test-Path -LiteralPath $BuiltDemoExe -PathType Leaf) {
     Get-ChildItem -LiteralPath $BuiltDemoDir -File | Where-Object { $_.Extension -in @('.exe', '.dll') } |
@@ -166,10 +180,10 @@ if (-not $StagedExe) {
 }
 
 $StageLogical = (Get-ChildItem -LiteralPath $AppStageDir -Recurse -File | Measure-Object Length -Sum).Sum
-if ($DiagnosticHideDlss) { Write-RunLine "DIAGNOSTIC_HIDE_DLSS forwarded to V2 (OPTISCALER_DEMO_HIDE_DLSS=1)" }
+if ($DiagnosticHideDlss) { Write-RunLine "DIAGNOSTIC_HIDE_DLSS forwarded to V3 (OPTISCALER_DEMO_HIDE_DLSS=1)" }
 Write-RunLine ("STAGING_SIZE logical_mb={0:N1} linked_mb={1:N1} ({2} files) copied_mb={3:N1} ({4} files)" -f ($StageLogical / 1MB), ($script:StageLinkedBytes / 1MB), $script:StageLinkedCount, ($script:StageCopiedBytes / 1MB), $script:StageCopiedCount)
 
-# --- 4. EJECUCION DE DX11-DIAGNOSTIC-HARNESS-V2.PS1 ---
+# --- 4. EJECUCION DE DX11-DIAGNOSTIC-harness-V3.PS1 ---
 Write-Host "=== [4/4] EJECUTANDO DX11-DIAGNOSTIC-HARNESS ===" -ForegroundColor Cyan
 $ArgumentList = @(
     "-NoProfile", "-NonInteractive", "-InputFormat", "None", "-ExecutionPolicy", "Bypass",
@@ -230,7 +244,7 @@ if ($timedOut) {
     }
     $lines.Add("--- harness-phase.log (full) ---")
     if (Test-Path -LiteralPath $ResultsPhase -PathType Leaf) { foreach ($l in (Get-Content -LiteralPath $ResultsPhase)) { $lines.Add($l) } }
-    else { $lines.Add("(harness-phase.log not present: V2 never reached its first executable line)") }
+    else { $lines.Add("(harness-phase.log not present: V3 never reached its first executable line)") }
     Set-Content -LiteralPath $HangFile -Value $lines -Encoding ASCII
     # Matar SOLO el arbol del hijo (descendientes primero).
     for ($i = $treeIds.Count - 1; $i -ge 0; $i--) { Stop-Process -Id $treeIds[$i] -Force -ErrorAction SilentlyContinue }

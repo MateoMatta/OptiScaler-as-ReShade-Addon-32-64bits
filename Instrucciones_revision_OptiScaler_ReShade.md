@@ -49,13 +49,13 @@ La raíz del espacio de trabajo no es un repositorio Git:
   - `ngx_dlss_demo\DemoMain.cpp`: frame loop y activación de diagnósticos.
   - `ngx_dlss_demo\TemporalDiagnostics.cpp` y `.h`: trazas, readback y pruebas.
   - `ngx_dlss_demo\IdentitySelfTest.cpp`: identidad sintética.
-  - `dx11-diagnostic-harness-V2.ps1`: orquestación y aserciones (V1 archivado en `archive\`).
+  - `dx11-diagnostic-harness-V3.ps1`: orquestación y aserciones (V1 archivado en `archive\`).
   - `README.md`: configuración, alcance y opciones.
   - Repositorio: https://github.com/MateoMatta/Probe-Diagnostics-ngx_dlss_demo
 - `Extra\DLSS5-Reshade-AIO`: referencia para el carrier, no backend OptiScaler.
 
 Revisar `git status` por separado y preservar cambios del usuario. Hay una
-modificación preexistente en `external\FidelityFX-SDK-v2` del fork: no revertir.
+modificación preexistente en `external\FidelityFX-SDK-V2` del fork: no revertir.
 No hacer commits ni push salvo solicitud expresa. No iniciar pruebas en juegos
 ajenos: How to Fish se mantiene pospuesto.
 
@@ -95,7 +95,7 @@ en la carpeta del ejecutable:
 
 ```powershell
 $demo = (Get-Location).Path
-.\dx11-diagnostic-harness-V2.ps1 `
+.\dx11-diagnostic-harness-V3.ps1 `
   -Executable (Join-Path $demo 'bin\ngx_dlss_demo\ngx_dlss_demo_diagnostics.exe') `
   -MediaPath (Join-Path $demo 'media') `
   -OutputPath (Join-Path $demo 'diagnostic-results\run-001') `

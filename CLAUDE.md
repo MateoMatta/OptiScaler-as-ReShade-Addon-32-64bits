@@ -3,8 +3,8 @@
 ## Estructura del Repositorio
 - **Repo principal (Add-on):** `.` (`OptiScaler-as-ReShade-Addon-32-64bits`)
 - **Submódulo del Demo:** `external\Probe-Diagnostics-ngx_dlss_demo`
-- **Harness Unificado:** `.\unified-dx11-harness.ps1` (compila addon + demo y ejecuta `external\Probe-Diagnostics-ngx_dlss_demo\dx11-diagnostic-harness-V2.ps1` con `-ShaderPath`; reenvía `-ContinueOnError` y `-FastExit`).
-- **Harness V1 (archivado):** `external\Probe-Diagnostics-ngx_dlss_demo\archive\dx11-diagnostic-harness-V1.ps1` — solo referencia histórica; NO modificar ni borrar (SHA256 `d3dfa8bd...58cd`). Todo uso nuevo va por V2.
+- **Harness Unificado:** `.\unified-dx11-harness.ps1` (compila addon + demo y ejecuta `external\Probe-Diagnostics-ngx_dlss_demo\dx11-diagnostic-harness-V3.ps1` con `-ShaderPath`; reenvía `-ContinueOnError` y `-FastExit`).
+- **Harness V1 (archivado):** `external\Probe-Diagnostics-ngx_dlss_demo\archive\dx11-diagnostic-harness-V1.ps1` — solo referencia histórica; NO modificar ni borrar (SHA256 `d3dfa8bd...58cd`). V2 (archivado en `archive\`, SHA256 en `archive\ARCHIVE_HASHES.txt`) y `archive\TemporalDiagnostics-pre-E1.12.*` tampoco se modifican. Todo uso nuevo va por V3 (script de entrada + modulos en `harness\`).
 - **Evidencia inmutable:** `.\harness-runs\run-*\results\`
 
 ## Orquestación (`mrtooher/fable-mode` `skills-v6.6`)
@@ -19,10 +19,12 @@
    - No supongas que los exports de proxy (`Source.def`) coinciden con `NVSDK_NGX_*` ni renombres DLLs entre el proxy y `.addon64`.
    - Mantén intacto el build separado del proxy (`/p:OptiScalerFrontend=Proxy`).
 3. **Preservación de archivos, submódulos y evidencia:**
-   - NO revertir cambios preexistentes en `external\FidelityFX-SDK-v2`.
+   - NO revertir cambios preexistentes en `external\FidelityFX-SDK-V2`.
    - `ReShade.ini` e `imgui.ini` (en `bin\ngx_dlss_demo` o en el staging) se pueden modificar si una prueba lo necesita (autorizado por el usuario el 2026-12-19); documenta el cambio.
    - **NUNCA borres logs ni truncues su lectura** (prohibido usar `-Tail` para analizar fallos; lee íntegramente todos los logs dentro de `harness-runs\run-*\results\`).
-   - Si modificas archivos dentro del submódulo `external\Probe-Diagnostics-ngx_dlss_demo`, recuerda que es un repositorio Git independiente; no hagas `git commit` ni `git push` en ninguno de los dos repos sin autorización explícita.
+   - **Modo de lectura por Etapa (acordado con el usuario el 2026-12-21):** al empezar cada Etapa pregunta al usuario (A) modo muestreado o (B) lectura manual completa en cada sub-etapa (fable-mode en su última versión; v6.6 a 2026-12-21). En (A): lectura manual íntegra en la primera, la intermedia (posición n/2 entera, contando desde 1) y la última sub-etapa; en las demás se usa `.claude\skills\stage-harness\scripts\Get-RunSummary.ps1` (lee todos los logs completos de forma mecánica) y la tabla de `Invoke-StageRegression.ps1`. Cualquier `NEEDS_FULL_READ` (FAIL, anomalía, desviación de la línea base o eventos desconocidos) obliga a lectura manual íntegra de esa sub-etapa. Detalle: `.claude\skills\stage-harness\references\log-reading-modes.md`.
+   - Hooks del proyecto (`.claude\settings.json`): `pre-guard.ps1` bloquea borrar dentro de `harness-runs` y modificar el V1 archivado; `post-hygiene.ps1` revisa parseo/ASCII/CRLF tras editar código propio.
+   - Si modificas archivos dentro del submódulo `external\Probe-Diagnostics-ngx_dlss_demo`, recuerda que es un repositorio Git independiente; los workers nunca hacen `git commit` ni `git push`. **Autorización del usuario (2026-12-21):** al cerrar cada sub-etapa (worker terminado + double-check PASS + mapa actualizado) el hilo principal ejecuta el comando "HOW TO III" del README (demo `main` + app `1_Add-on_nativo_x64`) con el mismo mensaje de commit para ambos; nunca a mitad de una sub-etapa. Si algo falla: `git bisect` en un worktree aparte, hasta 5 intentos de arreglo, y si no, parar y preguntar al usuario antes de revertir.
 4. **Rigor en el diagnóstico:**
    - Verifica siempre `event=logger_shutdown dropped=0 file_write_failed=0 ... truncated=0` en `OptiScaler-ReShade_*.log`.
    - Diferencia explícitamente entre hecho verificado (`✅✅`), elemento en investigación (`⚙️`) y limitación de evidencia.
