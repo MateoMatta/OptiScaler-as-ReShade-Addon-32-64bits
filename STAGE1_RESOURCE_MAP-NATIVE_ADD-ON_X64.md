@@ -100,6 +100,41 @@ no arranca (aserciones nuevas bajo `if ($evalInputs.Count)`); el harness no tien
   022359/022419/022427 PASS; suite `022440` `passed=18 failed=0`; 47 logs `logger_shutdown` limpios, 48 traces con `trace_end write_failed=0`.
 - Double-check (Sonnet): R1–R5, C1–C4, C6 PASS; C5 diff de build UNVERIFIABLE (formulacion corregida aqui).
 
+## E1.4 — Controles de empate por termino y coordenadas completas (2026-12-21) ✅✅
+
+- 32 controles (8 capas x material/draw/primitiva/positivo): cada control mutado vuelve `distinct` todos los empates de su capa
+  (capa 1: 2820), el positivo reproduce la linea base; V2 lo recalcula desde los conteos (no se fia del campo `status`).
+  Centinela de primitiva = textura RGBA32F a -1 (SV_PrimitiveID es sin signo). Hash FNV-1a del orden de draws por pasada (49 por run, iguales dentro del run).
+  Sin tope de 64: 9238 pixeles de empate en 1276 tramos `scene_alpha_tie_run`, 70 filas `scene_alpha_limit_pixel` == `remaining_after_limit`.
+- Evidencia: `run-20261221-023558` / `023706` (lineas base por capa 2820, 2149, 1585, 1141, 743, 436, 243, 121 = `run-20261219-152543`);
+  mutacion de shader `023643` (termino draw vacio → solo los 8 controles draw fallan); HLSL restaurado (SHA256 `a58c3312…506e`);
+  selectores 025125/025136/025157/025206/025225/025233/025241; suite `025250` `passed=18 failed=0`; repeticion con fila borrada → FAIL.
+- Double-check (Sonnet): R1–R6, C1–C5 PASS.
+- ⚙️ Hallazgo nuevo: el **orden de draws y los firstInstance cambian entre ejecuciones** (hash distinto en cada run); los conteos de empate
+  no cambian, asi que son independientes del orden en la practica. Causa no investigada (probable carga de escena asincrona).
+- La pasada de identidad del objetivo (a) sigue pendiente (E1.6/E1.7).
+
+## E1.5 — "27 frente a 70" y oclusion opaca (2026-12-21) ✅✅ (parcial: ver abierto)
+
+- Demo: pasada de profundidad opaca previa (`DiagnosticOpaqueDepthPass`) + conteo `main_deeper_visible` (fragmento mas alla de la capa 8 cuenta solo si NO esta estrictamente detras de la profundidad opaca; empate = visible). Interruptor de control `-SceneOpaqueCeilingOff` (techo = far). Vista inversa diagnostica `-SceneReverseView`.
+- Las 89 coordenadas se **regeneraron** (no se parsearon de logs viejos, que no existen en `harness-runs`): perfil temporal por aplicacion `PS_TEXFILTER_DISABLE_TRILIN_SLOPE` 0 vs 1 sobre `ngx_dlss_demo.exe` (`tools\NvDrsProfile.cpp`), 2 repeticiones por configuracion con filas identicas; publicadas en `evidence\scene-profile-changed-pixels.txt` (`tools\New-ProfileChangedPixels.ps1`). Reproduce el README: 30 directa + 59 inversa, aciertos por capa `25,4,1,0..` y `37,15,5,1,0,1,0,0`, 5+22 = 27 con capa >= 1. Generacion: `032027/032052` (dir. v0), `032209/032233` (dir. v1), `032732/032800` (inv. v0), `032829/032857` (inv. v1). Sin perfil == valor 0 (hash de cobertura identico).
+- `LIMIT_VS_CHANGED` directa (`033008`): `limit=70 limit_visible=31 changed=89 intersection=1`, `intersection_visible=0`; de los 27, 5 son de la vista directa y 1 cae en los 70 (0 en los 31 visibles). Inversa (`033046`): `limit=646 limit_visible=358 intersection=7 intersection_visible=4`, 3 de los 22 en el limite. Control sin techo: `033115` (70/70) y `033139` (646/646). Con perfiles 0/1 los conteos son identicos (`033215`..`033333`).
+- Prediccion refutada/confirmada: K es pequeno (1 de 30) y la oclusion opaca reduce los 70 a 31: A5 SI afecta a esta escena. **Probado:** el conjunto del limite cubre como mucho 4 de los 27 no resueltos (1 de 5 directa, 3 de 22 inversa); ese solapamiento es compatible con azar dentro de los pixeles con alfa (esperado ~0,74 directa / ~4,2 inversa), asi que el limite **no explica** los no resueltos. No se ha probado que sean poblaciones independientes. **Abierto:** solo se aplica el techo al conteo del limite (no a las 8 capas); empates con la profundidad opaca cuentan como visibles; la vista inversa es una **reconstruccion** (camara girada 180 grados en la misma posicion); la coincidencia de 59/28 y del histograma `37,15,5,1,0,1,0,0` con el README es fuerte evidencia circunstancial, no prueba del encuadre original.
+- Regresion: selectores `033609`..`033726` PASS; suite `033739` `passed=18 failed=0`; perfil restaurado (8060 perfiles, ajuste ausente, `get-app` = NO_PROFILE verificado en frio; conjunto de cadenas UTF-16 de la base identico; los volcados difieren solo en sangria de 8 lineas de otras apps). Pruebas copiadas a `harness-runs\e15-drs-proof\` (local, ignorado por git).
+- Double-check (Sonnet): R1–R5, C1–C7 PASS; redaccion de "27 vs 70" y de la vista inversa corregida aqui.
+
+## E1.6 - Identidad de la pasada ORIGINAL del G-buffer (2026-12-21) (fuente 1; oraculo RenderDoc = E1.7)
+
+- Demo: `DiagnosticGBufferIdentityPass` (DemoMain.cpp) + `passes/gbuffer_identity_ps.hlsl` (`main_identity`, `main_count`). Tras el G-buffer original, misma geometria/vista/VS, profundidad ORIGINAL de solo lectura con `EQUAL`, `clip(opacity-0.5)` replicado y alpha-to-coverage replicado para materiales alpha-tested (SV_Target0 = textura propia del formato del slot 0; el G-buffer original nunca se enlaza). Identidad en RGBA32_UINT = (materialID, SV_PrimitiveID, ordinal de draw, 1); segunda pasada aditiva RGBA32F cuenta fragmentos que pasan `EQUAL` (>1 = ambiguo). Diferencias: sin batching (el observador lo desactiva; misma rasterizacion). Hash de draw normalizado = FNV-1a64 plegado a 32 bits de (materialID, SHA-256 de index/position/uv del grupo de buffers, indexStart, vertexStart, indexCount, SHA-256 de la transformada de instancia); no incluye ordinal, grupo ni firstInstance.
+- Resultado (vista directa, 320x180): `identified=57600 ambiguous=0 background=0 unidentified=0` (95 draws, 95 hashes distintos, 27 materiales); inversa: 57600/0/0/0 (117 draws). Los caminos ambiguous/background no se ejercitan en estas escenas (interior cerrado, sin solapes exactos).
+- `IDENTITY_CROSSCHECK` contra la captura alfa de capa 0: directa compared=976 mismatches=0; inversa compared=3640 mismatches=0. Ejemplo de normalizacion: los 300 filas de muestra son identicas byte a byte entre dos runs cuyo hash de orden de draws difiere (330b73bf... vs 6e9d68b8...).
+- Hash slot 0 / profundidad+stencil identico antes/despues de la pasada y con/sin pasada (`-GBufferIdentityOff`): slot0 1b970cf9..., depth 9a2e83da... en runs con y sin pasada.
+- Evidencia: ciclo `run-20261221-035840` (tambien `040211` tras revertir); inversa `035912` (59 cambiados muestreados); sin pasada + referencia `035949` (`IDENTITY_HASH_CONTROL slot0_equal=1 depth_stencil_equal=1`); mutacion en el demo (primitiva +1 tras validar) `040120` FAIL `mismatches=976 of compared=976` (la mutacion en el shader `040029` falla antes por el chequeo de rango de primitiva); revertido con SHA256 identico (shader 4e33f27b..., TD.cpp 9aa1de56...). Controles V2 offline: hash distinto vs referencia FAIL, totales alterados FAIL. Muestras (70 limite + cambiados de la vista + 200 aleatorios semilla 20261221) en `results\scene-jitter\gbuffer-identity-sample.txt`.
+- Regresion: selectores SceneSampling/Combined/ResizeDlss/MultiSwap/GpuPipeline/Hud/Frame1Mv PASS (`040244`..`040401`); suite `040414` `passed=18 failed=0`; 18 `logger_shutdown` limpios y 18 `trace_end write_failed=0`.
+- Abierto: el oraculo externo (E1.7) sigue pendiente; la identidad es del demo, no verificada contra la pasada original real por una herramienta independiente. A2C se replica via driver; si el driver cambiara el criterio de cobertura, apareceria como `unidentified`.
+
+- ⚙️ **Double-check de E1.6 PENDIENTE** (pausado por limite de tokens, 2026-12-21). Sin ejercitar: caminos `ambiguous`/`background` (0 en ambas vistas). Validacion externa contra la pasada original real: E1.7 (RenderDoc).
+
 ## Recursos y parametros DLSS (punto del frame: justo antes de `NGX_D3D11_EVALUATE_DLSS_EXT`, `NGXWrapper.cpp`)
 
 Nuevo evento `event=ngx_dx11_eval_contract` (`TemporalDiagnostics.cpp: log_dlss_eval_contract`), una linea por evaluate
@@ -122,7 +157,7 @@ Controles offline: contrato ausente, jitter alterado y `status=error` son rechaz
 | Tonemapper / indicator invert | ✅✅ 0 / 0,0 | contrato | Informativo |
 | Lectura tolerante de parametros NGX (inspirado en GITC) | ✅✅ tras `NGX_D3D11_EVALUATE_DLSS_EXT`, se releen del mismo `NVSDK_NGX_Parameter` jitter, MV scale, reset, pre-exposure, exposure scale, subrect y punteros color/MV/depth/output con fallback de tipos; modela que el helper guarda 1.0 cuando el valor es 0 | `event=ngx_param_readback mismatches=0 missing_key_control=not_found` (clave nunca escrita no se encuentra) | Base del hook de Etapa 2: leer los parametros del juego con el mismo lector |
 | Saneado de motion vectors (inspirado en GITC `motion_cs`) | ✅✅ readback completo del MV R16G16_FLOAT: nonfinite=0, fuera de ±2 lienzos=0, max_abs≈0.002 px en scene-jitter; autotest con NaN/±Inf/65504 detecta exacto | `event=mv_sanity`, `event=mv_sanity_selftest` | Control de calidad de MV del juego antes de pasarlos al upscaler |
-| Bug encontrado y corregido: MV basura en frame 1 | ✅✅ sin vista previa valida el demo no rellenaba MV (hasta 28.800 px a 65504, en ~2 de 7 runs, segun el worker); ahora se limpian a 0 en ese frame (DLSS hace reset ahi). ⚙️ Es una mitigacion: oculta el origen (matriz previa no inicializada en el pase G-buffer) y `log_gbuffer` muestrea MV antes del clear | `mv_sanity` estable en 4/4 runs; frame 1 `max_abs=0` | Etapa 2: tratar MV del primer frame / tras corte como no fiables |
+| Bug encontrado y corregido: MV basura en frame 1 | ✅✅ **Causa corregida en E1.3** (matriz previa inicializada; ver seccion E1.3). Historico: sin vista previa valida el demo no rellenaba MV (hasta 28.800 px a 65504, en ~2 de 7 runs, segun el worker); ahora se limpian a 0 en ese frame (DLSS hace reset ahi). ⚙️ Es una mitigacion: oculta el origen (matriz previa no inicializada en el pase G-buffer) y `log_gbuffer` muestrea MV antes del clear | `mv_sanity` estable en 4/4 runs; frame 1 `max_abs=0` | Etapa 2: tratar MV del primer frame / tras corte como no fiables |
 | Delta de jitter (inspirado en GITC `MotionJitterTracker`) | ✅✅ delta_norm = (jitter − anterior)/render, `valid=0` en first / size_change / reset; V2 lo recalcula y cruza `prev_jitter` con el contrato del frame anterior | `event=jitter_delta`, `JITTER_DELTA reasons=first:1,ok:11,size_change:2` (ResizeDlss) | Necesario para compensar MV con jitter en Etapa 2 |
 | HUD-less / UI | ✅✅ con `-diagnostic-hud` (caso V2 `-HudOnly`): HUD sintetico (rect opaco 200,40,40 + rect 50% alfa 40,120,220) dibujado en el backbuffer tras el blit final y antes de ImGui; recurso 1 = copia HUD-less del backbuffer (mismo formato, SRGBA8) tomada justo antes del HUD; recurso 2 = mascara de opacidad RGBA8 (0 fuera, 1.0 opaco, 0.5 translucido) | `event=hud_resources` en frames 30/60/90/120: outside_mismatch=0, opaque/translucent_mismatch=0, control negativo changed_in_hud>0 | Etapa 2: el addon debe recibir HUD-less + mascara (hoy solo existen dentro del demo; no se pasan a OptiScaler.addon64) |
 
@@ -151,7 +186,7 @@ propio; atribucion MIT en `NgxParamReader.h`, README y `LICENSE.txt` del demo. F
 
 ## Abiertos (no cerrados por esta entrega)
 
-- ⚙️ (a) Identidad de primitiva/draw en el pase G-buffer original (hoy proviene del pase diagnostico separado).
+- ⚙️ (a) Identidad de primitiva/draw del pase G-buffer original: fuente 1 hecha en E1.6 (ver seccion); falta el oraculo RenderDoc (E1.7).
 - ✅✅ (b) Empates D24 y limite de 8 capas **clasificados** (iteracion 4, runs `run-20261219-152254` y `152329`, conteos identicos):
   - Nuevas pasadas `main_tie` / `main_deeper` (sin depth test, blend aditivo, RGBA32F) en `material_front_alpha_ps.hlsl`.
   - Empates: por capa, fragmentos con D24 identico al capturado en la capa anterior, clasificados por identidad (material + draw ID + primitiva).

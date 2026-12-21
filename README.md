@@ -313,7 +313,7 @@ cd C:\Users\USER\Documents\Optiscaler_as_ReShade_Addon\OptiScaler-as-ReShade-Add
 
 #Particular git push for both demo and and app
 ```bash
-cd C:\Users\USER\Documents\Optiscaler_as_ReShade_Addon\OptiScaler-as-ReShade-Addon-32-64bits\external\Probe-Diagnostics-ngx_dlss_demo; git checkout main; git add .; git commit -m "Description_for_changes_in_the_demo"; git push origin main && cd C:\Users\USER\Documents\Optiscaler_as_ReShade_Addon\OptiScaler-as-ReShade-Addon-32-64bits; git checkout 1_Add-on_nativo_x64; git add external/Probe-Diagnostics-ngx_dlss_demo; git add .; git commit -m "Description_for_changes_in_the_app"; git push origin 1_Add-on_nativo_x64
+cd C:\Users\USER\Documents\Optiscaler_as_ReShade_Addon\OptiScaler-as-ReShade-Addon-32-64bits\external\Probe-Diagnostics-ngx_dlss_demo; git checkout main; git add .; git commit -m "Description_for_changes_in_the_demo"; git push origin main; cd C:\Users\USER\Documents\Optiscaler_as_ReShade_Addon\OptiScaler-as-ReShade-Addon-32-64bits; git checkout 1_Add-on_nativo_x64; git add external/Probe-Diagnostics-ngx_dlss_demo; git add .; git commit -m "Description_for_changes_in_the_app"; git push origin 1_Add-on_nativo_x64
 ```
 
 
