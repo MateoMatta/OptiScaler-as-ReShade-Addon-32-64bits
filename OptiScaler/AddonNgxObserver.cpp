@@ -28,8 +28,69 @@
 // frames 1..5 and every 120th evaluate the add-on copies the depth and motion-vector textures to its own staging textures on
 // the immediate context the hook receives (CopyResource + Map READ + Unmap). It binds nothing and changes no pipeline state;
 // it only adds a GPU sync point on those sampled frames. It is a measurement mode, not a production path.
+namespace AddonNgxObserver
+{
+float HalfToFloat(uint16_t value)
+{
+    const unsigned sign = value >> 15;
+    const unsigned exponent = (value >> 10) & 31;
+    const unsigned fraction = value & 1023;
+    float result;
+    if (exponent == 31)
+        result = fraction ? std::numeric_limits<float>::quiet_NaN() : std::numeric_limits<float>::infinity();
+    else if (exponent == 0)
+        result = std::ldexp(static_cast<float>(fraction), -24);
+    else
+        result = std::ldexp(static_cast<float>(1024 + fraction), static_cast<int>(exponent) - 25);
+    return sign ? -result : result;
+}
+
+// Staging copy of a whole 2D texture, mapped for read. On success the caller owns staging/mapped (Unmap + release).
+bool MapStaging(ID3D11DeviceContext* context, ID3D11Resource* resource, ID3D11Texture2D** staging,
+                D3D11_TEXTURE2D_DESC& desc, D3D11_MAPPED_SUBRESOURCE& mapped, const char*& stage, HRESULT& hr)
+{
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> texture;
+    hr = resource ? resource->QueryInterface(IID_PPV_ARGS(&texture)) : E_POINTER;
+    if (FAILED(hr) || context == nullptr || context->GetType() != D3D11_DEVICE_CONTEXT_IMMEDIATE)
+    {
+        stage = "resource_or_context";
+        return false;
+    }
+    texture->GetDesc(&desc);
+    if (desc.SampleDesc.Count != 1 || desc.ArraySize != 1 || desc.MipLevels != 1)
+    {
+        stage = "unsupported_desc";
+        hr = 0;
+        return false;
+    }
+    Microsoft::WRL::ComPtr<ID3D11Device> device;
+    context->GetDevice(&device);
+    D3D11_TEXTURE2D_DESC stagingDesc = desc;
+    stagingDesc.Usage = D3D11_USAGE_STAGING;
+    stagingDesc.BindFlags = 0;
+    stagingDesc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    stagingDesc.MiscFlags = 0;
+    hr = device->CreateTexture2D(&stagingDesc, nullptr, staging);
+    if (FAILED(hr))
+    {
+        stage = "create_staging";
+        return false;
+    }
+    context->CopyResource(*staging, texture.Get());
+    hr = context->Map(*staging, 0, D3D11_MAP_READ, 0, &mapped);
+    if (FAILED(hr))
+    {
+        stage = "map";
+        return false;
+    }
+    return true;
+}
+} // namespace AddonNgxObserver
+
 namespace
 {
+using AddonNgxObserver::HalfToFloat;
+using AddonNgxObserver::MapStaging;
 using EvaluateFn = NVSDK_NGX_Result(NVSDK_CONV*)(ID3D11DeviceContext*, const NVSDK_NGX_Handle*, NVSDK_NGX_Parameter*,
                                                   PFN_NVSDK_NGX_ProgressCallback);
 
@@ -45,6 +106,7 @@ std::atomic<uint64_t> _missingCount { 0 };
 std::atomic<uint64_t> _paramsPartial { 0 };
 std::atomic<uint64_t> _readbackFrames { 0 };
 EvaluateFn _original = nullptr;
+std::atomic<AddonNgxObserver::AfterEvaluateFn> _afterEvaluate { nullptr };
 
 // Reads one resource pointer; the ID3D11Resource* overload first, then the void* overload (same order as the demo reader).
 // Own function with no C++ objects so __try is allowed. A fault while reading a foreign parameter block is reported as missing.
@@ -210,65 +272,9 @@ void FormatFloatPair(char* buffer, size_t size, const ParamValues& v, ParamIndex
         sprintf_s(buffer, size, "na,na");
 }
 
-float HalfToFloat(uint16_t value)
-{
-    const unsigned sign = value >> 15;
-    const unsigned exponent = (value >> 10) & 31;
-    const unsigned fraction = value & 1023;
-    float result;
-    if (exponent == 31)
-        result = fraction ? std::numeric_limits<float>::quiet_NaN() : std::numeric_limits<float>::infinity();
-    else if (exponent == 0)
-        result = std::ldexp(static_cast<float>(fraction), -24);
-    else
-        result = std::ldexp(static_cast<float>(1024 + fraction), static_cast<int>(exponent) - 25);
-    return sign ? -result : result;
-}
-
 bool ShouldSampleReadback(uint64_t ordinal)
 {
     return ordinal <= 5 || ordinal % 120 == 0;
-}
-
-// Staging copy of a whole 2D texture, mapped for read. On success the caller owns staging/mapped (Unmap + release).
-bool MapStaging(ID3D11DeviceContext* context, ID3D11Resource* resource, Microsoft::WRL::ComPtr<ID3D11Texture2D>& staging,
-                D3D11_TEXTURE2D_DESC& desc, D3D11_MAPPED_SUBRESOURCE& mapped, const char*& stage, HRESULT& hr)
-{
-    Microsoft::WRL::ComPtr<ID3D11Texture2D> texture;
-    hr = resource ? resource->QueryInterface(IID_PPV_ARGS(&texture)) : E_POINTER;
-    if (FAILED(hr) || context == nullptr || context->GetType() != D3D11_DEVICE_CONTEXT_IMMEDIATE)
-    {
-        stage = "resource_or_context";
-        return false;
-    }
-    texture->GetDesc(&desc);
-    if (desc.SampleDesc.Count != 1 || desc.ArraySize != 1 || desc.MipLevels != 1)
-    {
-        stage = "unsupported_desc";
-        hr = 0;
-        return false;
-    }
-    Microsoft::WRL::ComPtr<ID3D11Device> device;
-    context->GetDevice(&device);
-    D3D11_TEXTURE2D_DESC stagingDesc = desc;
-    stagingDesc.Usage = D3D11_USAGE_STAGING;
-    stagingDesc.BindFlags = 0;
-    stagingDesc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-    stagingDesc.MiscFlags = 0;
-    hr = device->CreateTexture2D(&stagingDesc, nullptr, &staging);
-    if (FAILED(hr))
-    {
-        stage = "create_staging";
-        return false;
-    }
-    context->CopyResource(staging.Get(), texture.Get());
-    hr = context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped);
-    if (FAILED(hr))
-    {
-        stage = "map";
-        return false;
-    }
-    return true;
 }
 
 bool RegionFits(unsigned textureW, unsigned textureH, unsigned offX, unsigned offY, unsigned w, unsigned h)
@@ -290,7 +296,7 @@ void LogMvSanity(uint64_t frame, ID3D11DeviceContext* context, ID3D11Resource* m
     D3D11_MAPPED_SUBRESOURCE mapped {};
     const char* stage = "";
     HRESULT hr = S_OK;
-    if (!MapStaging(context, motion, staging, desc, mapped, stage, hr))
+    if (!MapStaging(context, motion, &staging, desc, mapped, stage, hr))
     {
         fail(stage, static_cast<unsigned>(desc.Format), static_cast<unsigned>(hr));
         return;
@@ -353,7 +359,7 @@ void LogDepthSanity(uint64_t frame, ID3D11DeviceContext* context, ID3D11Resource
     D3D11_MAPPED_SUBRESOURCE mapped {};
     const char* stage = "";
     HRESULT hr = S_OK;
-    if (!MapStaging(context, depth, staging, desc, mapped, stage, hr))
+    if (!MapStaging(context, depth, &staging, desc, mapped, stage, hr))
     {
         fail(stage, static_cast<unsigned>(desc.Format), static_cast<unsigned>(hr));
         return;
@@ -447,6 +453,7 @@ void LogDepthSanity(uint64_t frame, ID3D11DeviceContext* context, ID3D11Resource
 NVSDK_NGX_Result NVSDK_CONV hk_Evaluate(ID3D11DeviceContext* context, const NVSDK_NGX_Handle* handle,
                                         NVSDK_NGX_Parameter* params, PFN_NVSDK_NGX_ProgressCallback callback)
 {
+    uint64_t observedFrame = 0;
     if (_enabled.load(std::memory_order_relaxed) && _log != nullptr)
     {
         uint64_t color = 0, output = 0, depth = 0, motion = 0;
@@ -455,6 +462,7 @@ NVSDK_NGX_Result NVSDK_CONV hk_Evaluate(ID3D11DeviceContext* context, const NVSD
                         ReadResource(params, NVSDK_NGX_Parameter_Depth, depth) &
                         ReadResource(params, NVSDK_NGX_Parameter_MotionVectors, motion);
         const uint64_t sequence = _evalCount.fetch_add(1, std::memory_order_relaxed) + 1;
+        observedFrame = sequence;
         if (!ok)
             _missingCount.fetch_add(1, std::memory_order_relaxed);
         _log("event=addon_ngx_evaluate frame=%llu present=%llu color=0x%llX output=0x%llX depth=0x%llX mv=0x%llX status=%s",
@@ -528,7 +536,12 @@ NVSDK_NGX_Result NVSDK_CONV hk_Evaluate(ID3D11DeviceContext* context, const NVSD
             LogDepthSanity(sequence, context, reinterpret_cast<ID3D11Resource*>(depth), renderW, renderH, base(P_DepthBaseX), base(P_DepthBaseY));
         }
     }
-    return _original(context, handle, params, callback);
+    const NVSDK_NGX_Result originalResult = _original(context, handle, params, callback);
+    // E1.11b: the consumer runs after the demo's own evaluate; the arguments and the result of the original are untouched.
+    if (observedFrame != 0)
+        if (const auto after = _afterEvaluate.load(std::memory_order_relaxed))
+            after(context, params, observedFrame, static_cast<int>(originalResult));
+    return originalResult;
 }
 } // namespace
 
@@ -558,6 +571,10 @@ bool Initialize(LogFn log, const std::atomic<uint64_t>* presentCounter)
         _log("event=addon_ngx_readback mode=enabled env=OPTISCALER_ADDON_NGX_READBACK");
     return enabled;
 }
+
+bool IsEnabled() { return _enabled.load(std::memory_order_relaxed); }
+
+void SetAfterEvaluate(AfterEvaluateFn callback) { _afterEvaluate.store(callback, std::memory_order_relaxed); }
 
 void TryInstall()
 {
@@ -612,6 +629,7 @@ void Shutdown()
 {
     if (!_enabled.load(std::memory_order_relaxed))
         return;
+    _afterEvaluate.store(nullptr, std::memory_order_relaxed);
     const bool wasInstalled = _installed.load(std::memory_order_relaxed);
     if (wasInstalled)
     {

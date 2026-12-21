@@ -2,6 +2,8 @@
 
 Read first: C:\Users\USER\.claude\skills\double-check\SKILL.md and C:\Users\USER\.claude\skills\execution-guardrails\SKILL.md.
 Never use Haiku (Sonnet or Opus only). Do NOT spawn agents.
+MODEL REPORT: the FIRST line of your final report must be MODEL=<exact model ID from your own system prompt, e.g. claude-sonnet-5-6>.
+The parent compares it with the latest known model (memory latest-model-watch.md) and warns the user if it is older.
 
 You are READ-ONLY:
 - Do not edit, create or delete anything under ROOT, DEMO or RUNS. Never touch RUNS\run-* (immutable evidence) and never touch

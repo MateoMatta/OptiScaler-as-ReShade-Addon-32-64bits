@@ -14,10 +14,16 @@
 #if defined(OPTISCALER_RESHADE_ADDON)
 #include <cstdint>
 
+struct ID3D11Device;
+
 namespace AddonUpscaler
 {
 // Printf-style event logger of the add-on (LogAddonEvent in dllmain.cpp).
 using LogFn = void (*)(const char* format, ...);
+
+// Shared with AddonUpscaleEval (E1.11b): proxy pointer resolution, volatile overrides (DLSSEnabled=false, Dx11Upscaler=FSR22,
+// OverlayMenu=true) and NVNGXDx11InputInit on the given device. Returns the NVSDK_NGX_Result of the init as int.
+int StartNgxLayer(ID3D11Device* device);
 
 // Reads the environment variable. Returns true when enabled (the core init must be active).
 bool Initialize(LogFn log);

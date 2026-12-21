@@ -22,6 +22,24 @@ static ID3D11Device* D3D11Device = nullptr;
 static std::atomic<bool> _d3d11DeviceDestroyed { false };
 static ankerl::unordered_dense::map<unsigned int, ContextData<IFeature_Dx11>> Dx11Contexts;
 static int evalCounter = 0;
+#if defined(OPTISCALER_RESHADE_ADDON)
+static unsigned int _addonUpscaleHandle = 0;
+static unsigned long long _addonUpscaleSerial = 0;
+static bool _addonUpscaleResult = false;
+
+bool NVNGXDx11AddonLastUpscale(unsigned int* outHandleId, unsigned long long* outSerial)
+{
+    *outHandleId = _addonUpscaleHandle;
+    *outSerial = _addonUpscaleSerial;
+    return _addonUpscaleResult;
+}
+
+IFeature* NVNGXDx11AddonFeature(unsigned int handleId)
+{
+    const auto it = Dx11Contexts.find(handleId);
+    return it == Dx11Contexts.end() ? nullptr : it->second.feature.get();
+}
+#endif
 static bool shutdown = false;
 static thread_local bool _skipInit = false;
 static NVNGXClients _clients;
@@ -788,6 +806,11 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D11_EvaluateFeature(ID3D11DeviceConte
         Hudfix_Dx11::SetSkipStatus(true);
 
     auto upscaleResult = deviceContext->Evaluate(InDevCtx, InParameters);
+#if defined(OPTISCALER_RESHADE_ADDON)
+    _addonUpscaleHandle = handleId;
+    _addonUpscaleResult = upscaleResult;
+    ++_addonUpscaleSerial;
+#endif
     activeContext->lastEvalFrame = state.frameCount;
 
     if (State::Instance().activeFgInput == FGInput::Upscaler && IsFGSourceFeature(handleId))

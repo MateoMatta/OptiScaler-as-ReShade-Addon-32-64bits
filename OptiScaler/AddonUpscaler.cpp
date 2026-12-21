@@ -28,7 +28,7 @@ namespace
 {
 constexpr uint64_t kStartPresent = 30;     // warm-up presents before the first cycle
 constexpr unsigned kCycles = 100;
-constexpr unsigned kWarmupCycles = 10; // measured (runs 124318, 124634, 125019): the process handle count grows during cycles 1..5-10 (one-time warm-up) and is flat afterwards
+constexpr unsigned kWarmupCycles = 30; // measured: the process handle count was last seen changing at cycle 2, 5, 5, 10, 10 and 20 in six runs (one-time warm-up), flat afterwards
 constexpr unsigned kRenderWidth = 320, kRenderHeight = 180; // C1 render size
 constexpr unsigned kOutWidth = 640, kOutHeight = 360;       // C1 display size
 
@@ -199,6 +199,28 @@ void Finish(ID3D11DeviceContext* context)
 
 namespace AddonUpscaler
 {
+int StartNgxLayer(ID3D11Device* device)
+{
+    // Pointer resolution only (GetProcAddress); the proxy DllMain that normally runs them is not part of the add-on frontend.
+    KernelBaseProxy::Init();
+    NtdllProxy::Init();
+    Kernel32Proxy::Init();
+    DxgiProxy::Init();
+
+    Config* config = Config::Instance();
+    config->DLSSEnabled.set_volatile_value(false);
+    config->Dx11Upscaler.set_volatile_value(Upscaler::FSR22);
+    config->OverlayMenu.set_volatile_value(true);
+
+    wchar_t modulePath[MAX_PATH] {};
+    GetModuleFileNameW(dllModule, modulePath, MAX_PATH);
+    const std::wstring dataPath = std::filesystem::path(modulePath).parent_path().wstring();
+
+    const NVSDK_NGX_Result init = NVNGXDx11InputInit("OptiScalerAddon", NVSDK_NGX_ENGINE_TYPE_CUSTOM, "1.0", dataPath.c_str(),
+                                                     device, nullptr, NVSDK_NGX_Version_API);
+    return static_cast<int>(init);
+}
+
 bool Initialize(LogFn log)
 {
     _log = log;
@@ -233,29 +255,13 @@ void OnPresent(uint64_t nativeDevice, uint64_t nativeContext, uint64_t presentCo
     {
         _hooksBefore = AddonCoreInit::HooksChangedSinceBaseline();
 
-        // Pointer resolution only (GetProcAddress); the proxy DllMain that normally runs them is not part of the add-on frontend.
-        KernelBaseProxy::Init();
-        NtdllProxy::Init();
-        Kernel32Proxy::Init();
-        DxgiProxy::Init();
-
-        Config* config = Config::Instance();
-        config->DLSSEnabled.set_volatile_value(false);
-        config->Dx11Upscaler.set_volatile_value(Upscaler::FSR22);
-        config->OverlayMenu.set_volatile_value(true);
-
-        wchar_t modulePath[MAX_PATH] {};
-        GetModuleFileNameW(dllModule, modulePath, MAX_PATH);
-        const std::wstring dataPath = std::filesystem::path(modulePath).parent_path().wstring();
-
-        const NVSDK_NGX_Result init = NVNGXDx11InputInit("OptiScalerAddon", NVSDK_NGX_ENGINE_TYPE_CUSTOM, "1.0", dataPath.c_str(),
-                                                         device, nullptr, NVSDK_NGX_Version_API);
+        const int init = StartNgxLayer(device);
         _log("event=addon_upscale_route route=ngx_in_process init=NVNGXDx11InputInit init_result=%d dlss_enabled=0 upscaler=fsr22 "
              "overlay_menu=1 hooks_before=%u render=%ux%u display=%ux%u size_source=c1_constant",
-             static_cast<int>(init), _hooksBefore, kRenderWidth, kRenderHeight, kOutWidth, kOutHeight);
-        if (init != NVSDK_NGX_Result_Success)
+             init, _hooksBefore, kRenderWidth, kRenderHeight, kOutWidth, kOutHeight);
+        if (init != static_cast<int>(NVSDK_NGX_Result_Success))
         {
-            _log("event=addon_upscale_create result=error backend=fsr22 reason=init_failed init_result=%d", static_cast<int>(init));
+            _log("event=addon_upscale_create result=error backend=fsr22 reason=init_failed init_result=%d", init);
             _phase = Phase::Done;
             return;
         }

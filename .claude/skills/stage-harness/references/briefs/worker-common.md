@@ -2,6 +2,8 @@
 
 Read first: C:\Users\USER\.claude\skills\fable-sonnet\SKILL.md from "## Core Loop (pass this to the subagent)" to the end and
 follow it. Do NOT spawn agents. Do NOT run double-check (the parent does). Never use Haiku.
+MODEL REPORT: the FIRST line of your final report must be MODEL=<exact model ID from your own system prompt, e.g. claude-sonnet-5-6>.
+The parent compares it with the latest known model (memory latest-model-watch.md) and warns the user if it is older.
 
 Paths: ROOT = C:\Users\USER\Documents\Optiscaler_as_ReShade_Addon\OptiScaler-as-ReShade-Addon-32-64bits ;
 DEMO = ROOT\external\Probe-Diagnostics-ngx_dlss_demo ; U = ROOT\unified-dx11-harness.ps1 ; V3 = DEMO\dx11-diagnostic-harness-V3.ps1 ;

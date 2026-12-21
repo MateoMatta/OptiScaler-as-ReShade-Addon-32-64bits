@@ -2,6 +2,8 @@
 
 Read first: C:\Users\USER\.claude\skills\double-check\SKILL.md. Never use Haiku. Do NOT spawn agents. Same READ-ONLY and
 scratch-copy-only constraints as checker-common.md (read that file first).
+MODEL REPORT: the FIRST line of your final report must be MODEL=<exact model ID from your own system prompt, e.g. claude-sonnet-5-6>.
+The parent compares it with the latest known model (memory latest-model-watch.md) and warns the user if it is older.
 
 Scope: ONLY the items the previous checker marked FAIL or UNVERIFIABLE, plus a regression sweep of what the fix touched.
 1. For each previous FAIL, quote the original finding, then show the artifact that now disproves it (new line, new run folder,

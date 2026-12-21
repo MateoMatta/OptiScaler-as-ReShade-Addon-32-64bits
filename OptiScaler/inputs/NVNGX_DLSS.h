@@ -53,6 +53,15 @@ void NVNGXDx11DeviceDestroyed(IUnknown* device);
 void NVNGXDx12DeviceDestroyed(IUnknown* device);
 void NVNGXVkDeviceDestroyed(VkDevice device);
 
+#if defined(OPTISCALER_RESHADE_ADDON)
+// E1.11b: NVSDK_NGX_D3D11_EvaluateFeature returns Success even when the upscale failed; this exposes the last real backend result
+// of a module-owned feature (handle id, result of IFeature_Dx11::Evaluate, running serial). Render thread only.
+bool NVNGXDx11AddonLastUpscale(unsigned int* outHandleId, unsigned long long* outSerial);
+// Current feature object of a module-owned handle, or nullptr. Do not store it: ChangeFeature destroys and replaces it.
+class IFeature;
+IFeature* NVNGXDx11AddonFeature(unsigned int handleId);
+#endif
+
 // NGX init for Opti's own inputs, NVIDIA's runtime is started by the DLSS features once they're created
 NVSDK_NGX_Result NVNGXDx11InputInit(const char* InProjectId, NVSDK_NGX_EngineType InEngineType,
                                     const char* InEngineVersion, const wchar_t* InApplicationDataPath,

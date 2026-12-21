@@ -9,6 +9,7 @@
 #include "AddonHudResources.h"
 #include "AddonCoreInit.h"
 #include "AddonUpscaler.h"
+#include "AddonUpscaleEval.h"
 #endif
 #endif
 
@@ -660,6 +661,7 @@ static void OnAddonInitDevice(reshade::api::device* device)
 
 static void OnAddonDestroyDevice(reshade::api::device* device)
 {
+    AddonUpscaleEval::OnDeviceGoingAway("destroy_device");
     if (_addonResourceLifetimes)
     {
         AcquireSRWLockExclusive(&_addonResourceLock);
@@ -1160,6 +1162,8 @@ static void OnAddonInitSwapchain(reshade::api::swapchain* swapchain, bool resize
 
 static void OnAddonDestroySwapchain(reshade::api::swapchain* swapchain, bool resize)
 {
+    if (!resize)
+        AddonUpscaleEval::OnDeviceGoingAway("destroy_swapchain");
     if (_addonResourceLifetimes && swapchain != nullptr)
     {
         LARGE_INTEGER qpc {};
@@ -2809,6 +2813,7 @@ extern "C" __declspec(dllexport) bool AddonInit(HMODULE hModule, HMODULE reshade
         AddonHudResources::Initialize(&LogAddonEvent);
         AddonCoreInit::Initialize(hModule, &LogAddonEvent);
         AddonUpscaler::Initialize(&LogAddonEvent);
+        AddonUpscaleEval::Initialize(&LogAddonEvent);
         LogAddonEvent(
             "event=log_configuration level=%d file=%u console=%u debug=%u "
             "ngx_callback=unsupported async=internal_bounded_wait dumps=unsupported console_creation=unsupported "
@@ -2830,6 +2835,7 @@ extern "C" __declspec(dllexport) bool AddonInit(HMODULE hModule, HMODULE reshade
         if (!reshade::register_addon(hModule, reshadeModule))
         {
             LogAddonEvent("event=addon_registration_failed");
+            AddonUpscaleEval::Shutdown();
             AddonUpscaler::Shutdown();
             AddonCoreInit::Shutdown();
             StopAddonLogger();
@@ -2876,6 +2882,7 @@ extern "C" __declspec(dllexport) void AddonUninit(HMODULE hModule, HMODULE resha
         }
         AddonNgxObserver::Shutdown();
         AddonHudResources::Shutdown();
+        AddonUpscaleEval::Shutdown();
         AddonUpscaler::Shutdown();
         AddonCoreInit::Shutdown();
         LogAddonEvent("event=addon_detach presents=%llu target_bind_callbacks=%llu shader_bind_callbacks=%llu shader_aux_callbacks=%llu",

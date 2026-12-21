@@ -11,6 +11,7 @@
 ## Orquestación (`mrtooher/fable-mode` `skills-v6.6`)
 - Usa exclusivamente las skills `fable-mode`, `fable-opus`, `fable-sonnet`, `double-check` y `execution-guardrails`.
 - **NUNCA** delegues tareas ni verificaciones a Haiku. Todos los trabajadores y verificadores deben ejecutarse bajo **Sonnet** o **Opus**.
+- **Vigilancia de modelos nuevos (pedido del usuario, 2026-12-21):** usa siempre la última versión de Opus/Sonnet. Al empezar cada sesión (y antes de lanzar workers/checkers) compara los IDs de "most recent Claude models" del bloque Environment del system prompt (y, si es posible, la página de modelos de la documentación de Claude) con la lista "last-known" de la memoria `latest-model-watch.md`. Si hay una versión más nueva: abre la respuesta con un aviso visible (**Nuevo modelo disponible: ...**), indica en qué modelo corre el hilo principal y, si es anterior, sugiere `/model <id-nuevo>`; luego actualiza la memoria. Los agentes se lanzan con los alias `sonnet` / `opus`. Esto no modifica los archivos de las skills de fable-mode. Última referencia conocida: Opus 5.6 (`claude-opus-5-6`) / Sonnet 5.6 (`claude-sonnet-5-6`).
 - Antes de concluir cualquier iteración, ejecuta `double-check` con veredictos ternarios (`PASS` / `FAIL` / `UNVERIFIABLE`).
 
 ## Alcance y Reglas Técnicas (Etapa 1 Activa)

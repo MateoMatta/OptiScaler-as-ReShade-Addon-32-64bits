@@ -7,6 +7,9 @@
 #if defined(OPTISCALER_RESHADE_ADDON)
 #include <atomic>
 #include <cstdint>
+#include <d3d11.h>
+
+struct NVSDK_NGX_Parameter;
 
 namespace AddonNgxObserver
 {
@@ -18,6 +21,19 @@ bool Initialize(LogFn log, const std::atomic<uint64_t>* presentCounter);
 
 // Cheap when disabled or already installed. Installs the Detours hook once the NGX module is loaded.
 void TryInstall();
+
+// True while the observer is enabled.
+bool IsEnabled();
+
+// E1.11b: optional consumer called from the hook AFTER the original evaluate returned, with the same context and parameter block,
+// the evaluate ordinal (= frame of addon_ngx_evaluate) and the original result. The original call is not altered.
+using AfterEvaluateFn = void (*)(ID3D11DeviceContext* context, NVSDK_NGX_Parameter* params, uint64_t frame, int originalResult);
+void SetAfterEvaluate(AfterEvaluateFn callback);
+
+// Readback helpers shared with AddonUpscaleEval. MapStaging: CopyResource to a new staging texture + Map READ (caller Unmaps).
+float HalfToFloat(uint16_t value);
+bool MapStaging(ID3D11DeviceContext* context, ID3D11Resource* resource, ID3D11Texture2D** staging, D3D11_TEXTURE2D_DESC& desc,
+                D3D11_MAPPED_SUBRESOURCE& mapped, const char*& stage, HRESULT& hr);
 
 // Removes the hook (if installed) and logs the summary line. Safe to call when disabled.
 void Shutdown();
