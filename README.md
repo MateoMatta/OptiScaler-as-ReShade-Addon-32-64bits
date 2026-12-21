@@ -280,10 +280,40 @@ The project also ships two hooks in `.claude/settings.json` (`.claude/hooks/pre-
 
 ----------------------------------
 
-**- Connect to my Claude code with access to specific folders**
-```bash
-claude --resume 988636ed-da76-446a-843b-8d935cce6d94 --add-dir "$env:APPDATA\Code\User" --add-dir "$env:USERPROFILE\.copilot" --add-dir "G:\Otros ordenadores\Mi PC\Migracion PCSX2 - Archivos de Documentos - y Juegos - Otros - Backup\Documentos de proyecto Optiscaler wrapper reshade\Para Claude y-o la IA - Handover"
+**- Claude Code sessions: start, resume and access them**
+
+One session per Stage (Etapa). At the end of each session Claude writes `STAGE<n>_HANDOFF-NEXT_STEPS.md` in this repo and exports the conversation as `.md` to the Handover folder; the next session starts fresh from that handoff (cheaper than resuming a huge session). Local session transcripts live in `%USERPROFILE%\.claude\projects\C--Users-USER-Documents-Optiscaler-as-ReShade-Addon-OptiScaler-as-ReShade-Addon-32-64bits\<session-id>.jsonl` (kept 10 years: `cleanupPeriodDays: 3650` in `%USERPROFILE%\.claude\settings.json`). Archived sessions cost no tokens.
+
+*a) Start a NEW session (recommended, e.g. a new Stage) with access to the extra folders*
+```powershell
+cd C:\Users\USER\Documents\Optiscaler_as_ReShade_Addon\OptiScaler-as-ReShade-Addon-32-64bits
+claude --add-dir "$env:APPDATA\Code\User" --add-dir "$env:USERPROFILE\.copilot" --add-dir "G:\Otros ordenadores\Mi PC\Migracion PCSX2 - Archivos de Documentos - y Juegos - Otros - Backup\Documentos de proyecto Optiscaler wrapper reshade\Para Claude y-o la IA - Handover"
 ```
+Then paste the start prompt Claude gave you at the end of the previous session (it tells Claude to read `CLAUDE.md`, its memory and the latest `STAGE*_HANDOFF-NEXT_STEPS.md`).
+
+*b) Resume an existing session by its id (loads its whole context again: expensive for long sessions)*
+```powershell
+cd C:\Users\USER\Documents\Optiscaler_as_ReShade_Addon\OptiScaler-as-ReShade-Addon-32-64bits
+claude --resume <session-id> --add-dir "$env:APPDATA\Code\User" --add-dir "$env:USERPROFILE\.copilot" --add-dir "G:\Otros ordenadores\Mi PC\Migracion PCSX2 - Archivos de Documentos - y Juegos - Otros - Backup\Documentos de proyecto Optiscaler wrapper reshade\Para Claude y-o la IA - Handover"
+# example: claude --resume 988636ed-da76-446a-843b-8d935cce6d94 ...
+```
+
+*c) Pick a session from a list, or continue the most recent one*
+```powershell
+cd C:\Users\USER\Documents\Optiscaler_as_ReShade_Addon\OptiScaler-as-ReShade-Addon-32-64bits
+claude --resume     # interactive list of this folder's sessions
+claude --continue   # reopens the most recent session in this folder
+```
+(Add the same `--add-dir ...` arguments as in a) if the session needs those folders.)
+
+*d) View sessions on claude.ai (web / mobile app) with `autoUploadSessions`*
+- `%USERPROFILE%\.claude\settings.json` contains `"autoUploadSessions": true`: local sessions are mirrored to your claude.ai account as **view-only** copies (no remote control). Open claude.ai/code (or the Claude mobile app, Code section) with the same account and pick the session. Applies to sessions started after the setting was added.
+- To also *control* a running PC session from the web/phone, start it with `--remote-control` (or type `/remote-control` inside it); the PC must stay on. Check `claude --help` if the flag name differs.
+
+*e) Read a past conversation without resuming it (no tokens)*
+- Open the exported `.md` in the Handover folder: `G:\Otros ordenadores\Mi PC\Migracion PCSX2 - Archivos de Documentos - y Juegos - Otros - Backup\Documentos de proyecto Optiscaler wrapper reshade\Para Claude y-o la IA - Handover\Conversacion Claude Code - sesion <id> (<date>)\conversacion-claude-code-parte-NN.md` (also reachable from Google Drive on the phone).
+- To work on it again, prefer a): start a new session and point Claude to the latest `STAGE*_HANDOFF-NEXT_STEPS.md` (or to a specific part of the exported `.md` if you need an old detail) instead of resuming the old session with b)/c).
+
 **I. Push changes in the NGX DLSS Demo**
 
 #General location from Optiscaler as ReShade Addon to access NGX DLSS Demo folder
