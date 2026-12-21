@@ -41,7 +41,32 @@ scripts\Compare-RunMetrics.ps1 -Baseline <run> -Candidate <run> [-ShowAll]
 scripts\Update-KnownEvents.ps1 [-Rebuild] -RunDir <run>[,<run>]
 ```
 
-`references/known-events.txt` is the allow-list for unknown-event detection (how it was built is in its header).
+Efficiency tooling (opt-in or read-only; no test semantics changed):
+
+```
+scripts\Test-LogSchema.ps1 -RunDir <run>[,<run>]            # every event= line vs references\events-schema.json -> SCHEMA_OK lines=N | SCHEMA_ISSUES (exit 2)
+scripts\Update-EventsSchema.ps1 [-FromSources] [-FromRuns <run>,..] [-AddEvent <name>] [-Rebuild]   # edit the schema (a decision, never implicit)
+scripts\Update-KnownEvents.ps1 [-FromSources] [-RunDir <run>]   # regenerates known-events.txt FROM the schema (Get-RunSummary unchanged)
+scripts\Update-GoldenMetrics.ps1 -Cycle <run> -Suite <run>      # (re)creates references\golden-metrics.json, only on explicit call
+scripts\Compare-RunMetrics.ps1 -Golden -Candidate <run> [-GoldenKey cycle|suite]   # same strict/info/tolerance rules vs the golden file
+scripts\Invoke-MutationSuite.ps1 [-Only id,..] [-Serial]        # references\mutations.json: all mutations must FAIL, controls PASS -> MUTATION_SUITE killed=N/N
+scripts\Invoke-ParallelSummary.ps1 -RunDir a,b,.. | -Latest N [-Serial]   # Get-RunSummary over many runs, runspaces, throttle 4
+scripts\Invoke-StageRegression.ps1 -FailFast [-AutoSkipBuild]   # stop at the first step that is not OK; U hash-cache pass-through
+scripts\Invoke-BisectSearch.ps1 -Good <c> -Bad <c> -Repo ROOT|DEMO -TestScript <ps1>   # git bisect run in a temp worktree; search only
+unified-dx11-harness.ps1 -AutoSkipBuild   # skip addon/demo build when the source hash equals harness-runs\build-stamp-*.json (logs BUILD_SKIPPED_BY_HASH)
+```
+
+- `references/events-schema.json` is the single source of truth for events (names + key=value fields + types int/float/hex/word);
+  `known-events.txt` is generated from it. After adding a new event to the C++ emit sites run `Update-EventsSchema.ps1 -FromSources`
+  (and `-FromRuns <run>` so fields/types are learned from a real run), then `Update-KnownEvents.ps1`, then `Test-LogSchema.ps1`.
+- `references/golden-metrics.json` (profiles `cycle` = run-20261221-081933, `suite` = run-20261221-082126): after a regression run, prefer
+  `Compare-RunMetrics.ps1 -Golden -Candidate <run>` to a hand-picked baseline run; refresh with Update-GoldenMetrics.ps1 only when a stage
+  intentionally changes the metrics.
+- Case definitions of V3 are data: `DEMO\harness\cases.psd1` (base table + selector mapping), loaded by Harness.Cases.ps1.
+- The mutation suite and the parallel summary are CPU-only (replay mode): never run two harness launches (demo/GPU) in parallel.
+- Bisect: use `Invoke-BisectSearch.ps1` to find a culprit commit; it never reverts. Ask the user before any revert (CLAUDE.md).
+
+`references/known-events.txt` is the allow-list for unknown-event detection (generated from events-schema.json; how it was built is in its header).
 Each script has comment-based help (`Get-Help .\scripts\<name>.ps1 -Full`). The scripts only read run folders; the one writer into
 harness-runs is Invoke-StageRegression (new `regression-<stamp>.md` file, outside the run folders). U (unified-dx11-harness.ps1)
 also prints `BUILD_REUSE_WARNING` when `-SkipDemoBuild` would reuse a possibly stale demo build.

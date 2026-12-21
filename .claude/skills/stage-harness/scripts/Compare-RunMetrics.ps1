@@ -23,11 +23,19 @@
 
 .EXAMPLE
   powershell -NoProfile -File Compare-RunMetrics.ps1 -Baseline run-20261221-035840 -Candidate run-20261221-040211
+.EXAMPLE
+  powershell -NoProfile -File Compare-RunMetrics.ps1 -Golden -Candidate run-20261221-081933      # vs references\golden-metrics.json
+  (-Golden: same strict / informational / tolerance rules; the profile (cycle|suite) is picked by case set or forced with -GoldenKey.
+   -FrameCountTolerance 1 accepts the known +/-1 wobble of timed-window counts; default is exact. Regenerate the golden file ONLY on purpose with Update-GoldenMetrics.ps1.)
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][string]$Baseline,
+    [string]$Baseline = '',
     [Parameter(Mandatory)][string]$Candidate,
+    [switch]$Golden,            # compare against references\golden-metrics.json instead of a baseline run
+    [string]$GoldenKey = '',    # which golden profile (cycle | suite); default: the one whose case set equals the candidate's
+    [string]$GoldenFile = '',
+    [ValidateRange(0, 5)][int]$FrameCountTolerance = 0,   # opt-in: frame/evaluation COUNTS (frames, ngx, ngx_evaluations, valid, negative_controls, reasons) may differ by +/-N (timed 15 s windows wobble by 1); default 0 = exact
     [switch]$ShowAll,
     [string]$RunsRoot = ''
 )
@@ -45,50 +53,25 @@ function Resolve-Run([string]$r) {
     throw "Run folder not found: $r"
 }
 
-$linePrefixes = @('MV_SANITY', 'JITTER_DELTA', 'JITTER_PROJECTION', 'TRACE_INTEGRITY', 'NGX_PARAM_READBACK', 'DLSS_EVAL_CONTRACT',
-    'SCENE_ALPHA_TIE_CONTROL', 'SCENE_ALPHA_TIE_SUMMARY', 'SCENE_ALPHA_TIE_RUNS', 'SCENE_ALPHA_TIES', 'SCENE_ALPHA_LIMIT',
-    'LIMIT_VS_CHANGED', 'SCENE_OPAQUE_CEILING', 'GBUFFER_IDENTITY_HASH', 'GBUFFER_IDENTITY', 'IDENTITY_CROSSCHECK',
-    'IDENTITY_HASH_CONTROL', 'FRAME1_MV', 'SCENE_SUBPIXEL', 'SCENE_JITTER', 'PASS', 'HARNESS_SUMMARY')
-$skipKeys = @('pid', 'qpc', 'event', 'path', 'file', 'timestamp')
-$informational = @(
-    '(^|\.)(draw_order_hash|capture_hash|control_hash|trace_end_lines|trace_io_errors|elapsed_ms|trace_max_frame|pacing)$',
-    '^FRAME1_MV.*max_abs$', '^SCENE_SUBPIXEL', '^SCENE_JITTER',
-    '^PASS\[case=[^\]]+\]\.taa$'  # sampled TAA frame count wobbles +/-1 with FastExit (E1.12 check: also between pre-refactor suites)
-)
-# Strict with tolerance: |baseline - candidate| <= value (deterministic scene floats; E1.3 relied on MV_SANITY max_abs equality).
-$tolerance = @{ '^MV_SANITY.*\.max_abs$' = 1e-4 }
-function Get-Tolerance([string]$metricId) { foreach ($rx in $tolerance.Keys) { if ($metricId -match $rx) { return [double]$tolerance[$rx] } } return $null }
-$discriminators = @('case', 'layer', 'kind')
+. (Join-Path $PSScriptRoot '_RunMetrics.ps1')
 
-function Get-Metrics([string]$runPath) {
-    $m = [ordered]@{}
-    $f = Join-Path $runPath 'harness-stdout.log'
-    if (-not (Test-Path -LiteralPath $f)) { throw "harness-stdout.log missing in $runPath" }
-    $seen = @{}
-    foreach ($line in [System.IO.File]::ReadAllLines($f)) {
-        if ($line -notmatch '^([A-Z][A-Z0-9_]+)\b') { continue }
-        $prefix = $Matches[1]
-        if ($linePrefixes -notcontains $prefix) { continue }
-        $pairs = [regex]::Matches($line, '\b([A-Za-z_][A-Za-z0-9_]*)=(\S+)')
-        $kv = [ordered]@{}
-        foreach ($p in $pairs) { if (-not $kv.Contains($p.Groups[1].Value)) { $kv[$p.Groups[1].Value] = $p.Groups[2].Value } }
-        if ($prefix -eq 'PASS' -and $line -match '^PASS\s+(\S+)') { $kv['case'] = $Matches[1] }
-        $id = $prefix
-        foreach ($dk in $discriminators) { if ($kv.Contains($dk)) { $id += "[$dk=$($kv[$dk])]" } }
-        if ($prefix -in 'SCENE_SUBPIXEL', 'SCENE_JITTER' -and $kv.Contains('frame')) { $id += "[frame=$($kv['frame'])]" }
-        if ($seen.ContainsKey($id)) { $seen[$id]++; $id += "#$($seen[$id])" } else { $seen[$id] = 1 }
-        foreach ($k in $kv.Keys) {
-            if ($skipKeys -contains $k -or $discriminators -contains $k) { continue }
-            if ($prefix -in 'SCENE_SUBPIXEL', 'SCENE_JITTER' -and $k -eq 'frame') { continue }
-            $m["$id.$k"] = $kv[$k]
-        }
-    }
-    return $m
-}
-function Test-Info([string]$metricId) { foreach ($rx in $informational) { if ($metricId -match $rx) { return $true } } return $false }
-
-$b = Get-Metrics (Resolve-Run $Baseline)
+if (-not $Golden -and -not $Baseline) { throw 'Give -Baseline <run> or -Golden.' }
 $c = Get-Metrics (Resolve-Run $Candidate)
+if ($Golden) {
+    if (-not $GoldenFile) { $GoldenFile = Join-Path (Split-Path -Parent $PSScriptRoot) 'references\golden-metrics.json' }
+    if (-not (Test-Path -LiteralPath $GoldenFile)) { throw "golden-metrics.json missing: $GoldenFile (create it with Update-GoldenMetrics.ps1)" }
+    $gj = [System.IO.File]::ReadAllText($GoldenFile) | ConvertFrom-Json
+    $candCases = @($c.Keys | ForEach-Object { if ($_ -match '^PASS\[case=([^\]]+)\]') { $Matches[1] } } | Sort-Object -Unique)
+    $pick = $null
+    foreach ($pr in $gj.profiles.PSObject.Properties) {
+        if ($GoldenKey) { if ($pr.Name -eq $GoldenKey) { $pick = $pr } }
+        elseif ((@($pr.Value.cases | Sort-Object) -join ',') -eq ($candCases -join ',')) { $pick = $pr }
+    }
+    if (-not $pick) { Write-Output "COMPARE_ERROR no golden profile matches (candidate cases=$($candCases -join ',')); profiles=$(@($gj.profiles.PSObject.Properties.Name) -join ',')"; exit 1 }
+    $b = [ordered]@{}
+    foreach ($m in $pick.Value.metrics.PSObject.Properties) { $b[$m.Name] = [string]$m.Value }
+    Write-Output "GOLDEN profile=$($pick.Name) source_run=$($pick.Value.source_run) metrics=$($b.Count)"
+} else { $b = Get-Metrics (Resolve-Run $Baseline) }
 if (-not $b.Count -or -not $c.Count) { Write-Output "COMPARE_ERROR no metrics parsed (baseline=$($b.Count) candidate=$($c.Count))"; exit 1 }
 
 $strictEq = 0; $strictDiff = 0; $infoEq = 0; $infoDiff = 0; $onlyB = 0; $onlyC = 0
@@ -98,6 +81,13 @@ foreach ($k in $b.Keys) {
     if (-not $c.Contains($k)) { $onlyB++; if (-not $info) { $strictDiff++ }; [void]$rows.Add(("ONLY_BASELINE {0} {1} baseline={2}" -f $(if ($info) { 'info  ' } else { 'STRICT' }), $k, $b[$k])); continue }
     $eq = ($b[$k] -eq $c[$k])
     $tol = Get-Tolerance $k
+    if (-not $eq -and $FrameCountTolerance -gt 0 -and $k -match '\.(frames|ngx|ngx_evaluations|valid|negative_controls|reasons)$') {
+        $na = [regex]::Matches([string]$b[$k], '\d+'); $nb = [regex]::Matches([string]$c[$k], '\d+')
+        if ($na.Count -eq $nb.Count -and ([regex]::Replace([string]$b[$k], '\d+', '#') -eq [regex]::Replace([string]$c[$k], '\d+', '#'))) {
+            $eq = $true
+            for ($ni = 0; $ni -lt $na.Count; $ni++) { if ([math]::Abs([int64]$na[$ni].Value - [int64]$nb[$ni].Value) -gt $FrameCountTolerance) { $eq = $false } }
+        }
+    }
     if (-not $eq -and $null -ne $tol) { $bv = 0.0; $cv = 0.0; if ([double]::TryParse([string]$b[$k], [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$bv) -and [double]::TryParse([string]$c[$k], [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$cv)) { $eq = ([math]::Abs($bv - $cv) -le $tol) } }
     if ($info) { if ($eq) { $infoEq++ } else { $infoDiff++ } } else { if ($eq) { $strictEq++ } else { $strictDiff++ } }
     if (-not $eq -or $ShowAll) { [void]$rows.Add(("{0} {1} {2} baseline={3} candidate={4}" -f $(if ($eq) { 'EQUAL    ' } else { 'DIFFERENT' }), $(if ($info) { 'info  ' } else { 'STRICT' }), $k, $b[$k], $c[$k])) }

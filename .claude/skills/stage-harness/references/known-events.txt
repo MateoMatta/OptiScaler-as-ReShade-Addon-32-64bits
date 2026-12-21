@@ -1,10 +1,9 @@
 # known-events.txt - allow-list of `event=<name>` tokens for Get-RunSummary.ps1 (unknown-event detection).
-# Generated 2026-12-21 07:24 by scripts\Update-KnownEvents.ps1 (merge).
-# Sources: every event=<name> literal in DEMO\ngx_dlss_demo\*.cpp|*.h (TemporalDiagnostics.cpp, DemoMain.cpp, NGXWrapper.cpp, ...),
-#          ROOT\OptiScaler\dllmain.cpp, AddonResourceSnapshot.h, AddonSwapchainEpochs.h
-#          + names emitted in runs: harness-runs/run-20261221-071304.
-# Update: add a new run with  Update-KnownEvents.ps1 -RunDir <run>  (merge), or -Rebuild to regenerate. Add a name only after
-#         deciding the new event is intended; an unexpected name is what triggers NEEDS_FULL_READ.
+# GENERATED 2026-12-21 08:35 by scripts\Update-KnownEvents.ps1 FROM references\events-schema.json (single source of truth) - do not edit by hand.
+# Sources of the schema: every event=<name> literal in DEMO\ngx_dlss_demo\*.cpp|*.h (TemporalDiagnostics.cpp, DemoMain.cpp, NGXWrapper.cpp, ...),
+#          ROOT\OptiScaler\dllmain.cpp, AddonResourceSnapshot.h, AddonSwapchainEpochs.h + names/fields observed in runs.
+# Update: edit the schema with Update-EventsSchema.ps1 (-FromSources / -FromRuns / -AddEvent), then run Update-KnownEvents.ps1.
+#         Add a name only after deciding the new event is intended; an unexpected name is what triggers NEEDS_FULL_READ.
 # One name per line; lines starting with # are comments.
 aa_fallback
 addon_attach

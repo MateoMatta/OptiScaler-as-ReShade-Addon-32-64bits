@@ -5,6 +5,10 @@ param(
     [switch]$SkipDemoBuild,
     [switch]$ContinueOnError,
     [switch]$FastExit,
+    # Opt-in incremental build: hash the addon and demo sources; when the hash equals the stamp of the last SUCCESSFUL build
+    # (harness-runs\build-stamp-addon.json / build-stamp-demo.json) that build is skipped and BUILD_SKIPPED_BY_HASH is logged.
+    # Explicit -SkipOptiBuild / -SkipDemoBuild still win. Stamps are written after every successful build of U.
+    [switch]$AutoSkipBuild,
     # E1.2 negative control, forwarded to V3 (-DiagnosticHideDlss): V3 sets OPTISCALER_DEMO_HIDE_DLSS=1 for the demo, which
     # then treats DLSS as unavailable (falls back to temporal AA) so V3 must FAIL every DLSS case. Nothing is removed from
     # bin\ or from the staged app folder: omitting nvngx_dlss.dll from the staged folder was tried and does NOT disable DLSS
@@ -44,6 +48,66 @@ if (-not (Test-Path -LiteralPath $ExistingHarness -PathType Leaf)) {
     throw "No se encontro el harness V3 en: $ExistingHarness"
 }
 
+# --- Incremental build / hash cache (opt-in -AutoSkipBuild) ---
+$BuildNotes = New-Object System.Collections.Generic.List[string]
+function Get-SourcesHash([string[]]$Roots, [string[]]$Patterns, [string[]]$ExtraFiles) {
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    $files = New-Object System.Collections.Generic.List[string]
+    foreach ($r in $Roots) {
+        if (-not (Test-Path -LiteralPath $r -PathType Container)) { continue }
+        foreach ($f in (Get-ChildItem -LiteralPath $r -Recurse -File -Include $Patterns -ErrorAction SilentlyContinue)) {
+            # generated per build (resource_build_*.h) and build output trees are not sources
+            if ($f.Name -like 'resource_build_*.h' -or $f.FullName -match '\\(x64|Release|Debug|build|obj)\\') { continue }
+            $files.Add($f.FullName)
+        }
+    }
+    foreach ($f in $ExtraFiles) { if (Test-Path -LiteralPath $f -PathType Leaf) { $files.Add((Resolve-Path -LiteralPath $f).Path) } }
+    $sorted = @($files | Sort-Object -Unique)
+    $lines = New-Object System.Collections.Generic.List[string]
+    foreach ($f in $sorted) {
+        $h = [System.BitConverter]::ToString($sha.ComputeHash([System.IO.File]::ReadAllBytes($f))).Replace('-', '')
+        $rel = if ($f.StartsWith($OptiRepo, [System.StringComparison]::OrdinalIgnoreCase)) { $f.Substring($OptiRepo.Length) } else { $f }
+        $lines.Add("$rel|$h")
+    }
+    $all = [System.Text.Encoding]::ASCII.GetBytes(($lines -join "|"))
+    return @{ Hash = [System.BitConverter]::ToString($sha.ComputeHash($all)).Replace('-', ''); Count = $sorted.Count }
+}
+$StampDir   = Join-Path $OptiRepo "harness-runs"
+$AddonStamp = Join-Path $StampDir "build-stamp-addon.json"
+$DemoStamp  = Join-Path $StampDir "build-stamp-demo.json"
+function Test-StampMatch([string]$StampFile, [string]$Hash) {
+    if (-not (Test-Path -LiteralPath $StampFile -PathType Leaf)) { return $false }
+    try { $j = Get-Content -LiteralPath $StampFile -Raw | ConvertFrom-Json } catch { return $false }
+    return ($j.hash -eq $Hash)
+}
+function Write-Stamp([string]$StampFile, [string]$Kind, $HashInfo) {
+    if (-not $HashInfo) { return }
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $StampFile) | Out-Null
+    $json = "{`r`n  `"kind`": `"$Kind`",`r`n  `"hash`": `"$($HashInfo.Hash)`",`r`n  `"files`": $($HashInfo.Count),`r`n  `"built_at`": `"$(Get-Date -Format 'yyyy-MM-ddTHH:mm:ss')`"`r`n}`r`n"
+    [System.IO.File]::WriteAllText($StampFile, $json, (New-Object System.Text.ASCIIEncoding))
+}
+$AddonHashInfo = $null; $DemoHashInfo = $null
+$AddonExistsBuilt = [bool](Get-ChildItem -LiteralPath (Join-Path $OptiRepo "x64\Release") -Recurse -File -Filter "OptiScaler.addon64" -ErrorAction SilentlyContinue | Select-Object -First 1)
+$DemoExeBuilt = Test-Path -LiteralPath (Join-Path $DemoBuildDir "ngx_dlss_demo\Release\ngx_dlss_demo.exe") -PathType Leaf
+if (-not $SkipOptiBuild) {
+    $AddonHashInfo = Get-SourcesHash -Roots @((Join-Path $OptiRepo "OptiScaler")) -Patterns @("*.cpp", "*.c", "*.h", "*.hpp", "*.def", "*.rc", "*.vcxproj", "*.props", "*.targets", "*.asm") -ExtraFiles @((Join-Path $OptiRepo "OptiScaler.sln"))
+    if ($AutoSkipBuild -and $AddonExistsBuilt -and (Test-StampMatch $AddonStamp $AddonHashInfo.Hash)) {
+        $SkipOptiBuild = [System.Management.Automation.SwitchParameter]::new($true)
+        $BuildNotes.Add("BUILD_SKIPPED_BY_HASH kind=addon hash=$($AddonHashInfo.Hash) files=$($AddonHashInfo.Count) stamp=$AddonStamp")
+        $AddonHashInfo = $null
+    }
+}
+if (-not $SkipDemoBuild -and (Test-Path -LiteralPath $DemoBuildDir -PathType Container)) {
+    $dn = Join-Path $DemoRepo "ngx_dlss_demo"; $dd = Join-Path $DemoRepo "donut"
+    $DemoHashInfo = Get-SourcesHash -Roots @($dn, (Join-Path $dd "shaders"), (Join-Path $dd "include"), (Join-Path $dd "src")) -Patterns @("*.cpp", "*.h", "*.hpp", "*.hlsl", "*.hlsli", "*.cfg", "CMakeLists.txt", "*.cmake") -ExtraFiles @((Join-Path $DemoRepo "CMakeLists.txt"))
+    if ($AutoSkipBuild -and $DemoExeBuilt -and (Test-StampMatch $DemoStamp $DemoHashInfo.Hash)) {
+        $SkipDemoBuild = [System.Management.Automation.SwitchParameter]::new($true)
+        $BuildNotes.Add("BUILD_SKIPPED_BY_HASH kind=demo hash=$($DemoHashInfo.Hash) files=$($DemoHashInfo.Count) stamp=$DemoStamp")
+        $DemoHashInfo = $null
+    }
+}
+foreach ($n in $BuildNotes) { Write-Host $n }
+
 # --- 1. COMPILACION DE OPTISCALER.ADDON64 (MSBuild Release|x64) ---
 if (-not $SkipOptiBuild) {
     Write-Host "=== [1/4] COMPILANDO OPTISCALER.ADDON64 (MSBuild Release|x64) ===" -ForegroundColor Cyan
@@ -52,6 +116,7 @@ if (-not $SkipOptiBuild) {
         Write-Error "FALLO COMPILACION OPTISCALER.ADDON64 (ExitCode: $LASTEXITCODE)"
         exit 1
     }
+    Write-Stamp $AddonStamp 'addon' $AddonHashInfo
 }
 
 # E1.1: busqueda acotada a x64\Release (y subcarpetas); no se recorre todo el repositorio.
@@ -74,6 +139,7 @@ if (-not $SkipDemoBuild -and (Test-Path -LiteralPath $DemoBuildDir -PathType Con
         Write-Error "FALLO COMPILACION DEMO (ExitCode: $LASTEXITCODE)"
         exit 1
     }
+    Write-Stamp $DemoStamp 'demo' $DemoHashInfo
 }
 
 # --- 3. STAGING AISLADO E INMUTABLE (CERO BORRADO DE LOGS NI CONFIGS) ---
@@ -95,6 +161,7 @@ function Write-RunLine([string]$Line) {
     Add-Content -LiteralPath $UnifiedLog -Value $Line -Encoding ASCII
 }
 Write-RunLine "UNIFIED_START timestamp=$(Get-Date -Format 'yyyy-MM-ddTHH:mm:ss.fff') run_root=$RunRoot"
+foreach ($n in $BuildNotes) { Write-RunLine $n }
 Write-Host "=== [3/4] STAGING AISLADO EN: $RunRoot ===" -ForegroundColor Cyan
 
 # E1.1 staging ligero. Copia los binarios base del demo, EXCEPTO los exe historicos con sufijo

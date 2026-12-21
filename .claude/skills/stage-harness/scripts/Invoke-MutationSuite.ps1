@@ -1,0 +1,99 @@
+<#
+.SYNOPSIS
+  Automated mutation suite: runs the fixed library references\mutations.json (replay mutations) and requires that EVERY mutation
+  FAILS the V3 replay while the unmutated control of each baseline PASSES.
+
+.DESCRIPTION
+  Replay mode only (V3 -ReplayDir): CPU/disk work, the demo and the GPU are never launched. Each mutation works on its own scratch
+  copy of the baseline run's results\ (created by Invoke-ReplayMutation.ps1 under <WorkDir>\mutsuite-<stamp>\...); the run folders are
+  never touched. Mutations run in parallel as separate powershell.exe jobs (-Throttle, default 4; 16 GB RAM). The suite deletes only
+  its own scratch folder <WorkDir>\mutsuite-<stamp> at the end (use -KeepScratch to keep it).
+  Output: one line per entry (CONTROL/MUTATION id verdict first_failure), then
+     MUTATION_SUITE killed=<N>/<M> controls_pass=<ok>/<n> elapsed_s=<s> throttle=<t>
+  Exit 0 only when killed == M and every control passed; 1 otherwise.
+
+.PARAMETER Only   Run only these mutation ids (comma separated).
+.PARAMETER Serial Throttle 1 (for timing comparisons).
+
+.EXAMPLE
+  powershell -NoProfile -File Invoke-MutationSuite.ps1
+#>
+[CmdletBinding()]
+param(
+    [string]$Library = '',
+    [ValidateRange(1, 8)][int]$Throttle = 4,
+    [string[]]$Only = @(),
+    [switch]$Serial,
+    [switch]$KeepScratch,
+    [string]$WorkDir = (Join-Path $env:TEMP 'stage-harness')
+)
+$ErrorActionPreference = 'Stop'
+$Only = @($Only | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
+if ($Serial) { $Throttle = 1 }
+if (-not $Library) { $Library = Join-Path (Split-Path -Parent $PSScriptRoot) 'references\mutations.json' }
+$lib = [System.IO.File]::ReadAllText($Library) | ConvertFrom-Json
+$replayScript = Join-Path $PSScriptRoot 'Invoke-ReplayMutation.ps1'
+$sw = [System.Diagnostics.Stopwatch]::StartNew()
+$scratch = Join-Path $WorkDir ('mutsuite-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + $PID)
+New-Item -ItemType Directory -Path $scratch -Force | Out-Null
+
+$muts = @($lib.mutations | Where-Object { -not $Only.Count -or $Only -contains $_.id })
+$baselines = @($muts | ForEach-Object { $_.baseline } | Sort-Object -Unique)
+$work = New-Object System.Collections.ArrayList
+foreach ($b in $baselines) { [void]$work.Add([pscustomobject]@{ Id = "control-$b"; Kind = 'CONTROL'; Baseline = $b; Mutation = 'None'; Expect = 'PASS'; Spec = $null }) }
+foreach ($m in $muts) { [void]$work.Add([pscustomobject]@{ Id = $m.id; Kind = 'MUTATION'; Baseline = $m.baseline; Mutation = $m.mutation; Expect = 'FAIL'; Spec = $m }) }
+
+$jobBlock = {
+    param($script, $argList)
+    $out = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $script @argList 2>&1 | ForEach-Object { "$_" }
+    $v = @($out | Where-Object { $_ -match '^VERDICT=' } | Select-Object -Last 1)
+    [pscustomobject]@{ Line = $(if ($v.Count) { $v[0] } else { 'VERDICT=ERROR first_failure=no_verdict_line: ' + (($out | Select-Object -Last 3) -join ' | ') }); Exit = $LASTEXITCODE }
+}
+$running = @{}
+$results = @{}
+$queue = New-Object System.Collections.Queue
+foreach ($w in $work) { $queue.Enqueue($w) }
+# controls first (they are at the head of the queue); mutations of a baseline wait until nothing else is needed: they are independent, so no ordering needed.
+while ($queue.Count -gt 0 -or $running.Count -gt 0) {
+    while ($queue.Count -gt 0 -and $running.Count -lt $Throttle) {
+        $w = $queue.Dequeue()
+        $bl = $lib.baselines.($w.Baseline)
+        $a = @('-RunDir', $bl.run, '-Selector', $bl.selector, '-Mutation', $w.Mutation, '-WorkDir', (Join-Path $scratch $w.Id), '-Case', $bl.case)
+        if ($w.Spec) {
+            if ($w.Spec.pattern) { $a += @('-Pattern', [string]$w.Spec.pattern) }
+            if ($w.Spec.text) { $a += @('-Text', [string]$w.Spec.text) }
+            if ($null -ne $w.Spec.replacement -and $w.Mutation -eq 'ReplaceText') { $a += @('-Replacement', [string]$w.Spec.replacement) }
+            if ($w.Spec.noTraceEndFix) { $a += '-NoTraceEndFix' }
+        }
+        New-Item -ItemType Directory -Path (Join-Path $scratch $w.Id) -Force | Out-Null
+        $job = Start-Job -ScriptBlock $jobBlock -ArgumentList $replayScript, (, $a)
+        $running[$job.Id] = @{ Job = $job; Item = $w }
+    }
+    Start-Sleep -Milliseconds 500
+    foreach ($id in @($running.Keys)) {
+        $r = $running[$id]
+        if ($r.Job.State -in 'Completed', 'Failed', 'Stopped') {
+            $o = @(Receive-Job -Job $r.Job -ErrorAction SilentlyContinue)
+            $res = if ($o.Count) { $o[$o.Count - 1] } else { [pscustomobject]@{ Line = 'VERDICT=ERROR first_failure=job_returned_nothing'; Exit = -1 } }
+            $results[$r.Item.Id] = $res.Line
+            Remove-Job -Job $r.Job -Force
+            $running.Remove($id)
+        }
+    }
+}
+$killed = 0; $ctrlOk = 0; $ctrlN = 0; $errors = 0
+foreach ($w in $work) {
+    $line = $results[$w.Id]
+    $verdict = if ($line -match '^VERDICT=(PASS|FAIL)') { $Matches[1] } else { 'ERROR' }
+    $ff = if ($line -match 'first_failure=(.*?)\s+REPLAY_DIR=') { $Matches[1] } elseif ($line -match 'first_failure=(.*)$') { $Matches[1] } else { '' }
+    if ($ff.Length -gt 150) { $ff = $ff.Substring(0, 150) }
+    $ok = ($verdict -eq $w.Expect)
+    if ($w.Kind -eq 'CONTROL') { $ctrlN++; if ($ok) { $ctrlOk++ } } elseif ($ok) { $killed++ }
+    if ($verdict -eq 'ERROR') { $errors++ }
+    Write-Output ("{0,-8} {1,-36} verdict={2} expected={3} {4} first_failure={5}" -f $w.Kind, $w.Id, $verdict, $w.Expect, $(if ($ok) { 'OK' } else { 'UNEXPECTED' }), $ff)
+}
+if (-not $KeepScratch) { if ($scratch.StartsWith($WorkDir) -and (Split-Path -Leaf $scratch) -like 'mutsuite-*') { Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue } }
+$sw.Stop()
+$total = $muts.Count
+Write-Output ("MUTATION_SUITE killed={0}/{1} controls_pass={2}/{3} elapsed_s={4} throttle={5}" -f $killed, $total, $ctrlOk, $ctrlN, [math]::Round($sw.Elapsed.TotalSeconds, 1), $Throttle)
+if ($killed -eq $total -and $ctrlOk -eq $ctrlN) { exit 0 } else { exit 1 }

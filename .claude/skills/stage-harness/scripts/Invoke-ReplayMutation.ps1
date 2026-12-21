@@ -57,7 +57,7 @@ if (-not (Test-Path -LiteralPath $src -PathType Container)) { throw "results\ no
 if (($Mutation -in 'DeleteLines', 'ReplaceText') -and -not $Pattern) { throw "-Pattern is required for $Mutation" }
 if ($Mutation -eq 'InsertBeforeTraceEnd' -and -not $Text) { throw '-Text is required for InsertBeforeTraceEnd' }
 
-$stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+$stamp = (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + $PID   # PID suffix: parallel mutation runs never collide
 $replay = Join-Path $WorkDir "replay-$stamp"
 if (Test-Path -LiteralPath $replay) { throw "Replay folder exists: $replay" }
 New-Item -ItemType Directory -Path $replay | Out-Null

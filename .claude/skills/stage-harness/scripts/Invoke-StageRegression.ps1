@@ -18,7 +18,10 @@
 
 .PARAMETER SkipBuild       Never build (adds -SkipOptiBuild -SkipDemoBuild to every run, including the first).
 .PARAMETER ReverseView     Add run 09 (-SceneReverseView control).
-.PARAMETER StopOnFailure   Stop after the first launch whose run is not clean (summary of what ran so far is still produced).
+.PARAMETER StopOnFailure   Stop after the first launch whose launch exit code is not 0 (summary of what ran so far is still produced).
+.PARAMETER FailFast        Stop after the first step whose run needs a full read per Get-RunSummary.ps1 (FAIL, exit != 0, unclean shutdown...).
+                           The final table covers the steps that ran. Default off: all steps run as before.
+.PARAMETER AutoSkipBuild   Pass -AutoSkipBuild to U on the first launch (ignored with -SkipBuild).
 .PARAMETER DryRun          Print the planned commands only.
 .PARAMETER SecondsPerCase  Forwarded to U (8..120, default: U's own default).
 .PARAMETER WorkDir         Scratch root for the console captures.
@@ -33,6 +36,8 @@ param(
     [switch]$SkipBuild,
     [switch]$ReverseView,
     [switch]$StopOnFailure,
+    [switch]$FailFast,        # stop at the first step whose run is not OK per Get-RunSummary (default: unchanged, every step runs)
+    [switch]$AutoSkipBuild,   # forward U's opt-in hash cache to the first launch (build only if sources changed)
     [Alias('WhatIf')][switch]$DryRun,
     [ValidateRange(0, 120)][int]$SecondsPerCase = 0,
     [string]$WorkDir = (Join-Path $env:TEMP 'stage-harness')
@@ -57,6 +62,7 @@ if ($ReverseView) { [void]$plan.Add([pscustomobject]@{ Name = 'reverse-view'; Ar
 function Get-LaunchParams($index, $step) {
     $p = [ordered]@{ HarnessArgs = $step.Args; ContinueOnError = $true; FastExit = $true }
     if ($SkipBuild -or $index -gt 0) { $p['SkipOptiBuild'] = $true; $p['SkipDemoBuild'] = $true }
+    elseif ($AutoSkipBuild) { $p['AutoSkipBuild'] = $true }
     if ($SecondsPerCase -gt 0) { $p['SecondsPerCase'] = $SecondsPerCase }
     return $p
 }
@@ -102,6 +108,10 @@ foreach ($step in $plan) {
     Write-Output ("DONE {0:00} {1} run={2} launch_exit={3}" -f $i, $step.Name, $run, $exit)
     [void]$launched.Add([pscustomobject]@{ Step = $step.Name; Run = $run; LaunchExit = $exit })
     if ($StopOnFailure -and $exit -ne 0) { $stop = $true; Write-Output "STOP_ON_FAILURE after $($step.Name)" }
+    if ($FailFast -and -not $stop) {
+        $null = & $summaryScript -RunDir $run -RunsRoot $runsRoot -AsObject
+        if ($LASTEXITCODE -ne 0 -or $exit -ne 0) { $stop = $true; Write-Output "FAIL_FAST step=$($step.Name) run=$run (not OK) - remaining steps skipped" }
+    }
 }
 
 # ---- final summary (full read of every new run) ------------------------------------------------------------------------

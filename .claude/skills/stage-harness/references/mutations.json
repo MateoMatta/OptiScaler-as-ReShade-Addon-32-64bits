@@ -1,0 +1,25 @@
+{
+"version": 1,
+"comment": "Fixed library of replay mutations for Invoke-MutationSuite.ps1. Every mutation must make the V3 replay FAIL; the unmutated control of each baseline must PASS. mutation = Invoke-ReplayMutation.ps1 -Mutation; pattern/text/replacement as there. Add an entry whenever a new assertion is added. KNOWN GAP (not an entry): a finite but huge mv_sanity max_abs (e.g. 99999.0) is NOT rejected by the V3 replay (only nonfinite/out_of_range/status are asserted); it is caught by Compare-RunMetrics (tolerance 1e-4) and by -Golden.",
+"baselines": {
+ "cycle": {"run": "run-20261221-081933", "selector": "-SceneJitterOnly -SceneCoverageCapture", "case": "scene-jitter"},
+ "hud": {"run": "run-20261221-082109", "selector": "-HudOnly", "case": "hud-resources"}
+},
+"mutations": [
+ {"id": "cycle-drop-trace-end", "baseline": "cycle", "mutation": "DeleteLines", "pattern": "event=trace_end", "noTraceEndFix": true},
+ {"id": "cycle-inject-status-error", "baseline": "cycle", "mutation": "InsertBeforeTraceEnd", "text": "[2026-12-21 08:19:41.000] pid=1 qpc=1 frame=130 event=mv_sanity stage=injected status=error"},
+ {"id": "cycle-inject-aa-fallback", "baseline": "cycle", "mutation": "InsertBeforeTraceEnd", "text": "[2026-12-21 08:19:41.000] pid=1 qpc=1 frame=130 event=aa_fallback requested=dlss actual=temporal reason=injected"},
+ {"id": "cycle-corrupt-mv-max-abs", "baseline": "cycle", "mutation": "ReplaceText", "pattern": "(event=mv_sanity .*?max_abs=)[0-9.]+", "replacement": "${1}nan"},
+ {"id": "cycle-mv-nonfinite", "baseline": "cycle", "mutation": "ReplaceText", "pattern": "(event=mv_sanity .*?nonfinite=)0", "replacement": "${1}7"},
+ {"id": "cycle-drop-gbuffer-identity-rows", "baseline": "cycle", "mutation": "DeleteLines", "pattern": "event=gbuffer_identity_row"},
+ {"id": "cycle-drop-gbuffer-identity-hash", "baseline": "cycle", "mutation": "DeleteLines", "pattern": "event=gbuffer_identity_hash"},
+ {"id": "cycle-drop-ngx-evaluate-result", "baseline": "cycle", "mutation": "DeleteLines", "pattern": "event=ngx_dx11_evaluate_result"},
+ {"id": "cycle-drop-jitter-delta", "baseline": "cycle", "mutation": "DeleteLines", "pattern": "event=jitter_delta"},
+ {"id": "cycle-drop-alpha-limit-pixel", "baseline": "cycle", "mutation": "DeleteLines", "pattern": "event=scene_alpha_limit_pixel"},
+ {"id": "cycle-scene-repeat-depth-fail", "baseline": "cycle", "mutation": "ReplaceText", "pattern": "(event=scene_repeat_depth status=)pass", "replacement": "${1}fail"},
+ {"id": "hud-drop-hud-resources", "baseline": "hud", "mutation": "DeleteLines", "pattern": "event=hud_resources"},
+ {"id": "hud-inject-status-error", "baseline": "hud", "mutation": "InsertBeforeTraceEnd", "text": "[2026-12-21 08:21:11.000] pid=1 qpc=1 frame=130 event=hud_resources status=error stage=readback"},
+ {"id": "hud-corrupt-opaque-mismatch", "baseline": "hud", "mutation": "ReplaceText", "pattern": "(event=hud_resources .*?opaque_mismatch=)\\d+", "replacement": "${1}9"},
+ {"id": "hud-corrupt-translucent-mismatch", "baseline": "hud", "mutation": "ReplaceText", "pattern": "(event=hud_resources .*?translucent_mismatch=)\\d+", "replacement": "${1}9"}
+]
+}
