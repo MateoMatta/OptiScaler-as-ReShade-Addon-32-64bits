@@ -7,8 +7,13 @@
 //
 // Where: in the observer hook, AFTER the demo's original evaluate returned, once per demo evaluate, on the context the hook
 // received. The add-on fills its OWN parameter block and writes to its OWN output texture, which is never presented and never
-// bound to a demo resource. The D3D11 context state is NOT saved/restored here (that is E1.11c); sampled frames only record which
-// state differs before/after (event=addon_upscale_state).
+// bound to a demo resource.
+// E1.11c: all of that work (creation, evaluate, readbacks, control, release on destroy_swapchain) runs in a private D3D11 context
+// state (AddonD3D11State), so the caller's state is left as it was, also when the work fails or throws. Creation, sampled
+// evaluates, control and release log event=addon_upscale_state (full fingerprint before/after). Test modes, all off by default:
+// OPTISCALER_ADDON_UPSCALE_STATE_SENTINEL=1 (the probed sections are entered with add-on sentinels bound),
+// OPTISCALER_ADDON_UPSCALE_STATE_NO_RESTORE=1 (negative control: no isolation),
+// OPTISCALER_ADDON_UPSCALE_EVAL_INJECT=fail|throw (failure / exception on evaluate 240).
 // Declared test mode: on evaluates 120, 240, 480, 960 and 1920 the output is pre-filled with a sentinel, then output, color and
 // the demo's DLSS output are copied to staging and measured (event=addon_upscale). On evaluate 360 a second feature with uniform
 // add-on inputs runs the constant-input control (event=addon_upscale_control).
@@ -16,6 +21,8 @@
 // backend-change request it is released and nothing else runs. No IFeature* is stored (the core can destroy it).
 // Release: on ReShade destroy_swapchain (resize=false) / destroy_device, on the render thread while the device is alive.
 #if defined(OPTISCALER_RESHADE_ADDON)
+#include <cstdint>
+
 namespace AddonUpscaleEval
 {
 // Printf-style event logger of the add-on (LogAddonEvent in dllmain.cpp).
@@ -23,6 +30,11 @@ using LogFn = void (*)(const char* format, ...);
 
 // Reads the environment variable and registers the observer consumer. Returns true when enabled.
 bool Initialize(LogFn log);
+
+// True while the add-on's own context work runs on the calling thread (the "evaluation window"): bind events seen then are the
+// add-on's, not the application's. CountWindowBind counts one such bind_render_targets event and returns its ordinal.
+bool InWindow();
+uint64_t CountWindowBind();
 
 // Releases the features, textures and the NGX layer (no-op when nothing is held). reason is logged.
 void OnDeviceGoingAway(const char* reason);

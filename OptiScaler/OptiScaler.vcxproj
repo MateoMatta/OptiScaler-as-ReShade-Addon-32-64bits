@@ -209,6 +209,8 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
     <ClInclude Include="AddonHudResources.h" />
     <ClInclude Include="AddonCoreInit.h" />
     <ClInclude Include="AddonUpscaler.h" />
+    <ClInclude Include="AddonHandleCensus.h" />
+    <ClInclude Include="AddonD3D11State.h" />
     <ClInclude Include="AddonUpscaleEval.h" />
     <ClInclude Include="framegen\nvngx\Nvngx_Combo.h" />
     <ClInclude Include="framegen\reprojection\swapchain\reprojectionSwapchain.h" />
@@ -856,6 +858,8 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
     <ClCompile Include="AddonHudResources.cpp" />
     <ClCompile Include="AddonCoreInit.cpp" />
     <ClCompile Include="AddonUpscaler.cpp" />
+    <ClCompile Include="AddonHandleCensus.cpp" />
+    <ClCompile Include="AddonD3D11State.cpp" />
     <ClCompile Include="AddonUpscaleEval.cpp" />
     <ClCompile Include="inputs\NVNGX_DLSS_Vk.cpp" />
     <ClCompile Include="upscalers\xess\XeSSFeature.cpp" />

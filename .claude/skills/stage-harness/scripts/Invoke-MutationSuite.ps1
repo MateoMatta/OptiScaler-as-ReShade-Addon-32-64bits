@@ -46,7 +46,8 @@ $muts = @($lib.mutations | Where-Object { -not $Only.Count -or $Only -contains $
 $baselines = @($muts | ForEach-Object { $_.baseline } | Sort-Object -Unique)
 $work = New-Object System.Collections.ArrayList
 foreach ($b in $baselines) { [void]$work.Add([pscustomobject]@{ Id = "control-$b"; Kind = 'CONTROL'; Baseline = $b; Mutation = 'None'; Expect = 'PASS'; Spec = $null }) }
-foreach ($m in $muts) { [void]$work.Add([pscustomobject]@{ Id = $m.id; Kind = 'MUTATION'; Baseline = $m.baseline; Mutation = $m.mutation; Expect = 'FAIL'; Spec = $m }) }
+# An entry with "expect": "PASS" is a control mutation (a change the assertions must accept); it counts with the controls.
+foreach ($m in $muts) { $pass = $m.expect -eq 'PASS'; [void]$work.Add([pscustomobject]@{ Id = $m.id; Kind = $(if ($pass) { 'CONTROL' } else { 'MUTATION' }); Baseline = $m.baseline; Mutation = $m.mutation; Expect = $(if ($pass) { 'PASS' } else { 'FAIL' }); Spec = $m }) }
 
 $jobBlock = {
     param($script, $argList)
@@ -109,6 +110,6 @@ foreach ($w in $work) {
 }
 if (-not $KeepScratch) { if ($scratch.StartsWith($WorkDir) -and (Split-Path -Leaf $scratch) -like 'mutsuite-*') { Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue } }
 $sw.Stop()
-$total = $muts.Count
+$total = @($muts | Where-Object { $_.expect -ne 'PASS' }).Count
 Write-Output ("MUTATION_SUITE killed={0}/{1} controls_pass={2}/{3} hung={6} elapsed_s={4} throttle={5}" -f $killed, $total, $ctrlOk, $ctrlN, [math]::Round($sw.Elapsed.TotalSeconds, 1), $Throttle, $hungN)
 if ($killed -eq $total -and $ctrlOk -eq $ctrlN -and $hungN -eq 0) { exit 0 } else { exit 1 }

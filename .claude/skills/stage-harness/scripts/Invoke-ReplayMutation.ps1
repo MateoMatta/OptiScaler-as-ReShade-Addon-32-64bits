@@ -9,6 +9,11 @@
        DeleteLines          delete lines matching regex -Pattern
        InsertBeforeTraceEnd insert the literal line -Text just before event=trace_end
        ReplaceText          regex replace -Pattern with -Replacement on every line
+       HostBindExtra|HostBindMissing|HostBindRelabel   E1.11c, add-on log: one extra / one missing host bind_targets in present
+                            -Text <n>, or the last add-on window bind re-labelled as a host bind of present <n>; bind sequence
+                            numbers, the callback total and the window summary stay consistent
+       CensusGrowth         E1.11c, add-on log: handle growth in the census, -Text driver:every=<m> | driver:step=<n>@<cycle> |
+                            driver:two=<a>,<b> (one more thread from cycle a, another from cycle b) | alpc:sawtooth (per type counts, handle totals and handles_after stay consistent)
   3. Fixes ONLY the `event=trace_end lines=N` count to the new number of lines before it (skip with -NoTraceEndFix).
   4. Runs DEMO\dx11-diagnostic-harness-V3.ps1 -ReplayDir <copy> <selector args> in a child powershell.exe (never a bash pipe),
      writes nothing into the replay copy beyond the mutation, and prints:
@@ -36,7 +41,7 @@
 param(
     [Parameter(Mandatory)][string]$RunDir,
     [Parameter(Mandatory)][string]$Selector,
-    [ValidateSet('None', 'DeleteLines', 'InsertBeforeTraceEnd', 'ReplaceText')][string]$Mutation = 'None',
+    [ValidateSet('None', 'DeleteLines', 'InsertBeforeTraceEnd', 'ReplaceText', 'HostBindExtra', 'HostBindMissing', 'HostBindRelabel', 'CensusGrowth')][string]$Mutation = 'None',
     [string]$Pattern = '',
     [string]$Text = '',
     [string]$Replacement = '',
@@ -63,6 +68,71 @@ $src = Join-Path $run 'results'
 if (-not (Test-Path -LiteralPath $src -PathType Container)) { throw "results\ not found: $src" }
 if (($Mutation -in 'DeleteLines', 'ReplaceText') -and -not $Pattern) { throw "-Pattern is required for $Mutation" }
 if ($Mutation -eq 'InsertBeforeTraceEnd' -and -not $Text) { throw '-Text is required for InsertBeforeTraceEnd' }
+if (($Mutation -like 'HostBind*' -or $Mutation -eq 'CensusGrowth') -and -not $Text) { throw "-Text is required for $Mutation" }
+
+# E1.11c host-bind mutations. Lines are changed in place; throws when the log does not hold what the mutation needs.
+function Edit-HostBinds($lines, $kind, [int]$present) {
+    $bindEvent = '\bevent=(bind_targets|bind_target|bound_view|bound_view_sample|diagnostic_bind_time) sequence=(\d+)\b'
+    $total = 0; foreach ($l in $lines) { if ($l -match '\bevent=addon_detach .*target_bind_callbacks=(\d+)') { $total = [int]$Matches[1] } }
+    if (-not $total) { throw 'no addon_detach target_bind_callbacks in the log' }
+    $first = -1; for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -match "\bevent=bind_targets sequence=\d+ .* present_counter=$present detail=1") { $first = $i; break } }
+    if ($first -lt 0) { throw "no bind_targets in present $present" }
+    $template = $lines[$first]
+    if ($kind -eq 'HostBindMissing') {
+        $null = $template -match 'sequence=(\d+)'; $gone = [int]$Matches[1]
+        for ($i = $lines.Count - 1; $i -ge 0; $i--) {
+            if ($lines[$i] -notmatch $bindEvent) { continue }
+            $seq = [int]$Matches[2]
+            if ($seq -eq $gone) { $lines.RemoveAt($i) } elseif ($seq -gt $gone) { $lines[$i] = $lines[$i] -replace " sequence=$seq\b", " sequence=$($seq - 1)" }
+        }
+        $newTotal = $total - 1
+    }
+    else {
+        $newTotal = $total + 1
+        if ($kind -eq 'HostBindRelabel') {
+            $window = -1; for ($i = $lines.Count - 1; $i -ge 0; $i--) { if ($lines[$i] -match '\bevent=addon_upscale_window_bind ') { $window = $i; break } }
+            if ($window -lt 0) { throw 'no addon_upscale_window_bind line' }
+            $lines.RemoveAt($window)
+            for ($i = 0; $i -lt $lines.Count; $i++) {
+                if ($lines[$i] -match '(\bevent=addon_upscale_window_summary windows=\d+ bind_targets=)(\d+)') { $lines[$i] = $lines[$i].Replace($Matches[0], $Matches[1] + ([int]$Matches[2] - 1)) }
+            }
+        }
+        $added = $template -replace 'sequence=\d+', "sequence=$newTotal" -replace 'target_count=\d+', 'target_count=0' -replace 'depth_view=0x[0-9A-Fa-f]+', 'depth_view=0x0'
+        $time = $null; foreach ($l in $lines) { if ($l -match '\bevent=diagnostic_bind_time sequence=\d+ ') { $time = $l -replace 'sequence=\d+', "sequence=$newTotal"; break } }
+        if (-not $time) { throw 'no diagnostic_bind_time line' }
+        $lines.Insert($first + 1, $added); $lines.Insert($first + 2, $time)
+    }
+    for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -match '\bevent=addon_detach ') { $lines[$i] = $lines[$i] -replace "target_bind_callbacks=$total\b", "target_bind_callbacks=$newTotal" } }
+}
+
+# E1.11c census mutations: add k(cycle) driver threads (Thread, Semaphore, Timer and owner) or k(cycle) ALPC ports.
+function Edit-CensusGrowth($lines, [string]$spec) {
+    if ($spec -notmatch '^(?:driver:every=(\d+)|driver:step=(\d+)@(\d+)|driver:two=(\d+),(\d+)|alpc:sawtooth)$') { throw "unknown CensusGrowth spec '$spec'" }
+    $every = [int]$Matches[1]; $stepSize = [int]$Matches[2]; $stepAt = [int]$Matches[3]; $twoA = [int]$Matches[4]; $twoB = [int]$Matches[5]; $alpc = $spec -eq 'alpc:sawtooth'
+    $lastAdded = 0; $seen = 0
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($lines[$i] -notmatch '\bevent=addon_upscale_census cycle=(\d+) handles=(\d+) ') { continue }
+        $cycle = [int]$Matches[1]; $handles = [int]$Matches[2]; $seen++
+        $k = if ($every) { if ($cycle -gt 30) { [math]::Floor($cycle / $every) - [math]::Floor(30 / $every) } else { 0 } }
+             elseif ($twoA) { [int]($cycle -ge $twoA) + [int]($cycle -ge $twoB) }
+             elseif ($stepSize) { if ($cycle -ge $stepAt) { $stepSize } else { 0 } }
+             else { if (@(4, 5, 6) -contains [math]::Floor($cycle / 10) -and ($cycle % 10) -lt 5) { 1 } else { 0 } }
+        $names = if ($alpc) { @('ALPC_Port') } else { @('Thread', 'Semaphore', 'Timer', 'nvwgf2umx\.dll') }
+        $line = $lines[$i]
+        foreach ($name in $names) {
+            $m = [regex]::Match($line, "([=,]${name}:)(\d+)")
+            if (-not $m.Success) { throw "census cycle $cycle has no $name entry" }
+            $line = $line.Substring(0, $m.Groups[2].Index) + ([int]$m.Groups[2].Value + $k) + $line.Substring($m.Groups[2].Index + $m.Groups[2].Length)
+        }
+        $added = $(if ($alpc) { $k } else { 3 * $k })
+        $lines[$i] = $line -replace " handles=$handles ", " handles=$($handles + $added) "
+        if ($cycle -eq 100) { $lastAdded = $added }
+    }
+    if ($seen -ne 100) { throw "expected 100 census lines, saw $seen" }
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($lines[$i] -match '\bevent=addon_upscale_create result=ok .* handles_after=(\d+) ') { $lines[$i] = $lines[$i] -replace 'handles_after=\d+', "handles_after=$([int]$Matches[1] + $lastAdded)" }
+    }
+}
 
 $stamp = (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + $PID   # PID suffix: parallel mutation runs never collide
 $replay = Join-Path $WorkDir "replay-$stamp"
@@ -90,6 +160,8 @@ if ($Mutation -ne 'None') {
                 for ($i = $lines.Count - 1; $i -ge 0; $i--) { if ($lines[$i] -match '\bevent=trace_end\b') { $idx = $i; break } }
                 if ($idx -lt 0) { $lines.Add($Text) } else { $lines.Insert($idx, $Text) }
             }
+            { $_ -like 'HostBind*' } { Edit-HostBinds $lines $Mutation ([int]$Text) }
+            'CensusGrowth' { Edit-CensusGrowth $lines $Text }
             'ReplaceText' { for ($i = 0; $i -lt $lines.Count; $i++) { $lines[$i] = [regex]::Replace($lines[$i], $Pattern, $Replacement) } }
         }
         if (-not $NoTraceEndFix) {

@@ -3,6 +3,7 @@
 #if defined(OPTISCALER_RESHADE_ADDON)
 #include "AddonUpscaler.h"
 #include "AddonCoreInit.h"
+#include "AddonHandleCensus.h"
 
 #include "State.h"
 #include "Util.h"
@@ -50,6 +51,9 @@ SIZE_T _privateBefore = 0;
 std::chrono::steady_clock::time_point _t0;
 unsigned _fsrCycles = 0;
 bool _cycleFailed = false;
+// E1.11c test modes: control = same cycles, sampling and duration without CreateFeature/ReleaseFeature;
+// leak = one duplicated process handle every 10 cycles, never closed (the case must FAIL at runtime).
+bool _control = false, _injectLeak = false;
 
 DWORD HandleCount()
 {
@@ -239,6 +243,10 @@ bool Initialize(LogFn log)
         _log("event=addon_upscale_create result=error reason=core_init_not_active");
         return false;
     }
+    wchar_t mode[16] {};
+    const DWORD modeSize = GetEnvironmentVariableW(L"OPTISCALER_ADDON_UPSCALE_CREATE_MODE", mode, _countof(mode));
+    _control = modeSize != 0 && modeSize < _countof(mode) && wcscmp(mode, L"control") == 0;
+    _injectLeak = modeSize != 0 && modeSize < _countof(mode) && wcscmp(mode, L"leak") == 0;
     _enabled = true;
     return true;
 }
@@ -269,13 +277,27 @@ void OnPresent(uint64_t nativeDevice, uint64_t nativeContext, uint64_t presentCo
         _handlesInit = HandleCount();
         _privateBefore = PrivateBytes();
         _t0 = std::chrono::steady_clock::now();
+        _log("event=addon_upscale_census_mode mode=%s", _control ? "control" : (_injectLeak ? "leak" : "normal"));
+        AddonHandleCensus::Start(_log);
         _phase = Phase::Cycling;
         return;
     }
 
     // One cycle per present keeps the window responsive (every release sleeps 500 ms inside the core).
     ++_cycle;
-    const CycleResult result = RunCycle(context, kRenderWidth, kRenderHeight, kOutWidth, kOutHeight);
+    CycleResult result;
+    if (_control)
+    {
+        Sleep(500); // the core's release sleep, so the run lasts as long as the normal one
+        result.ok = true;
+    }
+    else
+        result = RunCycle(context, kRenderWidth, kRenderHeight, kOutWidth, kOutHeight);
+    if (_injectLeak && _cycle % 10 == 0)
+    {
+        HANDLE leaked = nullptr;
+        DuplicateHandle(GetCurrentProcess(), GetCurrentProcess(), GetCurrentProcess(), &leaked, 0, FALSE, DUPLICATE_SAME_ACCESS);
+    }
     if (result.ok)
         ++_fsrCycles;
     else
@@ -289,6 +311,7 @@ void OnPresent(uint64_t nativeDevice, uint64_t nativeContext, uint64_t presentCo
         _handlesBefore = StableHandleCount(); // steady-state baseline after the one-time warm-up
     if (_cycle == 1 || _cycle == 2 || _cycle == 5 || _cycle % 10 == 0)
         _log("event=addon_upscale_handles cycle=%u handles=%lu", _cycle, static_cast<unsigned long>(HandleCount()));
+    AddonHandleCensus::Sample(_cycle);
     if (_cycle >= kCycles || _cycleFailed)
         Finish(context);
 }

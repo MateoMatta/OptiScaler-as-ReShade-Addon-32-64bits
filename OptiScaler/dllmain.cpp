@@ -891,6 +891,15 @@ static void OnAddonBindTargets(reshade::api::command_list* commands, uint32_t co
     auto* device = commands->get_device();
     if (device == nullptr || device->get_api() != reshade::api::device_api::d3d11)
         return;
+    // E1.11c: binds made by the add-on's own work (never true unless the evaluation is enabled) are not application bindings:
+    // they are counted and logged apart, and do not consume a bind_targets sequence number.
+    if (AddonUpscaleEval::InWindow())
+    {
+        const uint64_t index = AddonUpscaleEval::CountWindowBind();
+        LogAddonDebug("event=addon_upscale_window_bind index=%llu target_count=%u depth_view=0x%llX",
+                      static_cast<unsigned long long>(index), count, static_cast<unsigned long long>(depth.handle));
+        return;
+    }
     const uint64_t sequence = _addonBindCount.fetch_add(1, std::memory_order_relaxed) + 1;
     const uint64_t presentCounter = _addonPresentCount.load(std::memory_order_relaxed);
     const bool diagnosticWindow = _addonAllTargetBindings || InAddonDetailWindow(presentCounter);

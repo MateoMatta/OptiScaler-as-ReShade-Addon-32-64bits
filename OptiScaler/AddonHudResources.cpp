@@ -187,6 +187,10 @@ void OnPresent(uint64_t nativeContext, uint64_t nativeBackBuffer, uint64_t prese
     _samples.fetch_add(1, std::memory_order_relaxed);
 
     uint64_t hudless = 0, mask = 0;
+    // E1.11c (E1.9 limit 8): a reference to every tagged texture is taken under the lock and held until the reads are done, so
+    // another thread dropping its last reference cannot free the texture while it is read. Declared outside the lock scope: the
+    // releases at the end of the function can re-enter OnDestroyResource.
+    std::vector<Microsoft::WRL::ComPtr<ID3D11Resource>> held;
     {
         std::lock_guard<std::mutex> guard(_lock);
         for (const uint64_t handle : _textures)
@@ -194,6 +198,8 @@ void OnPresent(uint64_t nativeContext, uint64_t nativeBackBuffer, uint64_t prese
             uint32_t role = 0;
             if (!ReadTag(handle, role))
                 continue;
+            if (role == kHudRoleHudless || role == kHudRoleMask)
+                held.emplace_back(reinterpret_cast<ID3D11Resource*>(handle));
             if (role == kHudRoleHudless)
                 hudless = handle;
             else if (role == kHudRoleMask)

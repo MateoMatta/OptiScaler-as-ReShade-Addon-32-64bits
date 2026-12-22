@@ -3,6 +3,7 @@
 #if defined(OPTISCALER_RESHADE_ADDON)
 #include "AddonUpscaleEval.h"
 #include "AddonCoreInit.h"
+#include "AddonD3D11State.h"
 #include "AddonNgxObserver.h"
 #include "AddonUpscaler.h"
 
@@ -14,7 +15,11 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
-#include <d3d11.h>
+#include <d3d11_1.h>
+#include <exception>
+#include <functional>
+#include <optional>
+#include <stdexcept>
 #include <string>
 #include <vector>
 #include <wrl/client.h>
@@ -33,6 +38,8 @@ constexpr uint64_t kControlFrame = 360;
 constexpr unsigned kControlEvaluates = 16;
 constexpr float kControlColor[3] = { 0.5f, 0.25f, 0.75f };
 constexpr float kSentinel = -7.0f;
+// E1.11c: clear colour of the written check for an 8-bit UNORM output (the FP16 sentinel cannot be stored there).
+constexpr float kClearUnorm[4] = { 1.0f, 0.0f, 1.0f, 1.0f };
 constexpr unsigned kMaxErrorLines = 8;
 constexpr unsigned kFollowSampleAfter = 30; // extra sample this many evaluates after a recreation
 constexpr double kEdgeGradient = 0.02;      // mapped luminance step (|dx|+|dy|) that makes an output pixel an edge pixel
@@ -83,6 +90,19 @@ const char* _releaseReason = "none";
 DWORD _handlesBefore = 0, _handlesAfter = 0;
 unsigned _hooks = 0;
 unsigned _sinceRecreate = 0;
+
+// E1.11c: context state isolation.
+ComPtr<ID3DDeviceContextState> _workState;     // the add-on's own work runs in this private state
+ComPtr<ID3DDeviceContextState> _sentinelState; // test mode: stands in for the host while the sentinels are bound
+ID3D11Device* _stateDevice = nullptr;          // identity only
+AddonD3D11State::Sentinels _sentinels;
+bool _sentinelMode = false;
+bool _skipRestore = false; // negative control: the work runs directly on the caller's state
+int _inject = 0;           // test mode: 1 = fail the evaluate of frame kInjectFrame, 2 = throw inside its isolated section
+bool _sentinelLogged = false;
+thread_local unsigned _window = 0; // > 0 while the add-on's own context work runs on this thread
+uint64_t _windows = 0, _windowBinds = 0;
+constexpr uint64_t kInjectFrame = 240;
 
 void Error(const char* stage, const char* reason, uint64_t frame)
 {
@@ -343,6 +363,42 @@ bool ReadImage(ID3D11DeviceContext* context, ID3D11Resource* resource, unsigned 
     return fits;
 }
 
+// R8G8B8A8_UNORM output, no quality metric: counts the pixels still holding kClearUnorm and the distinct RGB values.
+bool CheckWritten(ID3D11DeviceContext* context, ID3D11Resource* resource, unsigned width, unsigned height, uint64_t& cleared,
+                  uint64_t& distinct)
+{
+    ComPtr<ID3D11Texture2D> staging;
+    D3D11_TEXTURE2D_DESC desc {};
+    D3D11_MAPPED_SUBRESOURCE mapped {};
+    const char* stage = "";
+    HRESULT hr = S_OK;
+    if (!AddonNgxObserver::MapStaging(context, resource, &staging, desc, mapped, stage, hr))
+        return false;
+    const bool fits = desc.Format == DXGI_FORMAT_R8G8B8A8_UNORM && width != 0 && height != 0 && width <= desc.Width &&
+                      height <= desc.Height;
+    if (fits)
+    {
+        std::vector<uint32_t> values;
+        values.reserve(static_cast<size_t>(width) * height);
+        cleared = 0;
+        for (unsigned y = 0; y < height; ++y)
+        {
+            const auto* row = static_cast<const uint8_t*>(mapped.pData) + static_cast<size_t>(y) * mapped.RowPitch;
+            for (unsigned x = 0; x < width; ++x)
+            {
+                const uint8_t* p = row + static_cast<size_t>(x) * 4;
+                if (p[0] == 255 && p[1] == 0 && p[2] == 255)
+                    ++cleared;
+                values.push_back(p[0] | (p[1] << 8) | (static_cast<uint32_t>(p[2]) << 16));
+            }
+        }
+        std::sort(values.begin(), values.end());
+        distinct = static_cast<uint64_t>(std::unique(values.begin(), values.end()) - values.begin());
+    }
+    context->Unmap(staging.Get(), 0);
+    return fits;
+}
+
 // Declared mapping of linear HDR values to [0,1] used by every metric: x/(1+x) of max(x,0); non-finite counts as 0.
 float Map01(float value)
 {
@@ -492,123 +548,154 @@ Stats Measure(const Image& image)
     return s;
 }
 
-// ---- context state observation (read only; for E1.11c) ----
-struct StateSnapshot
+// ---- context state isolation (E1.11c) ----
+void DropStateObjects()
 {
-    std::vector<std::pair<const char*, std::vector<uintptr_t>>> groups;
+    _workState.Reset();
+    _sentinelState.Reset();
+    _sentinels.Release();
+    _stateDevice = nullptr;
+}
+
+struct WindowMark
+{
+    WindowMark()
+    {
+        if (_window++ == 0)
+            ++_windows;
+    }
+    ~WindowMark() { --_window; }
 };
 
-template <typename T> std::vector<uintptr_t> Pointers(T** objects, UINT count)
+bool EnsureStateObjects(ID3D11Device* device)
 {
-    std::vector<uintptr_t> out(count);
-    for (UINT i = 0; i < count; ++i)
+    if (_stateDevice != device)
+        DropStateObjects();
+    if (!_workState && !AddonD3D11State::CreateContextState(device, &_workState))
+        return false;
+    if (_sentinelMode && !_sentinelState && !AddonD3D11State::CreateContextState(device, &_sentinelState))
+        return false;
+    if (_sentinelMode && !_sentinels.Created() && !_sentinels.Create(device))
+        return false;
+    _stateDevice = device;
+    if (_sentinelMode && !_sentinelLogged)
     {
-        out[i] = reinterpret_cast<uintptr_t>(objects[i]);
-        if (objects[i] != nullptr)
-            objects[i]->Release();
+        _sentinelLogged = true;
+        std::string list;
+        for (const uint64_t resource : _sentinels.Resources())
+        {
+            char text[24] {};
+            std::snprintf(text, sizeof(text), "%s0x%llX", list.empty() ? "" : ",", static_cast<unsigned long long>(resource));
+            list += text;
+        }
+        _log("event=addon_upscale_sentinel counter=%u resources=%s", AddonD3D11State::Sentinels::kCounter, list.c_str());
     }
-    return out;
+    return true;
 }
 
-StateSnapshot Capture(ID3D11DeviceContext* context)
+// Runs the add-on's own context work isolated from the caller's D3D11 state, also when it throws. With probe, the context is
+// fingerprinted around the isolated section (event=addon_upscale_state). In sentinel mode the section under test is entered with
+// the add-on's sentinels bound in a stand-in state, and the caller's state is fingerprinted around the whole thing
+// (host_changed). Returns false, without running the work, when the isolation cannot be set up.
+bool RunIsolated(ID3D11DeviceContext* context, ID3D11Device* device, const char* phase, uint64_t frame, bool probe,
+                 const std::function<void()>& work)
 {
-    StateSnapshot snapshot;
-    const auto add = [&](const char* name, std::vector<uintptr_t> values) { snapshot.groups.emplace_back(name, std::move(values)); };
+    WindowMark window;
+    ComPtr<ID3D11DeviceContext1> context1;
+    if (context == nullptr || device == nullptr || context->GetType() != D3D11_DEVICE_CONTEXT_IMMEDIATE ||
+        FAILED(context->QueryInterface(IID_PPV_ARGS(&context1))) || !EnsureStateObjects(device))
     {
-        ID3D11RenderTargetView* rtv[8] = {};
-        ID3D11DepthStencilView* dsv = nullptr;
-        context->OMGetRenderTargets(8, rtv, &dsv);
-        add("om_rtv", Pointers(rtv, 8));
-        add("om_dsv", Pointers(&dsv, 1));
-        ID3D11UnorderedAccessView* uav[8] = {};
-        context->OMGetRenderTargetsAndUnorderedAccessViews(0, nullptr, nullptr, 0, 8, uav);
-        add("om_uav", Pointers(uav, 8));
+        Error("state", "isolation_unavailable", frame);
+        return false;
     }
-    ID3D11ShaderResourceView* srv[128] = {};
-    context->CSGetShaderResources(0, 128, srv);
-    add("cs_srv", Pointers(srv, 128));
-    context->PSGetShaderResources(0, 128, srv);
-    add("ps_srv", Pointers(srv, 128));
-    context->VSGetShaderResources(0, 128, srv);
-    add("vs_srv", Pointers(srv, 128));
-    ID3D11UnorderedAccessView* uavs[8] = {};
-    context->CSGetUnorderedAccessViews(0, 8, uavs);
-    add("cs_uav", Pointers(uavs, 8));
-    ID3D11Buffer* cbs[14] = {};
-    context->CSGetConstantBuffers(0, 14, cbs);
-    add("cs_cb", Pointers(cbs, 14));
-    ID3D11SamplerState* samplers[16] = {};
-    context->CSGetSamplers(0, 16, samplers);
-    add("cs_sampler", Pointers(samplers, 16));
-    ID3D11ComputeShader* cs = nullptr;
-    context->CSGetShader(&cs, nullptr, nullptr);
-    add("cs", Pointers(&cs, 1));
-    ID3D11VertexShader* vs = nullptr;
-    context->VSGetShader(&vs, nullptr, nullptr);
-    add("vs", Pointers(&vs, 1));
-    ID3D11PixelShader* ps = nullptr;
-    context->PSGetShader(&ps, nullptr, nullptr);
-    add("ps", Pointers(&ps, 1));
-    ID3D11InputLayout* layout = nullptr;
-    context->IAGetInputLayout(&layout);
-    add("ia_layout", Pointers(&layout, 1));
-    ID3D11RasterizerState* raster = nullptr;
-    context->RSGetState(&raster);
-    add("rs_state", Pointers(&raster, 1));
-    ID3D11BlendState* blend = nullptr;
-    FLOAT factor[4] = {};
-    UINT mask = 0;
-    context->OMGetBlendState(&blend, factor, &mask);
-    add("blend", Pointers(&blend, 1));
-    ID3D11DepthStencilState* depthState = nullptr;
-    UINT stencil = 0;
-    context->OMGetDepthStencilState(&depthState, &stencil);
-    add("depth_state", Pointers(&depthState, 1));
-    D3D11_VIEWPORT viewport {};
-    UINT viewports = 1;
-    context->RSGetViewports(&viewports, &viewport);
-    add("viewport", { viewports, static_cast<uintptr_t>(viewport.Width), static_cast<uintptr_t>(viewport.Height) });
-    return snapshot;
-}
 
-void LogStateDiff(const char* phase, uint64_t frame, const StateSnapshot& before, const StateSnapshot& after)
-{
-    std::string changed;
-    for (size_t i = 0; i < before.groups.size() && i < after.groups.size(); ++i)
-        if (before.groups[i].second != after.groups[i].second)
+    const bool sentinels = probe && _sentinelMode;
+    AddonD3D11State::Fingerprint host, before, after;
+    std::exception_ptr failure;
+    unsigned counter = 0;
+    if (probe)
+        host = AddonD3D11State::Capture(context1.Get());
+    {
+        std::optional<AddonD3D11State::Scope> outer;
+        if (sentinels)
         {
-            if (!changed.empty())
-                changed += ',';
-            changed += before.groups[i].first;
+            outer.emplace(context1.Get(), _sentinelState.Get());
+            _sentinels.Bind(context1.Get());
         }
-    std::string bound; // groups that held something before the add-on work (a diff can only be seen on these or on new bindings)
-    for (const auto& group : before.groups)
-        if (std::strcmp(group.first, "viewport") != 0 &&
-            std::any_of(group.second.begin(), group.second.end(), [](uintptr_t v) { return v != 0; }))
+        if (probe)
+            before = AddonD3D11State::Capture(context1.Get());
+        try
         {
-            if (!bound.empty())
-                bound += ',';
-            bound += group.first;
+            std::optional<AddonD3D11State::Scope> inner;
+            if (!_skipRestore)
+                inner.emplace(context1.Get(), _workState.Get());
+            work();
         }
-    _log("event=addon_upscale_state phase=%s frame=%llu changed=%s bound_before=%s restore=none", phase,
-         static_cast<unsigned long long>(frame), changed.empty() ? "none" : changed.c_str(), bound.empty() ? "none" : bound.c_str());
+        catch (...)
+        {
+            failure = std::current_exception();
+        }
+        if (probe)
+        {
+            after = AddonD3D11State::Capture(context1.Get());
+            if (sentinels)
+                counter = _sentinels.ReadCounter(context1.Get());
+        }
+    }
+    if (probe)
+    {
+        const std::string hostChanged = AddonD3D11State::Diff(host, AddonD3D11State::Capture(context1.Get()));
+        char counterText[16] = "na";
+        if (sentinels)
+            std::snprintf(counterText, sizeof(counterText), "%u", counter);
+        _log("event=addon_upscale_state phase=%s frame=%llu changed=%s bound_before=%s restore=%s sentinel=%u host_changed=%s "
+             "uav_counter=%s threw=%u",
+             phase, static_cast<unsigned long long>(frame), AddonD3D11State::Diff(before, after).c_str(),
+             AddonD3D11State::Bound(before).c_str(), _skipRestore ? "skipped" : "swap", sentinels ? 1u : 0u,
+             hostChanged.c_str(), counterText, failure ? 1u : 0u);
+    }
+    if (failure)
+        std::rethrow_exception(failure);
+    return true;
 }
 
 // ---- lifetime ----
 void Release(const char* reason)
 {
     if (!_ngxStarted)
+    {
+        DropStateObjects();
         return;
+    }
     const auto start = std::chrono::steady_clock::now();
     const bool held = _main.handle != nullptr;
-    if (held)
-        ReleaseFeatureObject(_main);
-    if (_params != nullptr)
+    const auto work = [&]
     {
-        NVSDK_NGX_D3D11_DestroyParameters(_params);
-        _params = nullptr;
+        if (held)
+            ReleaseFeatureObject(_main);
+        if (_params != nullptr)
+        {
+            NVSDK_NGX_D3D11_DestroyParameters(_params);
+            _params = nullptr;
+        }
+        NVSDK_NGX_D3D11_Shutdown();
+    };
+    // Isolated while the device is known to be alive. On destroy_device / addon_uninit / device_changed the context state no
+    // longer matters (or is not reachable) and the release runs as it is.
+    bool isolated = false;
+    if (_device != nullptr &&
+        (std::strcmp(reason, "destroy_swapchain") == 0 || std::strcmp(reason, "evaluate_failure") == 0))
+    {
+        ComPtr<ID3D11DeviceContext> context;
+        _device->GetImmediateContext(&context);
+        isolated = RunIsolated(context.Get(), _device, "release", _evaluates, true, work);
     }
-    NVSDK_NGX_D3D11_Shutdown();
+    if (!isolated)
+    {
+        WindowMark window;
+        work();
+    }
+    DropStateObjects(); // device children: they would keep the device alive
     _ngxStarted = false;
     _device = nullptr;
     _handlesAfter = HandleCount();
@@ -663,62 +750,78 @@ bool EnsureMainFeature(ID3D11DeviceContext* context, ID3D11Device* device, NVSDK
 
     if (_main.handle != nullptr && device != _device)
         Release("device_changed");
+    bool sameSizesNow = false;
     if (_main.handle != nullptr)
     {
-        const bool sameSizes = _main.renderW == in.renderW && _main.renderH == in.renderH && _main.outW == outW &&
-                               _main.outH == outH && _main.format == static_cast<unsigned>(gameDesc.Format);
-        if (sameSizes && _main.flags == flags)
+        sameSizesNow = _main.renderW == in.renderW && _main.renderH == in.renderH && _main.outW == outW &&
+                       _main.outH == outH && _main.format == static_cast<unsigned>(gameDesc.Format);
+        if (sameSizesNow && _main.flags == flags)
             return true;
-        _log("event=addon_upscale_eval_recreate frame=%llu reason=%s old_render=%ux%u old_output=%ux%u old_flags=0x%X "
-             "new_render=%ux%u new_output=%ux%u new_flags=0x%X",
-             static_cast<unsigned long long>(frame), sameSizes ? "create_flags" : "size", _main.renderW, _main.renderH,
-             _main.outW, _main.outH, static_cast<unsigned>(_main.flags), in.renderW, in.renderH, outW, outH,
-             static_cast<unsigned>(flags));
-        ReleaseFeatureObject(_main);
-        ++_releases;
-        _releaseReason = "recreate";
-        _sinceRecreate = 1;
     }
-    _createFlags = flags;
-    _flagsSource = flagsSource;
 
-    if (_handlesBefore == 0)
-        _handlesBefore = HandleCount();
-    if (!_ngxStarted)
-    {
-        const int init = AddonUpscaler::StartNgxLayer(device);
-        if (init != static_cast<int>(NVSDK_NGX_Result_Success))
-            return fail("init", "init_failed");
-        _ngxStarted = true;
-        _device = device;
-    }
-    if (_params == nullptr &&
-        (NVSDK_NGX_D3D11_AllocateParameters(&_params) != NVSDK_NGX_Result_Success || _params == nullptr))
-        return fail("create", "allocate_parameters");
+    // Everything below (NGX init, recreation release, creation) runs isolated from the caller's context state.
+    bool created = false;
+    const bool isolated = RunIsolated(context, device, "create", frame, true, [&] {
+        if (_main.handle != nullptr)
+        {
+            const bool sameSizes = _main.renderW == in.renderW && _main.renderH == in.renderH && _main.outW == outW &&
+                                   _main.outH == outH && _main.format == static_cast<unsigned>(gameDesc.Format);
+            _log("event=addon_upscale_eval_recreate frame=%llu reason=%s old_render=%ux%u old_output=%ux%u old_flags=0x%X "
+                 "new_render=%ux%u new_output=%ux%u new_flags=0x%X",
+                 static_cast<unsigned long long>(frame), sameSizes ? "create_flags" : "size", _main.renderW, _main.renderH,
+                 _main.outW, _main.outH, static_cast<unsigned>(_main.flags), in.renderW, in.renderH, outW, outH,
+                 static_cast<unsigned>(flags));
+            ReleaseFeatureObject(_main);
+            ++_releases;
+            _releaseReason = "recreate";
+            _sinceRecreate = 1;
+        }
+        _createFlags = flags;
+        _flagsSource = flagsSource;
 
-    unsigned quality = static_cast<unsigned>(NVSDK_NGX_PerfQuality_Value_Balanced);
-    GetUInt(game, NVSDK_NGX_Parameter_PerfQualityValue, quality);
+        if (_handlesBefore == 0)
+            _handlesBefore = HandleCount();
+        if (!_ngxStarted)
+        {
+            const int init = AddonUpscaler::StartNgxLayer(device);
+            if (init != static_cast<int>(NVSDK_NGX_Result_Success))
+            {
+                fail("init", "init_failed");
+                return;
+            }
+            _ngxStarted = true;
+            _device = device;
+        }
+        if (_params == nullptr &&
+            (NVSDK_NGX_D3D11_AllocateParameters(&_params) != NVSDK_NGX_Result_Success || _params == nullptr))
+        {
+            fail("create", "allocate_parameters");
+            return;
+        }
 
-    const StateSnapshot before = Capture(context);
-    const char* failure = CreateFeatureObject(context, device, in.renderW, in.renderH, outW, outH, gameDesc.Format, _createFlags,
-                                              static_cast<int>(quality), _main);
-    const StateSnapshot after = Capture(context);
-    if (failure != nullptr)
-    {
-        ReleaseFeatureObject(_main);
-        return fail("create", failure);
-    }
-    ++_featuresCreated;
-    IFeature* feature = Resolve(_main);
-    _log("event=addon_upscale_eval_create result=ok frame=%llu backend=fsr22 route=ngx_in_process render=%ux%u output=%ux%u format=%u "
-         "create_flags=0x%X flags_source=%s hdr=%u depth_inverted=%u auto_exposure=%u low_res_mv=%u jittered_mv=%u "
-         "exposure_texture=%u handles_before=%lu",
-         static_cast<unsigned long long>(frame), _main.renderW, _main.renderH, _main.outW, _main.outH, _main.format,
-         static_cast<unsigned>(_createFlags), _flagsSource, feature->IsHdr() ? 1u : 0u, feature->DepthInverted() ? 1u : 0u,
-         feature->AutoExposure() ? 1u : 0u, feature->LowResMV() ? 1u : 0u, feature->JitteredMV() ? 1u : 0u,
-         in.exposure != nullptr ? 1u : 0u, static_cast<unsigned long>(_handlesBefore));
-    LogStateDiff("create", frame, before, after);
-    return true;
+        unsigned quality = static_cast<unsigned>(NVSDK_NGX_PerfQuality_Value_Balanced);
+        GetUInt(game, NVSDK_NGX_Parameter_PerfQualityValue, quality);
+
+        const char* failure = CreateFeatureObject(context, device, in.renderW, in.renderH, outW, outH, gameDesc.Format, _createFlags,
+                                                  static_cast<int>(quality), _main);
+        if (failure != nullptr)
+        {
+            ReleaseFeatureObject(_main);
+            fail("create", failure);
+            return;
+        }
+        ++_featuresCreated;
+        IFeature* feature = Resolve(_main);
+        _log("event=addon_upscale_eval_create result=ok frame=%llu backend=fsr22 route=ngx_in_process render=%ux%u output=%ux%u format=%u "
+             "create_flags=0x%X flags_source=%s hdr=%u depth_inverted=%u auto_exposure=%u low_res_mv=%u jittered_mv=%u "
+             "exposure_texture=%u handles_before=%lu",
+             static_cast<unsigned long long>(frame), _main.renderW, _main.renderH, _main.outW, _main.outH, _main.format,
+             static_cast<unsigned>(_createFlags), _flagsSource, feature->IsHdr() ? 1u : 0u, feature->DepthInverted() ? 1u : 0u,
+             feature->AutoExposure() ? 1u : 0u, feature->LowResMV() ? 1u : 0u, feature->JitteredMV() ? 1u : 0u,
+             in.exposure != nullptr ? 1u : 0u, static_cast<unsigned long>(_handlesBefore));
+        created = true;
+    });
+    return isolated && created;
 }
 
 bool UniformTexture(ID3D11Device* device, unsigned width, unsigned height, DXGI_FORMAT format, const void* texel, size_t bytes,
@@ -770,7 +873,7 @@ void RunControl(ID3D11DeviceContext* context, ID3D11Device* device, uint64_t fra
 
     Feature control;
     const char* failure = CreateFeatureObject(context, device, _main.renderW, _main.renderH, _main.outW, _main.outH,
-                                              static_cast<DXGI_FORMAT>(_main.format), _createFlags,
+                                              DXGI_FORMAT_R16G16B16A16_FLOAT, _createFlags, // independent of the demo's format
                                               static_cast<int>(NVSDK_NGX_PerfQuality_Value_Balanced), control);
     if (failure != nullptr)
     {
@@ -819,6 +922,28 @@ void LogSample(ID3D11DeviceContext* context, NVSDK_NGX_Parameter* game, const In
                int originalResult)
 {
     ID3D11Resource* gameOutput = GetResource(game, NVSDK_NGX_Parameter_Output);
+    if (_main.format == static_cast<unsigned>(DXGI_FORMAT_R8G8B8A8_UNORM))
+    {
+        // The quality metrics only support R16G16B16A16_FLOAT: everything else is logged, the quality is declared not measured.
+        uint64_t cleared = 0, distinct = 0;
+        const bool written = CheckWritten(context, _main.output.Get(), _main.outW, _main.outH, cleared, distinct);
+        ++_samples;
+        _log("event=addon_upscale result=%s frame=%llu backend=fsr22 feature_success=%u reason=%s output=%ux%u format=%u "
+             "render=%ux%u color=0x%llX depth=0x%llX mv=0x%llX exposure=0x%llX original_result=%d jitter=%.6f,%.6f "
+             "mv_scale=%.6f,%.6f reset=%d pre_exposure=%.6f frame_time_ms=%.3f quality=not_measured quality_reason=format_%u "
+             "cleared_pixels=%llu distinct_values=%llu addon_output=0x%llX game_output=0x%llX",
+             outcome.success && written && cleared == 0 ? "ok" : "error", static_cast<unsigned long long>(frame),
+             outcome.success ? 1u : 0u, written ? outcome.reason : "readback", _main.outW, _main.outH, _main.format, in.renderW,
+             in.renderH, static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(in.color)),
+             static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(in.depth)),
+             static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(in.motion)),
+             static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(in.exposure)), originalResult, in.jitterX, in.jitterY,
+             in.mvScaleX, in.mvScaleY, in.reset, in.preExposure, in.frameTimeMs, _main.format,
+             static_cast<unsigned long long>(cleared), static_cast<unsigned long long>(distinct),
+             static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(static_cast<ID3D11Resource*>(_main.output.Get()))),
+             static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(gameOutput)));
+        return;
+    }
     Image output, color, dlss;
     const bool read = ReadImage(context, _main.output.Get(), 0, 0, _main.outW, _main.outH, output) &&
                       ReadImage(context, in.color, in.colorBase[0], in.colorBase[1], in.renderW, in.renderH, color);
@@ -901,25 +1026,34 @@ void Process(ID3D11DeviceContext* context, NVSDK_NGX_Parameter* game, uint64_t f
         _sinceRecreate = 0;
     const bool sampled =
         follow || std::find(std::begin(kSampleFrames), std::end(kSampleFrames), frame) != std::end(kSampleFrames);
-    StateSnapshot before;
-    if (sampled)
-    {
-        const float sentinel[4] = { kSentinel, kSentinel, kSentinel, kSentinel };
-        context->ClearUnorderedAccessViewFloat(_main.outputUav.Get(), sentinel); // FSR keeps its own history
-        before = Capture(context);
-    }
-    const Outcome outcome = Evaluate(context, _main, in);
+    const int inject = frame == kInjectFrame ? _inject : 0;
+    Outcome outcome;
+    const bool isolated = RunIsolated(context, device.Get(), "evaluate", frame, sampled, [&] {
+        if (sampled)
+        {
+            const float sentinel[4] = { kSentinel, kSentinel, kSentinel, kSentinel };
+            const bool unorm = _main.format == static_cast<unsigned>(DXGI_FORMAT_R8G8B8A8_UNORM);
+            context->ClearUnorderedAccessViewFloat(_main.outputUav.Get(), unorm ? kClearUnorm : sentinel); // FSR keeps its own history
+        }
+        outcome = Evaluate(context, _main, in);
+        if (inject == 1)
+        {
+            outcome.success = false;
+            outcome.reason = "injected_failure";
+        }
+        if (inject == 2)
+            throw std::runtime_error("injected");
+        if (sampled)
+            LogSample(context, game, in, outcome, frame, originalResult);
+    });
+    if (!isolated)
+        outcome.reason = "isolation_unavailable";
     if (outcome.success)
         ++_succeeded;
     else
     {
         ++_failures;
         Error("evaluate", outcome.reason, frame);
-    }
-    if (sampled)
-    {
-        LogStateDiff("evaluate", frame, before, Capture(context));
-        LogSample(context, game, in, outcome, frame, originalResult);
     }
     if (!outcome.success)
     {
@@ -928,7 +1062,7 @@ void Process(ID3D11DeviceContext* context, NVSDK_NGX_Parameter* game, uint64_t f
         return;
     }
     if (frame == kControlFrame)
-        RunControl(context, device.Get(), frame);
+        RunIsolated(context, device.Get(), "control", frame, true, [&] { RunControl(context, device.Get(), frame); });
 }
 
 void OnAfterEvaluate(ID3D11DeviceContext* context, NVSDK_NGX_Parameter* game, uint64_t frame, int originalResult)
@@ -974,12 +1108,29 @@ bool Initialize(LogFn log)
         _log("event=addon_upscale_eval_error stage=initialize reason=%s error=prerequisite", missing);
         return false;
     }
+    const auto flag = [](const wchar_t* name) {
+        wchar_t text[8] {};
+        return GetEnvironmentVariableW(name, text, _countof(text)) == 1 && text[0] == L'1';
+    };
+    _sentinelMode = flag(L"OPTISCALER_ADDON_UPSCALE_STATE_SENTINEL");
+    _skipRestore = flag(L"OPTISCALER_ADDON_UPSCALE_STATE_NO_RESTORE");
+    wchar_t inject[8] {};
+    const DWORD injectSize = GetEnvironmentVariableW(L"OPTISCALER_ADDON_UPSCALE_EVAL_INJECT", inject, _countof(inject));
+    _inject = injectSize == 4 && std::wcscmp(inject, L"fail") == 0    ? 1
+              : injectSize == 5 && std::wcscmp(inject, L"throw") == 0 ? 2
+                                                                      : 0;
     _enabled = true;
     AddonNgxObserver::SetAfterEvaluate(&OnAfterEvaluate);
     _log("event=addon_upscale_eval_mode mode=enabled env=OPTISCALER_ADDON_UPSCALE_EVAL sample_frames=120,240,480,960,1920 "
-         "control_frame=360 output=addon_owned presented=0 state_restore=none mapping=x_over_1_plus_x");
+         "control_frame=360 output=addon_owned presented=0 state_restore=%s sentinel=%u inject=%s mapping=x_over_1_plus_x",
+         _skipRestore ? "skipped" : "swap_context_state", _sentinelMode ? 1u : 0u,
+         _inject == 1 ? "fail" : _inject == 2 ? "throw" : "none");
     return true;
 }
+
+bool InWindow() { return _window != 0; }
+
+uint64_t CountWindowBind() { return ++_windowBinds; }
 
 // Not gated on _enabled: after the exception path the feature is still alive and must be released with its device.
 void OnDeviceGoingAway(const char* reason) { Release(reason); }
@@ -990,6 +1141,8 @@ void Shutdown()
         return;
     AddonNgxObserver::SetAfterEvaluate(nullptr);
     Release("addon_uninit");
+    _log("event=addon_upscale_window_summary windows=%llu bind_targets=%llu", static_cast<unsigned long long>(_windows),
+         static_cast<unsigned long long>(_windowBinds));
     _log("event=addon_upscale_eval_summary evaluates=%llu succeeded=%llu failures=%llu samples=%u control_done=%u "
          "features_created=%u releases=%u release_reason=%s handles_before=%lu handles_after=%lu hooks_installed=%u",
          static_cast<unsigned long long>(_evaluates), static_cast<unsigned long long>(_succeeded),
