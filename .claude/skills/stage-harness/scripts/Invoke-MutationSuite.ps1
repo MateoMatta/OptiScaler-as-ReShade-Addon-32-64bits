@@ -100,11 +100,13 @@ while ($queue.Count -gt 0 -or $running.Count -gt 0) {
     }
 }
 $killed = 0; $ctrlOk = 0; $ctrlN = 0; $errors = 0; $hungN = 0
+$fullLines = New-Object System.Collections.ArrayList   # untruncated first_failure of every entry, written outside the deleted scratch
 foreach ($w in $work) {
     $line = $results[$w.Id]
     $verdict = if ($line -match '^VERDICT=(PASS|FAIL|HUNG)') { $Matches[1] } else { 'ERROR' }
     $ff = if ($line -match 'first_failure=(.*?)\s+REPLAY_DIR=') { $Matches[1] } elseif ($line -match 'first_failure=(.*)$') { $Matches[1] } else { '' }
-    if ($ff.Length -gt 150) { $ff = $ff.Substring(0, 150) }
+    [void]$fullLines.Add("$($w.Id) verdict=$verdict first_failure=$ff")
+    if ($ff.Length -gt 220) { $ff = $ff.Substring(0, 220) + '...[truncated; full text in first_failures_file]' }
     $ok = ($verdict -eq $w.Expect)
     if ($w.Kind -eq 'CONTROL') { $ctrlN++; if ($ok) { $ctrlOk++ } } elseif ($ok) { $killed++ }
     if ($verdict -eq 'ERROR') { $errors++ }
@@ -112,6 +114,9 @@ foreach ($w in $work) {
     Write-Output ("{0,-8} {1,-36} verdict={2} expected={3} {4} first_failure={5}" -f $w.Kind, $w.Id, $verdict, $w.Expect, $(if ($ok) { 'OK' } else { 'UNEXPECTED' }), $ff)
 }
 if (-not $KeepScratch) { if ($scratch.StartsWith($WorkDir) -and (Split-Path -Leaf $scratch) -like 'mutsuite-*') { Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue } }
+$fullPath = "$scratch-first_failures.txt"
+[System.IO.File]::WriteAllText($fullPath, (($fullLines -join "`r`n") + "`r`n"), (New-Object System.Text.UTF8Encoding($false)))
+Write-Output "MUTATION_SUITE first_failures_file=$fullPath"
 $sw.Stop()
 $total = @($muts | Where-Object { $_.expect -ne 'PASS' }).Count
 Write-Output ("MUTATION_SUITE killed={0}/{1} controls_pass={2}/{3} hung={6} elapsed_s={4} throttle={5}" -f $killed, $total, $ctrlOk, $ctrlN, [math]::Round($sw.Elapsed.TotalSeconds, 1), $Throttle, $hungN)

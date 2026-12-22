@@ -1,5 +1,5 @@
 # known-events.txt - allow-list of `event=<name>` tokens for Get-RunSummary.ps1 (unknown-event detection).
-# GENERATED 2026-12-21 20:42 by scripts\Update-KnownEvents.ps1 FROM references\events-schema.json (single source of truth) - do not edit by hand.
+# GENERATED 2026-12-22 02:53 by scripts\Update-KnownEvents.ps1 FROM references\events-schema.json (single source of truth) - do not edit by hand.
 # Sources of the schema: every event=<name> literal in DEMO\ngx_dlss_demo\*.cpp|*.h (TemporalDiagnostics.cpp, DemoMain.cpp, NGXWrapper.cpp, ...),
 #          ROOT\OptiScaler\dllmain.cpp, AddonResourceSnapshot.h, AddonSwapchainEpochs.h + names/fields observed in runs.
 # Update: edit the schema with Update-EventsSchema.ps1 (-FromSources / -FromRuns / -AddEvent), then run Update-KnownEvents.ps1.
@@ -240,6 +240,8 @@ scene_subpixel
 scene_texture_digest
 scene_visible_material
 scene_visible_material_error
+second_device_created
+second_device_result
 shader_aux_bind
 shader_aux_slot
 shader_bind

@@ -32,6 +32,7 @@ std::atomic<uint64_t> _samples { 0 };
 std::atomic<uint64_t> _okSamples { 0 };
 std::atomic<uint64_t> _missingSamples { 0 };
 std::atomic<uint64_t> _errorSamples { 0 };
+std::atomic<uint64_t> _lastSampledFrame { 120 }; // 300 only with OPTISCALER_ADDON_HUD_EXTRA_FRAMES=1
 
 // Reads the tag of one tracked texture. Own function with no C++ objects so __try is allowed (a stale pointer must not crash the host).
 bool ReadTag(uint64_t handle, uint32_t& role)
@@ -140,8 +141,8 @@ bool DiffersRgb(const uint8_t* a, const uint8_t* b)
 
 bool IsSampledFrame(uint64_t frame)
 {
-    // Same frames as the demo's event=hud_resources (TD_Hud.cpp: frame >= 30 && frame <= 120 && frame % 30 == 0).
-    return frame >= 30 && frame <= 120 && frame % 30 == 0;
+    // Same frames as the demo's event=hud_resources (TD_Hud.cpp: every 30th frame from 30 to 120, or to 300 with the opt-in).
+    return frame >= 30 && frame <= _lastSampledFrame.load(std::memory_order_relaxed) && frame % 30 == 0;
 }
 } // namespace
 
@@ -158,9 +159,13 @@ bool Initialize(LogFn log)
     const DWORD size = GetEnvironmentVariableW(L"OPTISCALER_ADDON_HUD_OBSERVE", value, _countof(value));
     const bool enabled = size == 1 && value[0] == L'1';
     _enabled.store(enabled, std::memory_order_relaxed);
+    wchar_t extra[8] {};
+    const bool extraFrames = GetEnvironmentVariableW(L"OPTISCALER_ADDON_HUD_EXTRA_FRAMES", extra, _countof(extra)) == 1 && extra[0] == L'1';
+    _lastSampledFrame.store(extraFrames ? 300 : 120, std::memory_order_relaxed);
     if (enabled && _log != nullptr)
         _log("event=addon_hud_observe mode=enabled env=OPTISCALER_ADDON_HUD_OBSERVE tag_guid=6F0D4C1A-7B2E-4A53-9C8D-1E5F2A3B4C6D "
-             "readback=declared_test rule=frames_30_60_90_120 method=staging_copy_map_read context=immediate state_changes=none");
+             "readback=declared_test rule=%s method=staging_copy_map_read context=immediate state_changes=none",
+             extraFrames ? "every_30_from_30_to_300" : "frames_30_60_90_120");
     return enabled;
 }
 

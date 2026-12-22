@@ -1,6 +1,6 @@
 ---
 name: stage-harness
-description: Run and validate OptiScaler-as-ReShade-Addon stage work with the DX11 diagnostic harness (unified-dx11-harness.ps1 + V3). Use it whenever a stage or sub-stage (E1.x) needs a regression run, a run summary, a baseline comparison, a replay mutation test, a repo hygiene gate, or a decision about how to read harness-runs logs (sampled vs full read). Also use it when briefing a worker or checker agent for this project, so the fixed rules are not retyped.
+description: Run and validate OptiScaler-as-ReShade-Addon stage work with the DX11 diagnostic harness (unified-dx11-harness.ps1 + V3). Use it whenever a stage or sub-stage (E1.x) needs a regression run, a run summary, a baseline comparison, a replay mutation test, a repo hygiene gate, or a decision about how to read harness-runs logs (script reads every line, hand reading of what stands out). Also use it when briefing a worker or checker agent for this project, so the fixed rules are not retyped.
 ---
 
 # stage-harness
@@ -11,8 +11,8 @@ by walking up from their own location, so they work from this repo checkout wher
 
 ## Procedure
 
-1. **Stage start - ask the user once per Etapa**: log-reading mode (A) sampled vs (B) full read with the latest fable-mode.
-   Wording and rules: `references/log-reading-modes.md`. Never assume the previous answer.
+1. **Log reading is fixed** (user rule, 2026-12-22): `scripts/read_all_logs.py --brief --baseline <good run of the same case> <run>`
+   reads every line; read by hand what it shows. Do not ask the old A/B question. Rules: `references/log-reading-modes.md`.
 2. **Brief the agents** with the fixed rules instead of retyping them: `references/briefs/worker-common.md` (implementer),
    `checker-common.md` (read-only verifier), `rechecker-common.md` (verifies fixes after a FAIL). Add only the stage-specific part.
 3. **Regression** (one harness at a time, 16 GB RAM): `scripts/Invoke-StageRegression.ps1` runs the cycle, the 7 selectors,
@@ -20,8 +20,8 @@ by walking up from their own location, so they work from this repo checkout wher
 4. **Summarize** each run with `scripts/Get-RunSummary.ps1` (reads every file of results\ in full; prints FILES_READ/BYTES_READ).
    Exit 0 = nothing to escalate. Exit 2 = `NEEDS_FULL_READ reason=...`.
 5. **Escalation**: on NEEDS_FULL_READ (FAIL, ExitCode != 0, unclean logger_shutdown, missing trace_end, status=error, aa_fallback,
-   harness-hang file, unknown event) read that run's logs in full by hand (CLAUDE.md rule). An unknown event is a trigger for a full
-   read of that sub-stage; if it is intended, add it with `Update-KnownEvents.ps1`.
+   harness-hang file, unknown event) run the reader with a reference and explain every finding, plus the lines that explain the FAIL.
+   If an unknown event is intended, add it with `Update-KnownEvents.ps1`.
 6. **Baseline check**: `scripts/Compare-RunMetrics.ps1 -Baseline <good run> -Candidate <new run>`; strict metrics must be equal
    unless the stage intentionally changes them (hashes of draw order are informational).
 7. **Mutation tests** for any new assertion: `scripts/Invoke-ReplayMutation.ps1` on a scratch copy (control None must PASS, the
@@ -31,7 +31,7 @@ by walking up from their own location, so they work from this repo checkout wher
 
 ## Sub-stages and lessons (2026-12-21)
 
-- Current order: E1.13 (closing) -> new session: E1.14-prep, a, b, c, d (all upscalers + FG) -> E1.15 (x64 bridges per game API, last of
+- Current order: E1.13 (closed 2026-12-22) -> new session: E1.14-prep, a, b, c, d (all upscalers + FG) -> E1.15 (x64 bridges per game API, last of
   Stage 1) -> Stage 2 (x86). Checks and scope: ARCHITECTURE_PLAN.md section 6. DX9/DX10/DX12/Vulkan/FG are allowed only inside E1.14/E1.15.
 - Add-on selectors that Invoke-StageRegression does NOT run (launch them apart, one at a time): -AddonNgxObserveOnly, -AddonHudObserveOnly,
   -AddonCoreInitOnly, -AddonUpscaleCreateOnly (needs -SecondsPerCase 120), -AddonUpscaleEvalOnly, and the suite with -AddonUpscaleActive.
@@ -44,8 +44,10 @@ by walking up from their own location, so they work from this repo checkout wher
 - Handle counts: NVIDIA driver threads (nvwgf2umx.dll) start at arbitrary times and add +1 Thread, +1 Semaphore, +1 Timer each. Judge leaks
   by object type and by growth steps, not by the process total.
 - Host bind counts per present can be compared only in all-target-bindings; the other cases log a sample whose presents shift between runs.
-- Planned, not done yet: size cap per driver growth step (E1.13), streaming reader for big logs (E1.14-prep), one common light log format
-  for every route and a visible warning when shader-bindings logging is off (E1.15).
+- Planned, not done yet: streaming reader for big logs (E1.14-prep), one common light log format
+  for every route (E1.15). Done in E1.13: SHADER_BINDINGS_NOT_IN_RUN notice in the V3 summary, 17-thread cap per driver growth step.
+- scripts/read_all_logs.py: reads every log line; --brief [--baseline run] prints only what stands out. Standard method since 2026-12-22
+  (steps 1 and 5; references/log-reading-modes.md). Base for the E1.14-prep reader.
 
 ## Script usage (PowerShell 5.1; call with `powershell -NoProfile -ExecutionPolicy Bypass -File ...`)
 

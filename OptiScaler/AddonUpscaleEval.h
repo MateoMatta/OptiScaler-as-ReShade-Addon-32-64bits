@@ -37,7 +37,8 @@ bool InWindow();
 uint64_t CountWindowBind();
 
 // Releases the features, textures and the NGX layer (no-op when nothing is held). reason is logged.
-void OnDeviceGoingAway(const char* reason);
+// nativeDevice = the ID3D11Device the event is about: nothing is released when the feature belongs to another device.
+void OnDeviceGoingAway(const char* reason, void* nativeDevice);
 
 // Releases anything still held and logs the summary line. Safe to call when disabled.
 void Shutdown();

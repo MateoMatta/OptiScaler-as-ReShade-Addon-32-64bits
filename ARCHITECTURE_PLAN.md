@@ -1,6 +1,6 @@
 # ARCHITECTURE_PLAN — OptiScaler como ReShade Add-on (Etapa 1: Add-on nativo x64)
 
-Fecha de la revisión: 2026-12-21. Autor: ejecución única de arquitecto/auditor (no se compiló ni se ejecutó el harness; solo herramientas de lectura: dumpbin, renderdoccmd --help, grep).
+Fecha de la revisión: 2026-12-21. Autor: Fable 5.2, ejecución única de arquitecto/auditor, auditada por Opus; los cambios posteriores y su autor están al final (no se compiló ni se ejecutó el harness; solo herramientas de lectura: dumpbin, renderdoccmd --help, grep).
 Estado revisado: repo principal en `2b5b38c3` + cambios sin commit; submódulo del demo en `565e08d` + cambios sin commit (`TemporalDiagnostics.cpp` +699 líneas, V2 sin seguimiento).
 
 Abreviaturas de ruta usadas en todo el documento:
@@ -19,6 +19,8 @@ Etiquetas de evidencia: **[V]** = verificado leyendo el archivo/log citado en es
 ---
 
 ## 1. Resumen ejecutivo
+
+> **Foto del plan antes de E1.1.** Varios puntos ya se trataron después: 2 (E1.10), 3 (E1.3), 4 (E1.5, cierre parcial), 5 (E1.2), 6 (E1.1) y 7 (E1.4). El estado actual está en la tabla de la sección 6 y la evidencia en `MAPA`. (Nota: Opus 5.6, 2026-12-21.)
 
 1. La Etapa 1 tiene una **sonda de demo muy sólida** (contrato DLSS, readback de parámetros NGX, sanidad de MV, jitter, capas alfa, HUD-less + máscara) y un **add-on que solo observa** enlaces y swapchain. Casi todo lo "probado" lo prueba el demo, no el add-on.
 2. El add-on **no inicializa el núcleo de OptiScaler**: su `DllMain` solo hace `DisableThreadLibraryCalls`. El binario exporta 53 funciones `NVSDK_NGX_*`, pero llamarlas hoy sería usar un núcleo sin `Config`/`State`/logger.
@@ -200,7 +202,7 @@ Comprobado y **no** es un fallo: el `mv_sanity` del frame 1 (`max_abs=0.000000 s
 
 ## 5. Criterios de salida de la Etapa 1
 
-Cada criterio debe poder fallar. "Evidencia" cita lo que ya existe; "Hueco" es lo que falta.
+Cada criterio debe poder fallar. "Evidencia" cita lo que ya existe; "Hueco" es lo que falta. **Ambas columnas son del momento del plan;** el estado vigente de D1-D8, C1-C6 y K1-K6 irá en la tabla de cierre de E1.13, en `MAPA`.
 
 ### 5.1 Lo que solo prueba el DEMO (ya hecho, o casi)
 
@@ -253,33 +255,33 @@ Cada criterio debe poder fallar. "Evidencia" cita lo que ya existe; "Hueco" es l
 
 Tamaños: S ≈ un worker corto; M ≈ un worker completo; L ≈ partir en dos si se atasca. Todas las etapas terminan con el ciclo obligatorio de `CLAUDE.md` y `double-check`. Orden recomendado: el de la tabla.
 
-| Etapa | Objetivo | Tamaño | Depende de |
-|---|---|---|---|
-| E1.1 | Harness que no se cuelga en silencio y staging ligero | M | — |
-| E1.2 | V2 sin PASS vacíos | M | E1.1 |
-| E1.3 | MV del frame 1: confirmar la causa | S | E1.1 (staging), E1.2 |
-| E1.4 | Controles de empate solo-draw y solo-primitiva; coordenadas completas | M | E1.2 |
-| E1.5 | Cerrar "27 frente a 70" y variante con oclusión opaca | M | E1.4 |
-| E1.6 | Objetivo (a), fuente 1: identidad `EQUAL` dentro del demo | M | E1.4 |
-| E1.7a | Objetivo (a), fuente 2: captura RenderDoc sin ReShade y apertura del `.rdc` | S | E1.6 |
-| E1.7b | Objetivo (a), fuente 2: script oráculo y comparación | M | E1.7a |
-| E1.8a | Add-on: punto de enganche y observación de punteros de la evaluación NGX | M | E1.2 |
-| E1.8b | Add-on: valores de parámetros y validación de contenido (profundidad y MV) | M | E1.8a |
-| E1.9 | Add-on: recibir HUD-less y máscara | M | E1.8b |
-| E1.10 | Inicialización mínima del núcleo en modo add-on | M | E1.8a |
-| E1.11a | Conexión: crear y liberar la feature FSR 2.2 sin evaluar | S | E1.10 |
-| E1.11b | Conexión: evaluar a textura propia con comprobación de calidad | M | E1.11a, E1.8b |
-| E1.11c | Conexión: no interferencia y restauración de estado | S | E1.11b |
-| E1.12 | Refactor incremental de `TD.cpp` y V2 | M | Cualquiera tras E1.2 |
-| E1.13 | Cierre: suite completa, `MAPA` actualizado, lista de traspaso a la Etapa 2 | S | E1.1-E1.12 |
-| E1.14-prep | Respaldo de V3 y lectura de logs grandes en flujo | S | E1.13 |
-| E1.14a | Todas las variantes con backend nativo DX11 | M | E1.14-prep |
-| E1.14b | Puente DX11→DX12: upscalers DX12 y FG DX12 | L | E1.14a |
-| E1.14c | Puente DX11→Vulkan: upscalers y FG Vulkan | L | E1.14a |
-| E1.14d | Cambio de variante en caliente | S | E1.14a-c |
-| E1.15 | Puentes x64 por API de juego (DX9, DX10, DX11, DX12, Vulkan) y DX9-DX12→Vulkan. **Última de la Etapa 1** | L (partir) | E1.14d |
+| Etapa | Objetivo | Tamaño | Depende de | Estado (commit demo / app) | Traspaso que la inicia o retoma |
+|---|---|---|---|---|---|
+| E1.1 | Harness que no se cuelga en silencio y staging ligero | M | — | cerrada | — |
+| E1.2 | V2 sin PASS vacíos | M | E1.1 | cerrada | — |
+| E1.3 | MV del frame 1: confirmar la causa | S | E1.1 (staging), E1.2 | cerrada | — |
+| E1.4 | Controles de empate solo-draw y solo-primitiva; coordenadas completas | M | E1.2 | cerrada (`eacbca5` / `571e90c4`) | — |
+| E1.5 | Cerrar "27 frente a 70" y variante con oclusión opaca | M | E1.4 | cerrada, parcial (ver `MAPA`) | — |
+| E1.6 | Objetivo (a), fuente 1: identidad `EQUAL` dentro del demo | M | E1.4 | cerrada | — |
+| E1.7a | Objetivo (a), fuente 2: captura RenderDoc sin ReShade y apertura del `.rdc` | S | E1.6 | cerrada (`d13b5ee` / `92e8c9db`) | — |
+| E1.7b | Objetivo (a), fuente 2: script oráculo y comparación | M | E1.7a | cerrada (`6a93087` / `8df5a204`) | — |
+| E1.8a | Add-on: punto de enganche y observación de punteros de la evaluación NGX | M | E1.2 | cerrada (`53da5d0` / `c90cad3b`) | T1 aplicado |
+| E1.8b | Add-on: valores de parámetros y validación de contenido (profundidad y MV) | M | E1.8a | cerrada (`a89e2fc` / `153b412f`) | — |
+| E1.9 | Add-on: recibir HUD-less y máscara | M | E1.8b | cerrada (`53c7094` / `5c465bdb`) | — |
+| E1.10 | Inicialización mínima del núcleo en modo add-on | M | E1.8a | cerrada (`688b7db` / `9a3a9e08`) | — |
+| E1.11a | Conexión: crear y liberar la feature FSR 2.2 sin evaluar | S | E1.10 | cerrada (`1e7ab32` / `4cae9378`) | — |
+| E1.11b | Conexión: evaluar a textura propia con comprobación de calidad | M | E1.11a, E1.8b | cerrada (`814ddfc` / `f1918013`) | T2 aplicado |
+| E1.11c | Conexión: no interferencia y restauración de estado | S | E1.11b | cerrada (`312c655` / `e4ec51f2`) | T3 aplicado |
+| E1.12 | Refactor incremental de `TD.cpp` y V2 | M | Cualquiera tras E1.2 | cerrada, división parcial (`d13b5ee` / `92e8c9db`) | — |
+| E1.13 | Cierre: suite completa, `MAPA` actualizado, lista de traspaso a la Etapa 2 | S | E1.1-E1.12 | cerrada (ver `git log`, mensaje "E1.13") | T3b aplicado |
+| E1.14-prep | Respaldo de V3 y lectura de logs grandes en flujo | S | E1.13 | pendiente | T4 listo |
+| E1.14a | Todas las variantes con backend nativo DX11 | M | E1.14-prep | pendiente | — |
+| E1.14b | Puente DX11→DX12: upscalers DX12 y FG DX12 | L | E1.14a | pendiente | — |
+| E1.14c | Puente DX11→Vulkan: upscalers y FG Vulkan | L | E1.14a | pendiente | — |
+| E1.14d | Cambio de variante en caliente | S | E1.14a-c | pendiente | — |
+| E1.15 | Puentes x64 por API de juego (DX9, DX10, DX11, DX12, Vulkan) y DX9-DX12→Vulkan. **Última de la Etapa 1** | L (partir) | E1.14d | pendiente | — |
 
-**Estado (2026-12-21):** E1.1-E1.11c y E1.12 cerradas (evidencia y límites en `MAPA`). Sigue E1.13. E1.14 y E1.15 van en sesión nueva. Los commits de cada sub-etapa están en `git log` de cada repo.
+**Estado (2026-12-21):** E1.1-E1.13 cerradas el 2026-12-22 (evidencia y límites en `MAPA`). Siguen E1.14 y E1.15, en sesión nueva. Los commits de cada sub-etapa están en `git log` de cada repo.
 
 ### E1.1 — Harness que no se cuelga en silencio y staging ligero
 
@@ -363,6 +365,8 @@ Tamaños: S ≈ un worker corto; M ≈ un worker completo; L ≈ partir en dos s
 
 ### E1.8a — Add-on: punto de enganche y punteros de la evaluación NGX
 
+> **Traspaso:** T1 (`988636ed` → `8303abea`): generado, recibido y **aplicado**. (Detalle: sección 9.)
+
 - **Archivos:** `OptiScaler\dllmain.cpp` (solo bajo `OPTISCALER_RESHADE_ADDON`) o, mejor, un archivo nuevo `OptiScaler\AddonNgxObserver.{h,cpp}`; `V2`.
 - **Semilla del brief:**
   - Primero, solo lectura: lista de módulos cargados por el demo y símbolo NGX que llama realmente el SDK estático; parar si no hay un punto de enganche estable.
@@ -398,12 +402,16 @@ Tamaños: S ≈ un worker corto; M ≈ un worker completo; L ≈ partir en dos s
 
 ### E1.11a — Conexión: crear y liberar la feature
 
+> **Traspaso:** al cerrarla se generó T2, para E1.11b. (Detalle: sección 9.)
+
 - **Archivos:** add-on, `V2` (caso `addon-upscale-stage2`, ya reservado en `V2:229-231`).
 - **Semilla del brief:** por la ruta recomendada de D5 (llamadas en proceso a `NVSDK_NGX_D3D11_*` del módulo; la alternativa es `FeatureProvider_Dx11::GetFeature` directo), crea una feature FSR 2.2 nativa DX11 con los tamaños de C1 y libérala. Menú ImGui desactivado. Sin evaluar.
 - **Comprobación falsable:** `event=addon_upscale_create result=ok backend=fsr22 handles_after==handles_before` tras 100 ciclos crear/liberar; control negativo: tamaño de salida 0x0 debe dar `result=error`.
 - **Tamaño:** S.
 
 ### E1.11b — Conexión: evaluar a textura propia
+
+> **Traspaso:** T2 (`8303abea` → `ecac3fcf`): generado, recibido y **aplicado**. (Detalle: sección 9.)
 
 - **Archivos:** add-on, `V2`.
 - **Semilla del brief:** con los recursos de E1.8b, evalúa a una textura **propia** del add-on; no presentes la salida. La lectura de la salida para medir va en modo de prueba declarado.
@@ -417,6 +425,8 @@ Tamaños: S ≈ un worker corto; M ≈ un worker completo; L ≈ partir en dos s
 - **Tamaño:** M.
 
 ### E1.11c — Conexión: no interferencia y estado
+
+> **Traspaso:** T3 (`ecac3fcf` → `d2da337b`), generado a mitad de la sub-etapa: recibido y **aplicado**. (Detalle: sección 9.)
 
 - **Archivos:** add-on, `V2`.
 - **Semilla del brief:** guarda y restaura el estado del contexto D3D11 alrededor de la evaluación.
@@ -433,6 +443,8 @@ Tamaños: S ≈ un worker corto; M ≈ un worker completo; L ≈ partir en dos s
 
 ### E1.13 — Cierre
 
+> **Traspaso:** T3 (parte 1, aplicado) y T3b (parte 2, **aplicado**). T4: **listo**. (Detalle: sección 9.)
+
 - Suite por defecto + todos los selectores; actualizar `MAPA`; rellenar la lista "lo que la Etapa 2 hereda".
 - **Comprobación falsable (script/grep sobre la ejecución de cierre):**
   1. `HARNESS_SUMMARY passed=<todos> failed=0` con la suite completa (17 casos al escribir el plan; 18 en E1.11c: `passed` = 18 más los que se añadan).
@@ -441,7 +453,7 @@ Tamaños: S ≈ un worker corto; M ≈ un worker completo; L ≈ partir en dos s
   4. `MAPA` contiene el id de ejecución de cierre y los ids de las ejecuciones que respaldan cada criterio D1-D8, C1-C6 y K1-K6 (grep de cada id).
   - Si cualquiera falla, la etapa no se cierra.
 - **Añadido el 2026-12-21:**
-  - Lectura manual completa de los logs de cierre (acordado). `shader-bindings` ENCENDIDO (log de ~733 MB).
+  - Lectura de los logs de cierre con el script y a mano lo que destaca (regla del usuario, 2026-12-22). `shader-bindings` ENCENDIDO (log de ~733 MB).
   - Selectores: `ngx-observe`, `hud-observe`, `core-init`, `upscale-create`, `upscale-eval`, y la suite con `-AddonUpscaleActive`; C6 repetido con C1-C4 activos.
   - Endurecer: tope al tamaño de cada escalón de hilos del driver en el censo de handles; `first_failure` truncado en las herramientas de mutación.
   - Preguntar al usuario qué hacer con las corridas con FAIL leídas solo por plantillas de línea (lista en `MAPA`, E1.11c).
@@ -451,9 +463,12 @@ Tamaños: S ≈ un worker corto; M ≈ un worker completo; L ≈ partir en dos s
 
 ### E1.14 — Prueba extra: todos los upscalers y frame generation (sesión nueva)
 
+> **Traspaso:** T4 (`ef7e7b56` → sesión nueva): **listo**. (Detalle: sección 9.)
+
 Excepción autorizada por el usuario (2026-12-21) a "sin DX12, Vulkan ni FG en la Etapa 1", **solo para esta prueba**. No bloquea el cierre de E1.13.
 
 - **E1.14-prep:** primero copiar V3 (entrada + `harness\` + `cases.psd1`) a `DEMO\archive\` y registrar su SHA256 en `ARCHIVE_HASHES.txt`; después, leer los logs grandes en flujo. **Comprobación:** mismos resultados con el lector viejo y el nuevo sobre las mismas corridas (`-ReplayDir`), con tiempo y RAM antes/después. **Aviso:** el hook `pre-guard.ps1` bloquea a propósito cualquier cambio en `ARCHIVE_HASHES.txt`; hay que pedir permiso al usuario para añadir la línea, o usar un archivo de hashes nuevo.
+- **En E1.14-prep, estado pendiente (idea del usuario, aprobada el 2026-12-22; redactada por Opus 5.6): "autor de cada píxel" desde el add-on.** Repetir el método `DEPTH_OWNER` de `tools\HARNESS_EXTRACT_FOR_UNIQUE_TEST.ps1` (leer la profundidad tras cada draw; el último que cambia un píxel es su autor) en una corrida con DLSS real y sin RenderDoc. Opt-in y apagado por defecto. Solo draws, no triángulos; menos independiente que RenderDoc. **Comprobación:** 57 600 de 57 600 frente al mapa de identidad del demo, y un control negativo (desplazar 1 píxel) que falle. No bloquea nada. **Entregables pedidos por el usuario:** (1) el código de captura va en el add-on y el script que la lanza y compara, en `DEMO\tools\` junto a los demás; (2) apuntar en `CLAUDE.md` o en la memoria que está implementada; (3) en el `README.md` de la app, justo encima o debajo de los "HOW TO", una sección "Own test tool to check ..." con una buena descripción: qué hace, cómo se usa, en qué se parece y en qué se diferencia de RenderDoc, y límites. **Alcance:** 5 corridas con DLSS real. Cuatro mediciones: 320x180 directa e inversa (57 600 cada una) y render de 640x360 directa e inversa (230 400 cada una), 576 000 píxeles; y un control negativo (desplazar 1 píxel) que debe fallar. El usuario aprobó las tres primeras (345 600) el 2026-12-22 y dejó el número a elección del modelo; la cuarta y contar el control como quinta corrida son de Opus 5.6. Antes: comprobar que el demo renderiza a 640x360 con DLSS (ventana 1280x720).
 - **E1.14a/b/c:** cada versión y subversión de XeSS, DLSS y FSR, y cada FG, incluidas las que la documentación da por imposibles aquí (registrar cómo se rechazan). DX12: puente propio de OptiScaler (`with_dx12`, `IFeature_Dx11wDx12`). Vulkan: puente propio pequeño (texturas D3D11 compartidas importadas en Vulkan). DXVK solo como prueba de compatibilidad aparte (reemplaza todo D3D11, así que ya no prueba el add-on sobre D3D11 real).
 - **E1.14d:** cambio en caliente, una corrida por familia: FSR 2.2 → 3.1 → 4 (si funciona aquí), presets de DLSS dentro de una misma DLL, y calidad de XeSS. Comprueba que no hay cuelgue ni fuga, no calidad. Medir solo cuando el historial haya convergido y, si se puede, en los mismos frames.
 
@@ -480,6 +495,8 @@ Vulkan (E1.14c) tiene su propia lista: `fsr21`, `fsr22`, `ffx`, `xess`, `fsr21_1
 - **Descargas:** autorizadas, solo de fuentes oficiales; una carpeta nueva por descarga fuera del repo; URL, versión, SHA256 y firma Authenticode; los binarios de terceros nunca se suben al repo. Si algo solo está en una fuente dudosa o pide crear una cuenta: no descargarlo y avisar al usuario.
 
 ### E1.15 — Puentes x64 por API de juego (última sub-etapa de la Etapa 1)
+
+> **Traspaso:** la cubre T4, salvo que haga falta uno intermedio. Al cerrarla, T5 (Etapa 2) pasa a **listo**. (Detalle: sección 9.)
 
 Aprobada por el usuario (2026-12-21). **Solo x64**; x86 queda en la Etapa 2. Mide **compatibilidad**; la comparación formal de rendimiento es el paso 7 "Comparar" del grupo de etapas RESUMIDO.
 
@@ -572,6 +589,104 @@ Aprobada por el usuario (2026-12-21). **Solo x64**; x86 queda en la Etapa 2. Mid
 
 ---
 
+## 9. Trazabilidad entre sesiones y sincronización de documentos
+
+Pedido por el usuario el 2026-12-21; estructura propuesta por Opus 5.6. Esta sección **solo crece**: no se borran filas ni prompts. `STAGE<n>_HANDOFF-*.md` se reescribe en cada traspaso, así que aquí queda la copia permanente.
+
+| Sesión | Modelo del hilo principal | Alcance | Prompt recibido | Traspaso que dejó |
+|---|---|---|---|---|
+| `988636ed` | Opus 5.5 (y Fable 5.2 una vez, para este plan) | inicio → E1.8a a medias | — | `git show 571e90c4:STAGE1_HANDOFF-NEXT_STEPS.md` + P1 |
+| `8303abea` | Opus 5.5 | E1.8a → E1.11a | P1 | `git show 4cae9378:STAGE1_HANDOFF-NEXT_STEPS.md` + P2 |
+| `ecac3fcf` | Opus 5.5, luego Opus 5.6 | E1.11b y E1.11c a medias | P2 | `git show e4ec51f2:STAGE1_HANDOFF-NEXT_STEPS.md` y `STAGE1_E1.11c_WIP.md` (se subieron ya en la sesión siguiente) + P3 |
+| `d2da337b` | Opus 5.6 | cierre de E1.11c, documentación, E1.13 parte 1 (sin commit) | P3 | `STAGE1_HANDOFF-NEXT_STEPS.md`, "Pausa del 2026-12-22", y `STAGE1_E1.13_C6-WIP.md` + P3b |
+| `ef7e7b56` | Opus 5.6 | D6 ampliado con RenderDoc, C6, cierre de E1.13 | P3b | `STAGE1_HANDOFF-NEXT_STEPS.md` (T4) + P4; `STAGE2_HANDOFF-NEXT_STEPS.md` (T5, borrador) + P5 |
+
+Las conversaciones completas se exportan a la carpeta de Handover, fuera del repo.
+
+### Estado de los traspasos
+
+Idea del usuario (2026-12-21); redactado por Opus 5.6. Estados, en orden:
+
+- **Por generar:** previsto, todavía no escrito.
+- **Generado:** escrito, con su prompt guardado abajo.
+- **Listo:** generado y revisado; espera a que se llegue a su sub-etapa.
+- **Recibido:** la sesión nueva pegó el prompt y leyó el traspaso.
+- **Aplicado:** el trabajo que pedía está cerrado.
+
+| Id | De → a | Para | Prompt | Estado |
+|---|---|---|---|---|
+| T1 | `988636ed` → `8303abea` | retomar E1.8a y seguir | P1 | aplicado hasta E1.11a; el resto pasó a T2 |
+| T2 | `8303abea` → `ecac3fcf` | E1.11b y seguir | P2 | aplicado en E1.11b; el resto pasó a T3 |
+| T3 | `ecac3fcf` → `d2da337b` | terminar E1.11c y hacer E1.13 | P3 | aplicado en E1.11c; el resto de E1.13 pasó a T3b |
+| T3b | `d2da337b` → `ef7e7b56` | terminar E1.13 (C6, double-check, cierre) | P3b | aplicado |
+| T4 | `ef7e7b56` → sesión nueva | E1.14 y E1.15 | P4 | listo |
+| T5 | `ef7e7b56` → sesión de la Etapa 2 | Etapa 2 (S2.0 en adelante) | P5 | generado (borrador); pasa a listo solo tras revisarlo al cerrar E1.15 |
+
+El estado se cambia aquí, en la línea "Traspaso" de la sub-etapa y en el `STAGE<n>_HANDOFF`, en el mismo momento.
+
+### Prompts de traspaso (texto literal)
+
+**P1** — escrito en `988636ed`, para `8303abea`. Comprobado: es el mismo texto que recibió esa sesión.
+
+```text
+Sesión "Etapa 1 (continuación)". Lee CLAUDE.md, tu memoria y STAGE1_HANDOFF-NEXT_STEPS.md. Usa fable-mode v6.6 (workers y verificadores Sonnet, nunca Haiku) y la skill del proyecto .claude\skills\stage-harness. Retoma E1.8a desde el WIP descrito en el traspaso, ciérrala (double-check + commit/push con el comando III, mostrándome el comando), envíame la notificación de Windows para que escriba /context y dame la comparativa E1.7b vs E1.8a. Luego continúa E1.8b → E1.13 hasta cerrar la Etapa 1. Modo de lectura de la Etapa 1: (A) muestreado, ya acordado.
+```
+
+**P2** — escrito en `8303abea`, para `ecac3fcf`. Comprobado: es el mismo texto que recibió esa sesión.
+
+```text
+Sesión "Etapa 1 (continuación 2)". Lee CLAUDE.md, tu memoria y STAGE1_HANDOFF-NEXT_STEPS.md. Usa fable-mode v6.6 (workers y verificadores Sonnet, nunca Haiku) y la skill del proyecto .claude\skills\stage-harness. Continúa E1.11b → E1.11c → E1.13 hasta cerrar la Etapa 1, cada sub-etapa con double-check y commit/push con el comando III (muéstrame el comando). E1.13 con lectura manual completa. Modo de lectura de la Etapa 1: (A) muestreado, ya acordado. Al cerrar la Etapa 1, escribe el traspaso a la Etapa 2 y exporta la conversación a la carpeta de Handover.
+```
+
+**P3** — escrito en `ecac3fcf`, para `d2da337b`. Comprobado: es el mismo texto que recibió esa sesión.
+
+```text
+Sesión "Etapa 1 (continuación 3)". Lee CLAUDE.md, tu memoria, STAGE1_HANDOFF-NEXT_STEPS.md y STAGE1_E1.11c_WIP.md. Usa fable-mode v6.6 (workers y verificadores Sonnet, nunca Haiku) y la skill del proyecto .claude\skills\stage-harness. Hay cambios de E1.11c sin commit en los dos repos: no los descartes. Termina E1.11c (origen del salto de handles y ciclo RGBA8), con double-check, chequeo de shells colgados y commit/push con el comando III (muéstrame el comando). Luego E1.13 con lectura manual completa. Modo de lectura de la Etapa 1: (A) muestreado, ya acordado. Al cerrar, escribe el traspaso para E1.14 y para la Etapa 2, y exporta a la carpeta de Handover esta conversación y la de la sesión ecac3fcf.
+```
+
+**P3b** — escrito en `d2da337b` (Opus 5.6), para `ef7e7b56`. Es el texto que recibió esa sesión.
+
+```text
+Sesión "Etapa 1 (continuación 4)". Lee CLAUDE.md, tu memoria, STAGE1_HANDOFF-NEXT_STEPS.md (empieza por "Pausa del 2026-12-22") y STAGE1_E1.13_C6-WIP.md. Usa fable-mode v6.6 (workers y verificadores Sonnet, nunca Haiku) y la skill del proyecto .claude\skills\stage-harness. Hay cambios de E1.13 sin commit en los dos repos: no los descartes. Termina E1.13: parte 2 (C6 con C1-C4 activos), lectura de sus logs con el método aprobado, double-check, mapa, chequeo de shells colgados y commit/push con el comando III (muéstrame el comando). Al cerrar, escribe el traspaso para E1.14 y E1.15 y el borrador para la Etapa 2, y exporta esta conversación a la carpeta de Handover. Modo de lectura de la Etapa 1: (A) muestreado, ya acordado.
+```
+
+**P4** — escrito en `ef7e7b56` (Opus 5.6), para la sesión de E1.14 y E1.15.
+
+```text
+Sesión "Etapa 1 (E1.14 y E1.15)". Lee CLAUDE.md, tu memoria, STAGE1_HANDOFF-NEXT_STEPS.md y las secciones 6 (E1.14 y E1.15) y 9 de ARCHITECTURE_PLAN.md. Usa fable-mode v6.6 (workers y verificadores Sonnet, nunca Haiku) y la skill del proyecto .claude\skills\stage-harness. Los logs los lee el script read_all_logs.py con referencia, y a mano lo que destaque. Empieza por E1.14-prep en el orden del traspaso (pídeme permiso para el arreglo de pre-guard.ps1; incluye la herramienta "autor de cada píxel" con sus 5 corridas) y sigue con E1.14a, b, c, d y E1.15. Cada sub-etapa: double-check, mapa, chequeo de shells colgados y commit/push con el comando III, mostrándome el comando. Descargas solo de fuentes oficiales y fuera del repo. Al cerrar E1.15: revisa el borrador STAGE2_HANDOFF-NEXT_STEPS.md, pásalo a listo y exporta la conversación a la carpeta de Handover.
+```
+
+**P5 (borrador)** — escrito en `ef7e7b56` (Opus 5.6), para la sesión de la Etapa 2. Se revisa al cerrar E1.15.
+
+```text
+Sesión "Etapa 2 (S2.0)". Lee CLAUDE.md, tu memoria, STAGE2_HANDOFF-NEXT_STEPS.md, STAGE2_CONTRACT_OUTLINE-IPC_BRIDGE_X86_TO_X64.md y la sección 9 de ARCHITECTURE_PLAN.md. Usa fable-mode v6.6 (workers y verificadores Sonnet, nunca Haiku) y la skill del proyecto .claude\skills\stage-harness. Antes de programar, recuérdame lo pendiente sobre los recursos HUD y sobre Uplift/Launchpad, y actualiza conmigo el alcance en CLAUDE.md. Empieza por S2.0 (prueba T0 de textura compartida entre x86 y x64). Cada sub-etapa: double-check, mapa, chequeo de shells colgados y commit/push con el comando III, mostrándome el comando.
+```
+
+### Al añadir o cambiar una etapa o sub-etapa
+
+Se hace en cuanto el usuario la menciona, como subtarea aparte y en paralelo a lo que esté en marcha; no se espera a cerrar la sub-etapa actual. Se escribe con estado **propuesta** y pasa a **pendiente** cuando el usuario la aprueba. Al final de cada Etapa se rectifican todas las sub-etapas (estado, orden, contenido) y se completa el traspaso. Si un worker está escribiendo en un documento, solo se hacen cambios pequeños en secciones que él no toca, y se avisa al integrar su trabajo.
+
+Documentos que se actualizan:
+
+1. Este plan: fila en la hoja de ruta (con estado), sección propia y línea en "Registro de cambios posteriores".
+2. `MAPA`: sección "Previsto", y sección propia al ejecutarla.
+3. `STAGE<n>_HANDOFF-*.md`: tabla de estado y próximos pasos.
+4. `README.md` (tabla de estado) y `references\log-reading-modes.md` de la skill (posición y modo de lectura).
+5. `CLAUDE.md`, solo si cambia el alcance o hay una excepción autorizada.
+6. Contrato de la Etapa 2, solo si le afecta.
+7. Memoria del proyecto.
+
+Cada cambio dice **quién lo propuso** (usuario o modelo con versión) y **quién lo redactó**. Si un documento es histórico (inventarios, WIP), no se reescribe: se le pone al principio una nota con su estado y dónde está lo vigente.
+
+### Al hacer un traspaso
+
+1. Copiar aquí el prompt literal, añadir la fila de la sesión y actualizar el estado del traspaso (**generado**, y **listo** tras revisarlo). La sesión que lo recibe lo marca como **recibido** al empezar y **aplicado** al cerrar.
+2. Poner en el traspaso el prompt recibido, el prompt para la siguiente sesión y un enlace a esta sección.
+3. Conservar en el traspaso la tabla de casos por selector con sus corridas de referencia, las variables opcionales y las métricas.
+4. Comparar las versiones anteriores de los documentos (git) y los mensajes del usuario con los documentos nuevos, para ver qué se perdió.
+
+---
+
 ## Anexo: afirmaciones NO verificadas en esta revisión
 
 - Causa exacta del cuelgue de V2 (solo hipótesis H1-H3).
@@ -616,3 +731,11 @@ Aprobada por el usuario (2026-12-21). **Solo x64**; x86 queda en la Etapa 2. Mid
 - 2026-12-21: añadidas E1.14 y E1.15; ampliada E1.13; estado de la hoja de ruta. Las tablas de criterios de la sección 5 conservan los huecos tal como estaban al escribir el plan; el estado real de cada criterio está en `MAPA`.
 - 2026-12-21 (segunda pasada): recuperados de las conversaciones de las sesiones 988636ed, 8303abea y ecac3fcf la lista de variantes, los avisos de frame generation, las columnas de las tablas y la idea de interoperar con Uplift/Launchpad. Fuente: mensajes del usuario leídos completos y las respuestas de Claude sobre planes; no se releyeron enteras las conversaciones.
 - Al final de todo el proyecto (no antes): proponer enlaces para ahorrar disco en `harness-runs` y preguntar al usuario por los exes viejos.
+- 2026-12-21 (tercera pasada; pedido por el usuario, redactado por Opus 5.6): columna de estado en la hoja de ruta, nota de vigencia en las secciones 1 y 5, y sección 9 (sesiones, prompts literales y reglas de sincronización).
+- Autoría de las dos entradas de 2026-12-21 anteriores: E1.14 y E1.15 las propuso el usuario; el detalle técnico y la partición de E1.15 los redactó Opus 5.6.
+- 2026-12-21 (cuarta pasada; idea del usuario, redactado por Opus 5.6): estado de cada traspaso en la hoja de ruta, en sus sub-etapas y en la sección 9.
+- 2026-12-22 (idea del usuario, redactado por Opus 5.6): propuesta opcional en E1.14-prep, "autor de cada píxel" desde el add-on.
+- 2026-12-22 (pedido por el usuario, hecho por Opus 5.6): D6 ampliado con una prueba única de RenderDoc y cerrado; evidencia en `MAPA`, "D6 ampliado con RenderDoc".
+- 2026-12-22 (usuario): aprobada la herramienta "autor de cada píxel" para E1.14-prep, con sus entregables (script en `tools\`, nota en `CLAUDE.md` o memoria, sección en el README).
+- 2026-12-22 (regla del usuario, redactada por Opus 5.6): los logs los recorre enteros un script (`read_all_logs.py --brief --baseline`) y a mano se lee lo que destaca; sustituye a la lectura manual íntegra y a la pregunta A/B por Etapa.
+- 2026-12-22 (Opus 5.6): E1.13 cerrada; T3 y T3b aplicados, T4 listo, T5 en borrador. El double-check encontró un segundo caso del defecto de liberación de la feature (otro dispositivo); corregido y probado.

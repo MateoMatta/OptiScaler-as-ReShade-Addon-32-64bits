@@ -12,7 +12,10 @@
  "upactive": {"run": "run-20261221-173022", "selector": "-ResizeDlssOnly -AddonUpscaleActive", "case": "resource-resize-dlss"},
  "atbstate": {"run": "run-20261221-172135", "selector": "-GBufferOnly -AddonUpscaleActive -AddonUpscaleStateSentinel", "case": "all-target-bindings"},
  "idle": {"run": "run-20261221-182425", "selector": "-GpuPipelineOnly -AddonUpscaleActive", "case": "gpu-pipeline"},
- "ldr": {"run": "run-20261221-193236", "selector": "-SceneJitterOnly -SceneCoverageCapture -AddonUpscaleActive", "case": "scene-jitter"}
+ "ldr": {"run": "run-20261221-193236", "selector": "-SceneJitterOnly -SceneCoverageCapture -AddonUpscaleActive", "case": "scene-jitter"},
+ "life-resize": {"run": "run-20261222-020920", "selector": "-AddonLifecycleOnly", "case": "resource-resize-dlss"},
+ "life-multi": {"run": "run-20261222-020920", "selector": "-AddonLifecycleOnly", "case": "multi-swapchain"},
+ "life-late": {"run": "run-20261222-020920", "selector": "-AddonLifecycleOnly", "case": "late-addon-resource"}
 },
 "mutations": [
  {"id": "cycle-drop-trace-end", "baseline": "cycle", "mutation": "DeleteLines", "pattern": "event=trace_end", "noTraceEndFix": true},
@@ -207,7 +210,27 @@
   {"id": "census-driver-leak-per-10-cycles", "baseline": "upscale", "mutation": "CensusGrowth", "traceGlob": "OptiScaler-ReShade_*.log", "text": "driver:every=10"},
   {"id": "census-driver-grows-both-intervals", "baseline": "upscale", "mutation": "CensusGrowth", "traceGlob": "OptiScaler-ReShade_*.log", "text": "driver:two=85,95"},
   {"id": "census-driver-one-step-3", "baseline": "upscale", "mutation": "CensusGrowth", "traceGlob": "OptiScaler-ReShade_*.log", "text": "driver:step=3@60", "expect": "PASS"},
+  {"id": "census-driver-one-step-at-cap-17", "baseline": "upscale", "mutation": "CensusGrowth", "traceGlob": "OptiScaler-ReShade_*.log", "text": "driver:step=17@60", "expect": "PASS"},
+  {"id": "census-driver-one-step-over-cap-18", "baseline": "upscale", "mutation": "CensusGrowth", "traceGlob": "OptiScaler-ReShade_*.log", "text": "driver:step=18@60"},
+  {"id": "census-driver-one-step-100", "baseline": "upscale", "mutation": "CensusGrowth", "traceGlob": "OptiScaler-ReShade_*.log", "text": "driver:step=100@60"},
   {"id": "census-alpc-leak-released", "baseline": "upscale", "mutation": "CensusGrowth", "traceGlob": "OptiScaler-ReShade_*.log", "text": "alpc:sawtooth"},
-  {"id": "upeval-drop-dlss-mad", "baseline": "upeval", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_upscale result=ok frame=120 .*?) dlss_mad=[0-9.]+", "replacement": "${1}"}
-]
+  {"id": "upeval-drop-dlss-mad", "baseline": "upeval", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_upscale result=ok frame=120 .*?) dlss_mad=[0-9.]+", "replacement": "${1}"},
+  {"id": "life-observe-summary-count", "baseline": "life-multi", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_ngx_observe_summary evaluates=)\\d+", "replacement": "${1}1"},
+  {"id": "life-duplicate-evaluate", "baseline": "life-multi", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_ngx_evaluate )frame=200 ", "replacement": "${1}frame=199 "},
+  {"id": "life-release-missing", "baseline": "life-resize", "mutation": "DeleteLines", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "event=addon_upscale_release reason=destroy_swapchain"},
+  {"id": "life-device-end-remaining", "baseline": "life-multi", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=resource_lifetime_device_end .*? remaining=)0", "replacement": "${1}1"},
+  {"id": "life-hud-sample-stale-texture", "baseline": "life-resize", "mutation": "ReplaceText", "traceGlob": "TemporalInputs_*.log", "pattern": "(event=hud_tag hudless=)[0-9A-Fa-f]+(?=.*size=800x450)", "replacement": "${1}0000000000000001"},
+  {"id": "life-hud-no-sample-after-second-resize", "baseline": "life-resize", "mutation": "DeleteLines", "traceGlob": "*.log", "pattern": "event=(hud_resources|addon_hud_resources|addon_hud_check) frame=(270|300) "},
+  {"id": "life-hud-no-sample-after-event", "baseline": "life-multi", "mutation": "DeleteLines", "traceGlob": "*.log", "pattern": "event=(hud_resources|addon_hud_resources|addon_hud_check) frame=(150|180|210|240|270|300) "},
+  {"id": "life-hud-size-differs", "baseline": "life-resize", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_hud_check frame=150 size=)800x450", "replacement": "${1}801x450"},
+  {"id": "life-late-present-seen", "baseline": "life-late", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_detach presents=)0 ", "replacement": "${1}1 "},
+  {"id": "life-late-evaluate-seen", "baseline": "life-late", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_upscale_eval_summary evaluates=)0 ", "replacement": "${1}1 "},
+  {"id": "life-late-observation-line", "baseline": "life-late", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "event=addon_ngx_readback_summary sampled_frames=0 params_partial=0", "replacement": "event=addon_hud_resources frame=1 hudless=0x1 mask=0x2 status=ok"},
+  {"id": "life-late-primary-creation-size", "baseline": "life-late", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=resource_lifetime action=create .*?) size=32x32 format=28", "replacement": "${1} size=33x32 format=28"},
+  {"id": "life-evaluate-status-missing", "baseline": "life-multi", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_ngx_evaluate frame=500 .*?status=)ok", "replacement": "${1}missing"},
+  {"id": "life-trace-frame-count", "baseline": "life-multi", "mutation": "ReplaceText", "traceGlob": "TemporalInputs_*.log", "pattern": "frame=\\d+( event=trace_end )", "replacement": "frame=9999${1}"},
+  {"id": "life-second-device-result", "baseline": "life-multi", "mutation": "ReplaceText", "traceGlob": "TemporalInputs_*.log", "pattern": "(event=second_device_result status=)pass", "replacement": "${1}fail"},
+  {"id": "life-second-device-unseen", "baseline": "life-multi", "mutation": "DeleteLines", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "event=init_device device=0000021D8AE35818 "},
+  {"id": "life-feature-created-again", "baseline": "life-resize", "mutation": "DeleteLines", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "event=addon_upscale_eval_create result=ok .*800x450"}
+ ]
 }

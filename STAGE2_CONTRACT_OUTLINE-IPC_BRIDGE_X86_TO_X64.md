@@ -223,10 +223,10 @@ Esto **no** se implementa en la Etapa 2. Se deja previsto para que el contrato n
 | Profundidad (D24 / D32) | ✅✅ validada en el demo; ⚙️ los formatos de profundidad pueden no ser compartibles directamente y exigir copia a un formato de color (declarada) | 7 |
 | MV del motor | ✅✅ convención validada en el demo (píxeles de render, signo comprobado) | 7 |
 | MV sin motor (flujo óptico, NVOFA, tipo SVP) | ⛔ | **3** (proveedores, aislados, con configuración explícita y respaldo etiquetado) |
-| HUD-less + máscara de HUD | ✅✅ existen y se validan **solo dentro del demo** (`-diagnostic-hud`, caso `hud-resources`); ⚙️ entrega al add-on prevista en E1.9 del plan | 7 (transporte), 8 (referencia HSF DLSS FG) |
+| HUD-less + máscara de HUD | ✅✅ existen y se validan dentro del demo (`-diagnostic-hud`, caso `hud-resources`); ✅✅ entrega al add-on x64 hecha en E1.9 dentro del demo (caso `hud-observe`); ⚙️ falta el transporte x86 y localizarlos en juegos reales (actualizado por Opus 5.6, 2026-12-21) | 7 (transporte), 8 (referencia HSF DLSS FG) |
 | Exposición | ✅✅ en el contrato del demo | 7 |
 
-Recordatorio pedido por el usuario: los recursos de `-diagnostic-hud` del demo deben acabar entregándose al add-on. Queda anotado como E1.9 en `ARCHITECTURE_PLAN.md` y como ranuras `hudless` / `hud_mask` aquí.
+Recordatorio pedido por el usuario: los recursos de `-diagnostic-hud` del demo deben acabar entregándose al add-on. En x64 se hizo en E1.9 (`ARCHITECTURE_PLAN.md`); en x86 queda pendiente, previsto como ranuras `hudless` / `hud_mask` aquí.
 
 ---
 

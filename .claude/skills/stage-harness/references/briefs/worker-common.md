@@ -19,8 +19,8 @@ Fixed rules (apply to every stage):
 5. New shaders must be registered in DonutShaders.cfg AND in the V3 preflight list: a missing .bin makes the demo open a modal dialog
    and the run hangs (the watchdog dumps harness-hang-*.txt).
 6. Replay (-ReplayDir) is launched from powershell.exe directly (Invoke-ReplayMutation.ps1 does it), never through a bash pipe.
-7. Read logs in full (no -Tail / head truncation). In sampled mode (see log-reading-modes.md) the summary tool replaces the manual
-   read only for the sub-stages the policy allows; any NEEDS_FULL_READ forces a full manual read of that run.
+7. Logs: every line is processed, by script (no -Tail / head on a log to judge a failure). Use read_all_logs.py --brief --baseline
+   <good run> <run>, read all it prints and explain it (rule: references\log-reading-modes.md). Needed for any NEEDS_FULL_READ.
 8. Evidence discipline: distinguish verified fact, item under investigation, and evidence limitation (CLAUDE.md markers).
 9. Update ROOT\STAGE1_RESOURCE_MAP-NATIVE_ADD-ON_X64.md when new evidence or an evaluation changes it.
 10. Return: file list, commands run, run folders produced, evidence per check, deviations. End the report with the line

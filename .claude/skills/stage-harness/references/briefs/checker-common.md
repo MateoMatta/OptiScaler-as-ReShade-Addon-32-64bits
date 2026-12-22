@@ -17,7 +17,8 @@ How to check:
 3. Verdicts are ternary per claim: PASS / FAIL / UNVERIFIABLE (say what is missing). Never round UNVERIFIABLE up to PASS.
 4. Errors first: before any overall verdict list every factual or logical error you found, one per line, quoting the sentence it
    sits in, or write "none found". An overstated claim ("proves", "always") with weaker support is an error.
-5. A run is trusted only after Get-RunSummary.ps1 reports no NEEDS_FULL_READ for it, or after you read its logs in full yourself.
+5. A run is trusted only after Get-RunSummary.ps1 reports no NEEDS_FULL_READ for it, or after you ran read_all_logs.py --brief
+   --baseline on it and explained every finding (rule: references\log-reading-modes.md).
 6. Check hygiene: Test-RepoHygiene.ps1 -Changed (ASCII, CRLF, 0 parse errors, V1 SHA256 unchanged).
 7. Report: per-claim verdict table, error list, evidence (file:line / command output), what you could not check.
 

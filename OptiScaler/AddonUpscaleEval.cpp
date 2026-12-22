@@ -80,6 +80,10 @@ bool _ngxStarted = false;
 bool _createFailed = false;
 bool _stopped = false; // set on the first evaluate failure; the feature is released and nothing else runs
 ID3D11Device* _device = nullptr; // identity only (not AddRef'd)
+// Mark on the device that owns the feature. _device can be ReShade's proxy while events give the native device, so pointers cannot be
+// compared; private data is shared by both. The value is the generation, so a mark left on a former owner does not match.
+constexpr GUID kOwnerMark = { 0x9b0f6a52, 0x3d1e, 0x4c7a, { 0xa1, 0x5c, 0x27, 0x6e, 0x48, 0xd0, 0x93, 0xb4 } };
+uint32_t _ownerGeneration = 0;
 NVSDK_NGX_Parameter* _params = nullptr;
 Feature _main;
 int _createFlags = 0;
@@ -791,6 +795,8 @@ bool EnsureMainFeature(ID3D11DeviceContext* context, ID3D11Device* device, NVSDK
             }
             _ngxStarted = true;
             _device = device;
+            ++_ownerGeneration;
+            device->SetPrivateData(kOwnerMark, sizeof(_ownerGeneration), &_ownerGeneration);
         }
         if (_params == nullptr &&
             (NVSDK_NGX_D3D11_AllocateParameters(&_params) != NVSDK_NGX_Result_Success || _params == nullptr))
@@ -1133,7 +1139,18 @@ bool InWindow() { return _window != 0; }
 uint64_t CountWindowBind() { return ++_windowBinds; }
 
 // Not gated on _enabled: after the exception path the feature is still alive and must be released with its device.
-void OnDeviceGoingAway(const char* reason) { Release(reason); }
+void OnDeviceGoingAway(const char* reason, void* nativeDevice)
+{
+    if (_ngxStarted && nativeDevice != nullptr)
+    {
+        uint32_t mark = 0;
+        UINT size = sizeof(mark);
+        if (FAILED(static_cast<ID3D11Device*>(nativeDevice)->GetPrivateData(kOwnerMark, &size, &mark)) || size != sizeof(mark) ||
+            mark != _ownerGeneration)
+            return; // another device
+    }
+    Release(reason);
+}
 
 void Shutdown()
 {

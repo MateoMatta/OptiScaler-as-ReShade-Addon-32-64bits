@@ -1,3 +1,5 @@
+> **Documento histórico, E1.11c ya está cerrada** (nota de Opus 5.6, 2026-12-21; commits `312c655` / `e4ec51f2`). El "Not committed" de abajo describe el momento de la pausa. Vigente: sección E1.11c de `STAGE1_RESOURCE_MAP-NATIVE_ADD-ON_X64.md` y `ARCHITECTURE_PLAN.md`, secciones 6 y 9.
+
 # E1.11c - work in progress (paused 2026-12-21, context limit). Not committed.
 
 ROOT = this folder. DEMO = external\Probe-Diagnostics-ngx_dlss_demo (own git repo).

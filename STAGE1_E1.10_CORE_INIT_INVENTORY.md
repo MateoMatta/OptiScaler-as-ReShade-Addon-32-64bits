@@ -1,3 +1,5 @@
+> **Documento histórico de E1.10** (nota de Opus 5.6, 2026-12-21). Lo que aquí queda "para E1.11a" ya se ejecutó: ver E1.11a, E1.11b y E1.11c en `STAGE1_RESOURCE_MAP-NATIVE_ADD-ON_X64.md`. Etapas vigentes, incluidas E1.13, E1.14 y E1.15: `ARCHITECTURE_PLAN.md`, sección 6.
+
 > Nota del double-check (2026-12-21): los numeros de linea de `dllmain.cpp` son de HEAD antes de E1.10 salvo donde se indica; el arbol de E1.10 los desplaza +4.
 
 # E1.10 - Inventario de efectos secundarios de la inicializacion del nucleo (lectura de solo codigo, 2026-12-21)

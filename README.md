@@ -267,17 +267,18 @@ The experimental ReShade add-on is intended for single-player testing only.
 Do not use it with multiplayer or anti-cheat systems; compatibility and
 protection against bans are not guaranteed.
 
-## Stage 1 status and sub-stages (2026-12-21)
+## Stage 1 status and sub-stages (2026-12-22)
 
 | Sub-stage | Content | Status |
 |---|---|---|
 | E1.1 - E1.11c, E1.12 | Harness, probes, add-on observation, core init, native FSR 2.2 to an add-on-owned texture, D3D11 state isolation | closed |
-| E1.13 | Stage closing: full suite, all selectors, full manual log reading | next |
+| E1.13 | Stage closing: full suite, all selectors, lifecycle with the evaluation active, every log line read by script | closed |
 | E1.14 (prep, a-d) | Test every XeSS / DLSS / FSR and frame-generation variant, with DX11->DX12 and DX11->Vulkan bridges | planned |
 | E1.15 | Last sub-stage: x64 bridges so DX9, DX10, DX11, DX12 and Vulkan games work with the add-on, plus DX9-DX12 to Vulkan | planned |
 
 x86 games are Stage 2. "Planned" means nothing of it has been run. Plan: `ARCHITECTURE_PLAN.md` (section 6). Evidence and limits:
-`STAGE1_RESOURCE_MAP-NATIVE_ADD-ON_X64.md`. Next steps: `STAGE1_HANDOFF-NEXT_STEPS.md`.
+`STAGE1_RESOURCE_MAP-NATIVE_ADD-ON_X64.md`. Next steps: `STAGE1_HANDOFF-NEXT_STEPS.md`. Session chain, handoff prompts and the list of
+documents to update when a sub-stage is added: `ARCHITECTURE_PLAN.md` (section 9).
 
 ## HOW TO
 **0. Install the `stage-harness` Claude Code skill (after cloning)**

@@ -1,3 +1,19 @@
+# Log reading (rule set by the user, 2026-12-22)
+
+CURRENT RULE for every sub-stage, all Etapas. Do not ask the A/B question any more.
+1. Every line of every log is processed, by script: from harness-runs run
+   `python -I -X utf8 ..\.claude\skills\stage-harness\scripts\read_all_logs.py --brief --baseline <good run, same case> <run>`.
+   Without a comparable good run, drop --baseline (more output). Without --brief it prints every line type.
+2. Read by hand everything it prints, plus the exact lines that support each closing criterion or explain a FAIL.
+3. Get-RunSummary.ps1 stays the first gate. NEEDS_FULL_READ = run step 1 with a baseline and explain every finding.
+4. harness-stdout.log and unified-console.log sit in the run root, not in results\: the script does not read them. Read HARNESS_FAILURE
+   and the case lines there.
+5. Record it as "full mechanical read + manual read of what stands out", never as a full manual read.
+Limits: an oddity with normal format, normal values and normal order is not visible; measured fields named *max_error*, *tolerance*,
+*_control* are not flagged as suspicious (only as out-of-range against a baseline). Never delete logs; never use -Tail to judge a failure.
+
+Everything below is HISTORY (policy of 2026-12-21, replaced).
+
 # Log-reading modes (policy agreed with the user, 2026-12-21)
 
 At the START of each Etapa (stage), before the first sub-stage, ask the user:

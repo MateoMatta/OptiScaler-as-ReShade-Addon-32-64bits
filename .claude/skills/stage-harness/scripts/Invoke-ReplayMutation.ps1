@@ -179,6 +179,9 @@ if ($Mutation -ne 'None') {
 }
 
 $argList = @('-NoProfile', '-NonInteractive', '-InputFormat', 'None', '-ExecutionPolicy', 'Bypass', '-File', $V3, '-ReplayDir', $replay) + @($Selector -split '\s+' | Where-Object { $_ })
+# E1.13: with -ContinueOnError V3 reports a failed case as one 'HARNESS_FAILURE <case>: <message>' line (same exit code and verdict).
+# Without it the throw is printed as a PowerShell error block wrapped at the console width and only the tail of the message was kept.
+if ($argList -notcontains '-ContinueOnError') { $argList += '-ContinueOnError' }
 # Child runs with redirected+closed stdin (never interactive) under a wall-clock timeout; on expiry only this child's tree is killed.
 $psi = New-Object System.Diagnostics.ProcessStartInfo
 $psi.FileName = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
@@ -205,11 +208,16 @@ if (-not $first) {
     # an uncaught `throw` in V3 prints its message, then the PowerShell error block (starts with 'En linea' / 'At line' / 'At C:')
     $arr = @($out)
     for ($i = 1; $i -lt $arr.Count; $i++) {
-        if ($arr[$i] -match '^(En l.nea|En C:|At line|At C:)' -and $arr[$i - 1].Trim()) { $first = $arr[$i - 1].Trim(); break }
+        if ($arr[$i] -match '^(En l.nea|En C:|At line|At C:)' -and $arr[$i - 1].Trim()) {
+            # errors outside the case loop: join the wrapped lines back up to the previous harness output line
+            $j = $i - 1
+            while ($j -gt 0 -and $arr[$j - 1] -cnotmatch '^(PASS |WARNING|ADVERTENCIA|[A-Z][A-Z0-9_]{3,}[ =\[])') { $j-- }
+            $first = (($arr[$j..($i - 1)] -join '') -replace '\s+', ' ').Trim(); break
+        }
     }
 }
 if (-not $first) { $first = $out | Where-Object { $_ -match '\bFAIL\b|Exception' } | Select-Object -First 1 }
-if (-not $first) { $first = '-' }
+if (-not $first -or ($passed -and -not $hung)) { $first = '-' }
 $verdict = if ($hung) { 'HUNG' } elseif ($passed) { 'PASS' } else { 'FAIL' }
 if ($hung) { $first = "HUNG_TIMEOUT after ${TimeoutSec}s (child process tree killed); last output: " + $(if (@($out).Count) { @($out)[-1] } else { '-' }) }
 Write-Output ("VERDICT={0} V2_EXIT={1} first_failure={2} REPLAY_DIR={3}" -f $verdict, $code, $first, $replay)

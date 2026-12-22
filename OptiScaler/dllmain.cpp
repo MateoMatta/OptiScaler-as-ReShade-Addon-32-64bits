@@ -119,6 +119,12 @@ static bool _addonAllTargetBindings = false;
 static bool _addonShaderBindings = false;
 static bool _addonResourceLifetimes = false;
 static SRWLOCK _addonResourceLock = SRWLOCK_INIT;
+// E1.13 (C6): live D3D11 swapchains -> device. The add-on upscale feature belongs to the device, so destroying one of several
+// swapchains must not release it. Only devices seen since init_device count: an add-on loaded late does not know the older
+// swapchains, so there the release waits for destroy_device / addon_uninit.
+static SRWLOCK _addonSwapchainLock = SRWLOCK_INIT;
+static std::map<reshade::api::device*, bool> _addonSeenDevices;
+static std::map<reshade::api::swapchain*, reshade::api::device*> _addonLiveSwapchains;
 static std::map<AddonResourceKey, uint64_t> _addonResourceGenerations;
 static uint64_t _addonNextResourceGeneration = 0;
 static uint64_t _addonResourceEventSequence = 0;
@@ -633,6 +639,9 @@ static void OnAddonInitDevice(reshade::api::device* device)
     LARGE_INTEGER start {};
     const bool timingStarted = StartAddonTiming(start);
     const auto api = device->get_api();
+    AcquireSRWLockExclusive(&_addonSwapchainLock);
+    _addonSeenDevices[device] = true;
+    ReleaseSRWLockExclusive(&_addonSwapchainLock);
     LUID adapterLuid {};
     const bool hasAdapterLuid = api == reshade::api::device_api::d3d11 &&
                                 device->get_property(reshade::api::device_properties::adapter_luid, &adapterLuid);
@@ -661,7 +670,16 @@ static void OnAddonInitDevice(reshade::api::device* device)
 
 static void OnAddonDestroyDevice(reshade::api::device* device)
 {
-    AddonUpscaleEval::OnDeviceGoingAway("destroy_device");
+    if (device != nullptr)
+    {
+        AcquireSRWLockExclusive(&_addonSwapchainLock);
+        _addonSeenDevices.erase(device);
+        for (auto it = _addonLiveSwapchains.begin(); it != _addonLiveSwapchains.end();)
+            it = it->second == device ? _addonLiveSwapchains.erase(it) : std::next(it);
+        ReleaseSRWLockExclusive(&_addonSwapchainLock);
+        if (device->get_api() == reshade::api::device_api::d3d11)
+            AddonUpscaleEval::OnDeviceGoingAway("destroy_device", reinterpret_cast<void*>(device->get_native()));
+    }
     if (_addonResourceLifetimes)
     {
         AcquireSRWLockExclusive(&_addonResourceLock);
@@ -1104,6 +1122,10 @@ static void OnAddonInitSwapchain(reshade::api::swapchain* swapchain, bool resize
         return;
     }
 
+    AcquireSRWLockExclusive(&_addonSwapchainLock);
+    _addonLiveSwapchains[swapchain] = device;
+    ReleaseSRWLockExclusive(&_addonSwapchainLock);
+
     LARGE_INTEGER start {};
     const bool timingStarted = StartAddonTiming(start);
     const uint32_t backBufferCount = swapchain->get_back_buffer_count();
@@ -1171,8 +1193,19 @@ static void OnAddonInitSwapchain(reshade::api::swapchain* swapchain, bool resize
 
 static void OnAddonDestroySwapchain(reshade::api::swapchain* swapchain, bool resize)
 {
-    if (!resize)
-        AddonUpscaleEval::OnDeviceGoingAway("destroy_swapchain");
+    if (!resize && swapchain != nullptr)
+    {
+        // Release only with the last swapchain of the feature's own device (destroy_device of that device releases in any case).
+        auto* const device = swapchain->get_device();
+        AcquireSRWLockExclusive(&_addonSwapchainLock);
+        bool last = _addonLiveSwapchains.erase(swapchain) != 0 && _addonSeenDevices.count(device) != 0;
+        for (const auto& live : _addonLiveSwapchains)
+            if (live.second == device)
+                last = false;
+        ReleaseSRWLockExclusive(&_addonSwapchainLock);
+        if (last)
+            AddonUpscaleEval::OnDeviceGoingAway("destroy_swapchain", reinterpret_cast<void*>(device->get_native()));
+    }
     if (_addonResourceLifetimes && swapchain != nullptr)
     {
         LARGE_INTEGER qpc {};
