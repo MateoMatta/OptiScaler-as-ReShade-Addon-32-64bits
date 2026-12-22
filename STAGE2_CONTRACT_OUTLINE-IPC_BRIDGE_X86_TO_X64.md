@@ -1,7 +1,7 @@
 # STAGE 2 — Esbozo de contrato: Puente IPC x86→x64 (transporte D3D11 solo color)
 
 Fecha: 2026-12-21. Estado: **diseño**. Nada de este documento se ha compilado ni ejecutado.
-**Pendiente de renovar (2026-12-22):** la próxima sesión, de planificación con Fable, audita y actualiza este documento. Observaciones, datos ya comprobados en la documentación de Microsoft y precedente DLSS5-Feeder: `STAGE2_HANDOFF-NEXT_STEPS.md`, secciones 5 y 6.
+**Pendiente de renovar (2026-12-22):** la próxima sesión, de planificación con Fable, audita y actualiza este documento. El objetivo de la etapa creció ese día (dos implementaciones, sin ReShade): lo de abajo cubre solo el primer escalón, la prueba mínima de transporte. Observaciones, datos ya comprobados en la documentación de Microsoft y precedente DLSS5-Feeder: `STAGE2_HANDOFF-NEXT_STEPS.md`, secciones 5 y 6.
 Documento hermano: `STAGE1_RESOURCE_MAP-NATIVE_ADD-ON_X64.md` (Etapa 1) y `ARCHITECTURE_PLAN.md`.
 
 Leyenda:

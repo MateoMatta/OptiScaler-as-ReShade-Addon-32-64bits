@@ -556,6 +556,8 @@ Aprobada por el usuario (2026-12-21). **Solo x64**; x86 queda en la Etapa 2. Mid
 
 ### 7.3 Etapas posteriores (numeración del grupo AMPLIADO)
 
+> **Propuesta del usuario (2026-12-22), por planificar:** la Etapa 2 pasa a tener dos implementaciones completas del puente, sin ReShade, y una comparativa final. Absorbe en parte las etapas 3 a 13; la sesión de Fable dirá cuáles. Detalle: `STAGE2_HANDOFF-NEXT_STEPS.md`, sección 2.
+
 | Etapa | Título | Qué hereda de la Etapa 1 |
 |---|---|---|
 | 2 | Puente IPC x86→x64 (transporte D3D11 solo color) | Formato de logs, disciplina de harness. Ver el documento de contrato. Etapas de worker: **S2.0 = spike T0** (¿un proceso D3D11 de 32 bits abre una textura compartida por uno x64 en esta máquina?, primera etapa y condición de parada); luego S2.1 esqueleto y compilación (T9), S2.2 canal de control y LUID (T8), S2.3 compartir/abrir/anillo (T1), S2.4 verificación de contenido (T2, T3), S2.5 cambio de tamaño (T4), S2.6 fallos de pares y formato (T5, T6, T7). Detalle en la sección 9b del documento de contrato. |
@@ -599,7 +601,7 @@ Pedido por el usuario el 2026-12-21; estructura propuesta por Opus 5.6. Esta sec
 | `8303abea` | Opus 5.5 | E1.8a → E1.11a | P1 | `git show 4cae9378:STAGE1_HANDOFF-NEXT_STEPS.md` + P2 |
 | `ecac3fcf` | Opus 5.5, luego Opus 5.6 | E1.11b y E1.11c a medias | P2 | `git show e4ec51f2:STAGE1_HANDOFF-NEXT_STEPS.md` y `git show b9750690:STAGE1_E1.11c_WIP.md` (se subieron ya en la sesión siguiente) + P3 |
 | `d2da337b` | Opus 5.6 | cierre de E1.11c, documentación, E1.13 parte 1 (sin commit) | P3 | `STAGE1_HANDOFF-NEXT_STEPS.md` (versión de esa pausa, no conservada en git), "Pausa del 2026-12-22", y `git show b9750690:STAGE1_E1.13_C6-WIP.md` + P3b |
-| `ef7e7b56` | Opus 5.6 | D6 ampliado con RenderDoc, C6, cierre de E1.13 | P3b | `STAGE1_HANDOFF-NEXT_STEPS.md` (T4) + P4; `git show b9750690:STAGE2_HANDOFF-NEXT_STEPS.md` (T5, borrador) + P5; `STAGE2_HANDOFF-NEXT_STEPS.md` (T6) + P6 |
+| `ef7e7b56` | Opus 5.6 | D6 ampliado con RenderDoc, C6, cierre de E1.13 | P3b | `STAGE1_HANDOFF-NEXT_STEPS.md` (T4) + P4; `git show b9750690:STAGE2_HANDOFF-NEXT_STEPS.md` (T5, borrador) + P5; `STAGE2_HANDOFF-NEXT_STEPS.md` (T6) + P6 y P6b |
 
 Las conversaciones completas se exportan a la carpeta de Handover, fuera del repo.
 
@@ -621,7 +623,7 @@ Idea del usuario (2026-12-21); redactado por Opus 5.6. Estados, en orden:
 | T3b | `d2da337b` → `ef7e7b56` | terminar E1.13 (C6, double-check, cierre) | P3b | aplicado |
 | T4 | `ef7e7b56` → sesión nueva | E1.14 y E1.15 | P4 | listo |
 | T5 | `ef7e7b56` → sesión de la Etapa 2 | Etapa 2 (S2.0 en adelante) | P5 | sustituido por T6 el 2026-12-22, sin llegar a usarse |
-| T6 | `ef7e7b56` → sesión de planificación con Fable | renovar el contrato y el plan de la Etapa 2, sin código | P6 | listo |
+| T6 | `ef7e7b56` → sesión de planificación con Fable | viabilidad de las formas A a E, y plan y contrato de la Etapa 2, sin código | P6b (sustituye a P6) | listo |
 | T7 | sesión de Fable → sesión que implemente | Etapa 2 (S2.0 en adelante) | P7 | por generar |
 
 El estado se cambia aquí, en la línea "Traspaso" de la sub-etapa y en el `STAGE<n>_HANDOFF`, en el mismo momento.
@@ -681,6 +683,50 @@ Cómo trabajar:
 
 Usa fable-mode v6.6 y la skill .claude\skills\stage-harness. Los verificadores son Sonnet, nunca Haiku ni otro Fable. Al terminar: double-check, documentos sincronizados (ARCHITECTURE_PLAN.md, sección 9), commit y push con el comando III mostrándome el comando, y exporta la conversación a la carpeta de Handover.
 ```
+
+**P6b** — escrito en `ef7e7b56` (Opus 5.6) con el objetivo nuevo del usuario; sustituye a P6, que no se usó.
+
+```text
+Sesión "Etapa 2 (viabilidad y planificación con Fable)". Eres el arquitecto del proyecto en esta sesión, y te autorizo a usar Fable solo en ella. Es una sesión de planificación: no escribas código, no compiles y no empieces S2.0.
+
+Lee CLAUDE.md, tu memoria y STAGE2_HANDOFF-NEXT_STEPS.md, y sigue su orden de lectura (sección 3).
+
+Paso 1, ramas. Comprueba que la app y el demo están limpios y subidos en la rama 1_Add-on_nativo_x64. Crea, activa y sube en ambos la rama "2_Puente_IPC_x86-x64" (README, HOW TO IV) y confírmamelo. Desde ahora cada etapa usa una rama con el mismo nombre en los dos repos.
+
+Paso 2, mis documentos. Analiza tú mismo, enteros, los documentos que te doy en "G:\Otros ordenadores\Mi PC\Migracion PCSX2 - Archivos de Documentos - y Juegos - Otros - Backup\Documentos de proyecto Optiscaler wrapper reshade" y en sus subcarpetas "Para Claude y-o la IA - Handover" y "Lo de carpeta secundaria Descargas":
+- "1- Flujo de trabajo con GitHub Copilot.md", con todas sus secciones "MENCIONADO 🅿️" y los enlaces que citan.
+- Todos los PDF de "Lo de carpeta secundaria Descargas". Son mi diseño original: puente x64 nativo, puente x86 por IPC, flujo óptico universal, OptiScaler como addon64 y "Reshade como Optiscaler plugin - lo contrario" (Primera parte y, si la encuentras, Segunda parte). Algunos no tienen texto: ábrelos como imagen.
+- El export de 69 MB, solo por los rangos de líneas que indica el traspaso.
+Dime qué aprovechas de cada uno, qué está superado y cuáles no pudiste leer.
+
+Objetivo de la Etapa 2. Quiero 2 implementaciones completas del puente en esta misma etapa: terminamos una al 100 %, seguimos con la otra y al final comparamos la A con la B. Si vamos bien de tokens y somos efectivos, intentamos las demás. Esta vez quiero un enfoque que NO use ReShade: ReShade aplica sus efectos después de la presentación y, en teoría, eso cuesta más ms por frame que un wrapper, puente o IPC que actúe antes, durante o justo después del renderizado, donde están color, profundidad, jitter y motion vectors. Comprueba esa idea en vez de darla por hecha. Si el juego no ofrece esos recursos, hay que generarlos. La meta es que juegos DX9 a DX12, x86 o x64, con o sin upscaling y frame generation propios, puedan usar upscaling, frame generation, Reflex y Reflex 2.
+
+Paso 3, viabilidad. Antes de planear, dime la viabilidad y el rendimiento estimado (excelente, intermedio o bajo) de cada forma, con el contenido que pide la sección 2 del traspaso:
+- Forma A: nuestro propio puente IPC o wrapper, con lo investigado y probado aquí. Otros proyectos solo como inspiración.
+- Forma B: investigar a fondo las alternativas de otros proyectos e implementar inspirándonos en ellas: DLSS5-AIO-Reshade, GITC-Uplift, DLSS5-Feeder y los "MENCIONADO 🅿️" 3, 5, 6, 8, 9, 10, 11, 12 y 13.
+- Forma C: puente x86→x64 y DX9→DX11 en Rust (🅿️ 7).
+- Forma D: al revés, ReShade como plugin de OptiScaler (sección 4 de ese archivo y su PDF).
+- Forma E: reutilizar tal cual los proyectos 🅿️ de la forma B, con los cambios justos para integrarlos.
+Di en qué se basa cada estimación: medido, medido por otros, calculado o supuesto. Recomiéndame qué dos hacer y en qué orden, con el mejor argumento en contra. Recuérdame lo pendiente de los recursos HUD y de Uplift/Launchpad. Pregúntame en una sola tanda lo que solo yo puedo decidir (cinco decisiones como máximo); una es qué hacemos con E1.14 y E1.15, que siguen pendientes. Espera mi respuesta.
+
+Paso 4, plan. Con mi respuesta:
+1. Audita el contrato actual como si lo hubiera escrito otra persona, y conserva lo que valga.
+2. Responde las preguntas de la sección 5 con evidencia del repo o de documentación oficial. Marca aparte lo que solo se sabrá midiendo, y qué prueba lo medirá.
+3. Escribe los entregables de la sección 7. La prueba mínima de transporte x86→x64 (D3D11, una textura de color, con las reglas de la sección 2) sigue siendo el primer escalón. Define antes de implementar qué significa "al 100 %" y cómo se comparará A con B.
+
+Usa fable-mode v6.6 y la skill .claude\skills\stage-harness. Los verificadores son Sonnet, nunca Haiku ni otro Fable. Al terminar: double-check, documentos sincronizados (ARCHITECTURE_PLAN.md, sección 9), commit y push con el comando III en la rama nueva de los dos repos, mostrándome el comando, y exporta la conversación a la carpeta de Handover.
+```
+
+### Ramas por etapa (regla del usuario, 2026-12-22)
+
+Cada etapa trabaja en una rama con el **mismo nombre** en la app y en el demo.
+
+| Etapa | Rama en los dos repos | Estado |
+|---|---|---|
+| 1 | `1_Add-on_nativo_x64` | activa; en el demo se creó desde `main` el 2026-12-22 |
+| 2 | `2_Puente_IPC_x86-x64` | la crea la sesión de Fable |
+
+El `main` del demo queda en `31f9cf0`. Al abrir una etapa se cambia el nombre de la rama en los README (I a III), `.gitmodules` y `CLAUDE.md`.
 
 ### Al añadir o cambiar una etapa o sub-etapa
 
@@ -762,3 +808,4 @@ Cada cambio dice **quién lo propuso** (usuario o modelo con versión) y **quié
 - 2026-12-22 (aprobado por el usuario): borrados `STAGE1_E1.11c_WIP.md`, `STAGE1_E1.13_C6-WIP.md` y `STAGE1_E1.13_C6-PROGRESS.md`, ya cerrados. Se recuperan con `git show b9750690:<archivo>`.
 - 2026-12-22 (pedido por el usuario, redactado por Opus 5.6): la próxima sesión renueva la planificación de la Etapa 2 con Fable 5.2 como hilo principal, sin código. T5 y P5 quedan sustituidos por T6 y P6; los dos párrafos antiguos del prompt de la Etapa 2 están puestos al día en `STAGE2_HANDOFF-NEXT_STEPS.md`, sección 2. El orden E1.14 → E1.15 → Etapa 2 no cambia mientras el usuario no lo decida.
 - 2026-12-22 (idea del usuario): carpeta `app-archive\` en el repo de la app para notas históricas; contiene `RECOVERABLE_WORK_NOTES.txt`. La carpeta `archive\` del demo conserva su nombre.
+- 2026-12-22 (usuario; redactado por Opus 5.6): objetivo nuevo de la Etapa 2 (dos implementaciones, enfoque sin ReShade, formas A a E) y regla de una rama por etapa con el mismo nombre en los dos repos. P6b sustituye a P6.

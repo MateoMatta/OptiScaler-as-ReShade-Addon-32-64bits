@@ -44,8 +44,8 @@ Stages and sub-stages added to the handoffs later
                                  "owner of each pixel" tool.
    T5 (b9750690, draft)          First handoff for Stage 2 (S2.0 to S2.6, x86 to
                                  x64 bridge). Never used; replaced by T6.
-   T6 (current)                  Planning session with Fable: renews the Stage 2
-                                 plan and contract. No code.
+   T6 (current)                  Planning session with Fable: feasibility of five
+                                 forms, two bridges without ReShade. No code.
 
 Where the current information is (app repo)
    STAGE1_HANDOFF-NEXT_STEPS.md               Stage 1 next steps (T4)
@@ -103,8 +103,8 @@ Etapas y sub-etapas que se sumaron después a los traspasos
                                  herramienta "autor de cada píxel".
    T5 (b9750690, borrador)       Primer traspaso de la Etapa 2 (S2.0 a S2.6,
                                  puente de x86 a x64). No se usó; lo sustituye T6.
-   T6 (vigente)                  Sesión de planificación con Fable: renueva el plan
-                                 y el contrato de la Etapa 2. Sin código.
+   T6 (vigente)                  Sesión de planificación con Fable: viabilidad de
+                                 cinco formas y dos puentes sin ReShade. Sin código.
 
 Dónde está lo vigente (repo de la app)
    STAGE1_HANDOFF-NEXT_STEPS.md               próximos pasos de la Etapa 1 (T4)
