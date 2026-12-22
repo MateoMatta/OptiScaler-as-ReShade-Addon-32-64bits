@@ -597,8 +597,8 @@ Pedido por el usuario el 2026-12-21; estructura propuesta por Opus 5.6. Esta sec
 |---|---|---|---|---|
 | `988636ed` | Opus 5.5 (y Fable 5.2 una vez, para este plan) | inicio → E1.8a a medias | — | `git show 571e90c4:STAGE1_HANDOFF-NEXT_STEPS.md` + P1 |
 | `8303abea` | Opus 5.5 | E1.8a → E1.11a | P1 | `git show 4cae9378:STAGE1_HANDOFF-NEXT_STEPS.md` + P2 |
-| `ecac3fcf` | Opus 5.5, luego Opus 5.6 | E1.11b y E1.11c a medias | P2 | `git show e4ec51f2:STAGE1_HANDOFF-NEXT_STEPS.md` y `STAGE1_E1.11c_WIP.md` (se subieron ya en la sesión siguiente) + P3 |
-| `d2da337b` | Opus 5.6 | cierre de E1.11c, documentación, E1.13 parte 1 (sin commit) | P3 | `STAGE1_HANDOFF-NEXT_STEPS.md`, "Pausa del 2026-12-22", y `STAGE1_E1.13_C6-WIP.md` + P3b |
+| `ecac3fcf` | Opus 5.5, luego Opus 5.6 | E1.11b y E1.11c a medias | P2 | `git show e4ec51f2:STAGE1_HANDOFF-NEXT_STEPS.md` y `git show b9750690:STAGE1_E1.11c_WIP.md` (se subieron ya en la sesión siguiente) + P3 |
+| `d2da337b` | Opus 5.6 | cierre de E1.11c, documentación, E1.13 parte 1 (sin commit) | P3 | `STAGE1_HANDOFF-NEXT_STEPS.md` (versión de esa pausa, no conservada en git), "Pausa del 2026-12-22", y `git show b9750690:STAGE1_E1.13_C6-WIP.md` + P3b |
 | `ef7e7b56` | Opus 5.6 | D6 ampliado con RenderDoc, C6, cierre de E1.13 | P3b | `STAGE1_HANDOFF-NEXT_STEPS.md` (T4) + P4; `STAGE2_HANDOFF-NEXT_STEPS.md` (T5, borrador) + P5 |
 
 Las conversaciones completas se exportan a la carpeta de Handover, fuera del repo.
@@ -739,3 +739,4 @@ Cada cambio dice **quién lo propuso** (usuario o modelo con versión) y **quié
 - 2026-12-22 (usuario): aprobada la herramienta "autor de cada píxel" para E1.14-prep, con sus entregables (script en `tools\`, nota en `CLAUDE.md` o memoria, sección en el README).
 - 2026-12-22 (regla del usuario, redactada por Opus 5.6): los logs los recorre enteros un script (`read_all_logs.py --brief --baseline`) y a mano se lee lo que destaca; sustituye a la lectura manual íntegra y a la pregunta A/B por Etapa.
 - 2026-12-22 (Opus 5.6): E1.13 cerrada; T3 y T3b aplicados, T4 listo, T5 en borrador. El double-check encontró un segundo caso del defecto de liberación de la feature (otro dispositivo); corregido y probado.
+- 2026-12-22 (aprobado por el usuario): borrados `STAGE1_E1.11c_WIP.md`, `STAGE1_E1.13_C6-WIP.md` y `STAGE1_E1.13_C6-PROGRESS.md`, ya cerrados. Se recuperan con `git show b9750690:<archivo>`.
