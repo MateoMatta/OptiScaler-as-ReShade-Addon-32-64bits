@@ -43,6 +43,9 @@ $scratch = Join-Path $WorkDir ('mutsuite-' + (Get-Date -Format 'yyyyMMdd-HHmmss'
 New-Item -ItemType Directory -Path $scratch -Force | Out-Null
 
 $muts = @($lib.mutations | Where-Object { -not $Only.Count -or $Only -contains $_.id })
+$allIds = @($lib.mutations | ForEach-Object { $_.id })
+$unknownIds = @($Only | Where-Object { $allIds -notcontains $_ })
+if ($unknownIds.Count) { Write-Output "MUTATION_SUITE ERROR unknown -Only id(s): $($unknownIds -join ',')"; exit 1 }
 $baselines = @($muts | ForEach-Object { $_.baseline } | Sort-Object -Unique)
 $work = New-Object System.Collections.ArrayList
 foreach ($b in $baselines) { [void]$work.Add([pscustomobject]@{ Id = "control-$b"; Kind = 'CONTROL'; Baseline = $b; Mutation = 'None'; Expect = 'PASS'; Spec = $null }) }

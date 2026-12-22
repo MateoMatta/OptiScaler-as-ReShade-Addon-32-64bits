@@ -27,7 +27,7 @@ Etiquetas de evidencia: **[V]** = verificado leyendo el archivo/log citado en es
 5. **Hallazgo más grave de la auditoría:** V2 puede dar `PASS` vacío. Todas las aserciones nuevas del contrato viven dentro de `if ($evalInputs.Count)`; si DLSS no arranca, el demo cae a TAA en silencio y varios casos pasan sin comprobar nada.
 6. El **cuelgue silencioso** del harness está documentado en 4 ejecuciones (stdout de 0 bytes, sin carpeta `results`). La causa no está probada; la hipótesis principal es el arranque del `powershell.exe` hijo con stdin heredado y sin tiempo límite.
 7. El control del clasificador de empates solo ejercita el término de **material**; faltan los controles de **draw** y de **primitiva**, y las coordenadas se cortan en 64 de 70.
-8. Hoja de ruta: 17 etapas de tamaño Sonnet (E1.1-E1.13, con E1.7, E1.8 y E1.11 divididas). Primero robustez del harness y aserciones no vacías, luego causas raíz, luego captura del lado del add-on, y al final la conexión mínima con el núcleo (FSR 2.2 nativo DX11, salida a textura propia, sin presentar).
+8. Hoja de ruta: 17 etapas de tamaño Sonnet (E1.1-E1.13, con E1.7, E1.8 y E1.11 divididas), **ampliada por el usuario el 2026-12-21 con E1.14 (todos los upscalers y FG) y E1.15 (puentes x64 DX9/DX10/DX11/DX12/Vulkan)**; ver sección 6. Primero robustez del harness y aserciones no vacías, luego causas raíz, luego captura del lado del add-on, y al final la conexión mínima con el núcleo (FSR 2.2 nativo DX11, salida a textura propia, sin presentar).
 9. La Etapa 2 (puente IPC x86→x64, solo color, D3D11) tiene su contrato en `STAGE2_CONTRACT_OUTLINE-IPC_BRIDGE_X86_TO_X64.md`.
 10. Hay 11 decisiones tuyas en la sección 7; las más urgentes son el checkpoint en git y la política de disco (`harness-runs` ocupa 30 GB).
 
@@ -271,7 +271,15 @@ Tamaños: S ≈ un worker corto; M ≈ un worker completo; L ≈ partir en dos s
 | E1.11b | Conexión: evaluar a textura propia con comprobación de calidad | M | E1.11a, E1.8b |
 | E1.11c | Conexión: no interferencia y restauración de estado | S | E1.11b |
 | E1.12 | Refactor incremental de `TD.cpp` y V2 | M | Cualquiera tras E1.2 |
-| E1.13 | Cierre: suite completa, `MAPA` actualizado, lista de traspaso a la Etapa 2 | S | Todas |
+| E1.13 | Cierre: suite completa, `MAPA` actualizado, lista de traspaso a la Etapa 2 | S | E1.1-E1.12 |
+| E1.14-prep | Respaldo de V3 y lectura de logs grandes en flujo | S | E1.13 |
+| E1.14a | Todas las variantes con backend nativo DX11 | M | E1.14-prep |
+| E1.14b | Puente DX11→DX12: upscalers DX12 y FG DX12 | L | E1.14a |
+| E1.14c | Puente DX11→Vulkan: upscalers y FG Vulkan | L | E1.14a |
+| E1.14d | Cambio de variante en caliente | S | E1.14a-c |
+| E1.15 | Puentes x64 por API de juego (DX9, DX10, DX11, DX12, Vulkan) y DX9-DX12→Vulkan. **Última de la Etapa 1** | L (partir) | E1.14d |
+
+**Estado (2026-12-21):** E1.1-E1.11c y E1.12 cerradas (evidencia y límites en `MAPA`). Sigue E1.13. E1.14 y E1.15 van en sesión nueva. Los commits de cada sub-etapa están en `git log` de cada repo.
 
 ### E1.1 — Harness que no se cuelga en silencio y staging ligero
 
@@ -427,11 +435,72 @@ Tamaños: S ≈ un worker corto; M ≈ un worker completo; L ≈ partir en dos s
 
 - Suite por defecto + todos los selectores; actualizar `MAPA`; rellenar la lista "lo que la Etapa 2 hereda".
 - **Comprobación falsable (script/grep sobre la ejecución de cierre):**
-  1. `HARNESS_SUMMARY passed=<todos> failed=0` con la suite completa (17 casos actuales + N casos nuevos de la Etapa 1: `passed` = 17+N).
+  1. `HARNESS_SUMMARY passed=<todos> failed=0` con la suite completa (17 casos al escribir el plan; 18 en E1.11c: `passed` = 18 más los que se añadan).
   2. `ExitCode 0` del harness.
   3. Cada caso tiene `event=logger_shutdown dropped=0 file_write_failed=0 ... truncated=0` en su `OptiScaler-ReShade_*.log` (grep que cuente igual número de líneas que casos).
   4. `MAPA` contiene el id de ejecución de cierre y los ids de las ejecuciones que respaldan cada criterio D1-D8, C1-C6 y K1-K6 (grep de cada id).
   - Si cualquiera falla, la etapa no se cierra.
+- **Añadido el 2026-12-21:**
+  - Lectura manual completa de los logs de cierre (acordado). `shader-bindings` ENCENDIDO (log de ~733 MB).
+  - Selectores: `ngx-observe`, `hud-observe`, `core-init`, `upscale-create`, `upscale-eval`, y la suite con `-AddonUpscaleActive`; C6 repetido con C1-C4 activos.
+  - Endurecer: tope al tamaño de cada escalón de hilos del driver en el censo de handles; `first_failure` truncado en las herramientas de mutación.
+  - Preguntar al usuario qué hacer con las corridas con FAIL leídas solo por plantillas de línea (lista en `MAPA`, E1.11c).
+  - Antes de empezar: medir RAM libre y el tamaño real de los logs que hay que leer; si no caben en el contexto, decirlo con números y que decida el usuario.
+  - Revisar la sección "Abiertos" de `MAPA`: varias líneas son anteriores a E1.4-E1.7b y ya están resueltas. Incluir en la lista de cierre lo que sigue abierto de verdad: división parcial de `TemporalDiagnostics.cpp` (E1.12), anisotropía fraccional (límite conocido, D10) y los límites de cada sub-etapa.
+  - `late-addon-resource` muestra dos cierres de logger porque tiene dos logs del add-on (uno en `late-addon\`), con una línea limpia cada uno: aclarado en la reverificación de E1.11c.
+
+### E1.14 — Prueba extra: todos los upscalers y frame generation (sesión nueva)
+
+Excepción autorizada por el usuario (2026-12-21) a "sin DX12, Vulkan ni FG en la Etapa 1", **solo para esta prueba**. No bloquea el cierre de E1.13.
+
+- **E1.14-prep:** primero copiar V3 (entrada + `harness\` + `cases.psd1`) a `DEMO\archive\` y registrar su SHA256 en `ARCHIVE_HASHES.txt`; después, leer los logs grandes en flujo. **Comprobación:** mismos resultados con el lector viejo y el nuevo sobre las mismas corridas (`-ReplayDir`), con tiempo y RAM antes/después. **Aviso:** el hook `pre-guard.ps1` bloquea a propósito cualquier cambio en `ARCHIVE_HASHES.txt`; hay que pedir permiso al usuario para añadir la línea, o usar un archivo de hashes nuevo.
+- **E1.14a/b/c:** cada versión y subversión de XeSS, DLSS y FSR, y cada FG, incluidas las que la documentación da por imposibles aquí (registrar cómo se rechazan). DX12: puente propio de OptiScaler (`with_dx12`, `IFeature_Dx11wDx12`). Vulkan: puente propio pequeño (texturas D3D11 compartidas importadas en Vulkan). DXVK solo como prueba de compatibilidad aparte (reemplaza todo D3D11, así que ya no prueba el add-on sobre D3D11 real).
+- **E1.14d:** cambio en caliente, una corrida por familia: FSR 2.2 → 3.1 → 4 (si funciona aquí), presets de DLSS dentro de una misma DLL, y calidad de XeSS. Comprueba que no hay cuelgue ni fuga, no calidad. Medir solo cuando el historial haya convergido y, si se puede, en los mismos frames.
+
+Variantes que existen en el código para un juego DX11 (leído en `FeatureProvider_Dx11.cpp` y `OptiScaler.ini`; la columna de la derecha es una **expectativa sin probar**, salvo `fsr22`):
+
+| Familia | Valor de `Dx11Upscaler` | Qué se espera en la RTX 5070 |
+|---|---|---|
+| XeSS | `xess` (nativo) | Rechazo: solo Intel Arc. Registrar cómo falla |
+| XeSS | `xess_12` | Debería funcionar |
+| FSR | `fsr22` | ✅✅ probado en E1.11b |
+| FSR | `fsr31` (nativo) | Debería funcionar |
+| FSR | `fsr21_12`, `fsr22_12`, `ffx_12` (2.3, 3.1, 4.x) | Deberían funcionar; 4.x en duda |
+| DLSS | `dlss`, `dlss_12` | Deberían funcionar |
+| DLSS | `dlssd` (Ray Reconstruction) | Dudoso: el demo no entrega todos los datos que pide |
+
+Vulkan (E1.14c) tiene su propia lista: `fsr21`, `fsr22`, `ffx`, `xess`, `fsr21_12`, `ffx_12`, `dlss`.
+
+- **Cuidado con la caída silenciosa:** si una variante no carga, OptiScaler pasa a FSR 2.2 y solo muestra un aviso en pantalla. La tabla debe registrar el backend que corrió de verdad, no el pedido; si no coinciden, la fila es "no funciona".
+- **Umbrales:** los de E1.11b están calibrados para FSR 2.2. Calibrar cada familia antes de usarlos como criterio.
+- **Frame generation:** entradas y salidas en `OptiScaler.ini` (`FGInput`, `FGOutput`: `fsrfg`, `xefg`, `dlssg`, `flipmeter`; reemplazos Nukems, Arturs y otros). No hay versión DX11: necesita el puente a DX12 o Vulkan. Además controla la presentación, y el add-on hoy no presenta a propósito; quizá solo se pueda probar con OptiScaler como proxy. En ese caso la tabla debe decir que **no** es una prueba del add-on. `flipmeter` es para AMD. Si falta una DLL: "no probado: falta la DLL".
+- **Puente a Vulkan:** OptiScaler no trae DX11→Vulkan, pero sí Vulkan→DX12 (`IFeature_VkwDx12`), del que se pueden tomar partes. Compartir texturas entre dos APIs adelanta trabajo de la Etapa 2.
+- **Comprobación falsable:** un proceso limpio por variante; cada fila de la tabla cita su corrida, el backend realmente activo y `logger_shutdown` limpio; lo que no funciona se registra con su motivo y su código de error.
+- **Resultado:** tres tablas al final de `MAPA`: (1) FSR 2.2 frente a escalados triviales (ya existe, E1.11b); (2) cambios en frío, resultado oficial; (3) cambios en caliente. Las tablas 2 y 3 comparten las columnas de calidad (diferencia con DLSS, mejor escalado trivial, ventaja, backend real). La 3 añade: variante anterior, tiempo del cambio, diferencia con su propia fila en frío, handles y VRAM de más, y si se colgó. Lo que necesita otra DLL se marca "solo en frío".
+- **Descargas:** autorizadas, solo de fuentes oficiales; una carpeta nueva por descarga fuera del repo; URL, versión, SHA256 y firma Authenticode; los binarios de terceros nunca se suben al repo. Si algo solo está en una fuente dudosa o pide crear una cuenta: no descargarlo y avisar al usuario.
+
+### E1.15 — Puentes x64 por API de juego (última sub-etapa de la Etapa 1)
+
+Aprobada por el usuario (2026-12-21). **Solo x64**; x86 queda en la Etapa 2. Mide **compatibilidad**; la comparación formal de rendimiento es el paso 7 "Comparar" del grupo de etapas RESUMIDO.
+
+| API del juego (x64) | Hacia el núcleo D3D11 | Hacia Vulkan | Ruta de comparación |
+|---|---|---|---|
+| DX9 | DX9Ex → textura compartida → D3D11 | vía el centro D3D11 + puente de E1.14c | dgVoodoo2, D3D9On12, DXVK |
+| DX10 | textura compartida → D3D11 | vía el centro D3D11 + puente de E1.14c | DXVK |
+| DX11 | directo | puente de E1.14c | DXVK |
+| DX12 | reutiliza el trabajo `with_dx12` de E1.14b | importación directa DX12 → Vulkan | vkd3d-proton |
+| Vulkan | no hace falta: se usan los backends Vulkan que ya trae OptiScaler | nativo | — |
+
+- **Ruta principal: puentes propios.** Los envoltorios de terceros solo sirven para comparar. Todo es diseño: nada de esta tabla se ha ejecutado.
+- **Partición propuesta (Claude, sin confirmar):** a) formato de log común y escenas mínimas DX9/DX10; b) DX9 y DX10 → D3D11; c) DX12 y Vulkan como API de juego; d) DX9-DX12 → Vulkan; e) un juego real por API.
+- **Comprobación falsable por ruta:** el programa arranca, la textura se abre (HRESULT), el contenido coincide con el de origen, API efectiva registrada, sin cuelgues ni fugas de handles, cierre limpio. Los tiempos solo se anotan: no declaran un ganador.
+- **Riesgos conocidos:** (1) la documentación de Microsoft sobre superficies compartidas habla de DX9**Ex**; un juego DX9 normal puede necesitar pasar a Ex o una copia más lenta. (2) DX9 y DX10 hacia Vulkan llevan doble copia: medir su coste. (3) En Vulkan, el add-on no se ha probado nunca (ReShade entra ahí como capa).
+- **Fuentes:** [superficies compartidas entre APIs](https://learn.microsoft.com/en-us/windows/win32/direct3darticles/surface-sharing-between-windows-graphics-apis), [D3D9On12](https://github.com/microsoft/D3D9On12), [DXVK](https://github.com/doitsujin/dxvk), [C1-Launcher para Crysis](https://github.com/ccomrade/c1-launcher).
+- **Mismo registro ligero en todas las rutas** (tiempo de frame, tiempo de copia, VRAM, formato, resolución, API efectiva), que hereda el paso 7.
+- **Rapidez:** escenas propias deterministas que se cierran solas (DX9/DX10); el demo actual para `-dx11`, `-dx12` y `-vk`; prueba corta antes que la larga; compilar en paralelo, pero una sola prueba a la vez.
+- **`shader-bindings`** puede apagarse solo en las corridas repetidas de E1.15. El resumen del harness debe **avisar** cuando esté apagado, para que esa corrida no pueda servir de cierre.
+- **Juegos reales x64 ya instalados:** Baldur's Gate 3 (`bg3_dx11.exe`, y `bg3.exe` en Vulkan), Resident Evil Village y Requiem (DX12 en su `config.ini`). DX9/DX10 x64: candidato Crysis (2007), no instalado y sin confirmar que `crysis64.exe` acepte ambos modos; alternativas DX9 sin confirmar: Garry's Mod o Team Fortress 2 de 64 bits, solo sin conexión. No comprar nada hasta confirmarlo. Nunca juegos en línea o con anti-cheat.
+- **Límite previsto:** no se esperan motion vectors de los juegos DX9/DX10; la calidad temporal ahí queda para la etapa de flujo óptico.
 
 ---
 
@@ -473,7 +542,7 @@ Tamaños: S ≈ un worker corto; M ≈ un worker completo; L ≈ partir en dos s
 | Etapa | Título | Qué hereda de la Etapa 1 |
 |---|---|---|
 | 2 | Puente IPC x86→x64 (transporte D3D11 solo color) | Formato de logs, disciplina de harness. Ver el documento de contrato. Etapas de worker: **S2.0 = spike T0** (¿un proceso D3D11 de 32 bits abre una textura compartida por uno x64 en esta máquina?, primera etapa y condición de parada); luego S2.1 esqueleto y compilación (T9), S2.2 canal de control y LUID (T8), S2.3 compartir/abrir/anillo (T1), S2.4 verificación de contenido (T2, T3), S2.5 cambio de tamaño (T4), S2.6 fallos de pares y formato (T5, T6, T7). Detalle en la sección 9b del documento de contrato. |
-| 3 | Flujo óptico y proveedores (NVOFA / fuente de MV tipo SVP) | Convención de MV validada (unidades, signo) y `mv_sanity`. **Aquí entran los MV que no vienen del motor.** |
+| 3 | Flujo óptico y proveedores (NVOFA / fuente de MV tipo SVP) | Convención de MV validada (unidades, signo) y `mv_sanity`. **Aquí entran los MV que no vienen del motor.** Idea acordada (2026-12-19): antes de escribir un flujo óptico propio, interoperar con lo que el usuario tenga instalado: `Uplift.fx` (MIT, reutilizable con atribución) y Launchpad (propietario: solo leer su textura `MotionVectorsTex`, nunca copiar código). Los efectos FX también corren en juegos x86; el puente x86→x64 solo hace falta para el upscaler. |
 | 4 | ReShade como "plugin de OptiScaler" (integración inversa) | K1-K6. |
 | 5 | Experimentos con el puente de dxvk-remix | Contrato de la Etapa 2. |
 | 6 | Reusar NVOF/profundidad ya presentes en DLSS5 AIO ReShade | Lector tolerante, contrato de profundidad. |
@@ -497,7 +566,7 @@ Tamaños: S ≈ un worker corto; M ≈ un worker completo; L ≈ partir en dos s
 - No daría por cerrado (a) con una sola fuente sin decirlo.
 - No metería RenderDoc y ReShade en el mismo proceso para E1.7.
 - No copiaría código, constantes ni shaders de iMMERSE (propietario); solo interoperar con la copia instalada.
-- No empezaría IPC, x86, DX9, DX12, Vulkan, FG, HDR ni MV propios dentro de la Etapa 1.
+- No empezaría IPC, x86, HDR ni MV propios dentro de la Etapa 1. DX9, DX10, DX12, Vulkan y FG solo dentro de E1.14 y E1.15 (excepciones autorizadas por el usuario el 2026-12-21).
 - No borraría logs ni ejecuciones, ni tocaría `DEMO\archive\dx11-diagnostic-harness-V1.ps1`, ni revertiría `external\FidelityFX-SDK-v2`.
 - No usaría Haiku ni aceptaría un `PASS` que no pueda fallar.
 
@@ -541,3 +610,9 @@ Tamaños: S ≈ un worker corto; M ≈ un worker completo; L ≈ partir en dos s
 - c7: `JITTER_DELTA first:1, ok:71` de `152543` y `size_change:2` de `152640` (D4).
 - c8: ruta `external\nvngx_dlss_sdk\nvsdk_ngx_defs.h` (2.5).
 - c9: aplicado en el documento de contrato de la Etapa 2.
+
+## Registro de cambios posteriores
+
+- 2026-12-21: añadidas E1.14 y E1.15; ampliada E1.13; estado de la hoja de ruta. Las tablas de criterios de la sección 5 conservan los huecos tal como estaban al escribir el plan; el estado real de cada criterio está en `MAPA`.
+- 2026-12-21 (segunda pasada): recuperados de las conversaciones de las sesiones 988636ed, 8303abea y ecac3fcf la lista de variantes, los avisos de frame generation, las columnas de las tablas y la idea de interoperar con Uplift/Launchpad. Fuente: mensajes del usuario leídos completos y las respuestas de Claude sobre planes; no se releyeron enteras las conversaciones.
+- Al final de todo el proyecto (no antes): proponer enlaces para ahorrar disco en `harness-runs` y preguntar al usuario por los exes viejos.

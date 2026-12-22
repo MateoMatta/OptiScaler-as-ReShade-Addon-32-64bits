@@ -15,6 +15,7 @@ con E1.13 en lectura manual completa.
 | E1.11c estado D3D11 + no interferencia | cerrada, double-check + reverificacion PASS | ver `git log` (mensaje "E1.11c") |
 | E1.13 cierre | pendiente | - |
 | E1.14 (prep, a, b, c, d) prueba extra | pendiente, sesion nueva tras E1.13 | - |
+| E1.15 puentes x64 DX9/DX10/DX11/DX12/Vulkan (ultima de la Etapa 1) | pendiente, tras E1.14d | - |
 
 Lo que sigue: E1.13 (punto 4 de los proximos pasos). Los puntos 1 a 3 estan hechos.
 
@@ -24,10 +25,9 @@ Detalle, evidencia y limites: seccion E1.11c del mapa (la ronda 4 es la vigente;
 `STAGE1_E1.11c_WIP.md` (borrarlo solo si el usuario acepta).
 
 Pendientes menores que pasan a E1.13:
-- `Harness.Assert.Hud.ps1`: tope al TAMANO de cada escalon de hilos del driver (hoy +100 hilos en un escalon es PASS) y su mutacion; corregir
-  el comentario con la lista de ciclos observados (faltan 3, 6, 40 y 79).
-- `Harness.Assert.GBuffer.ps1`: el comentario dice 27 logs inactivos del 2026-12-21; son 24 de ese dia y 3 del 2026-12-19.
-- `Invoke-MutationSuite.ps1 -Only` sin coincidencias sale con 0 y 0/0 (visto al leer el codigo, sin ejecutar): debe fallar.
+- `Harness.Assert.Hud.ps1`: tope al TAMANO de cada escalon de hilos del driver (hoy +100 hilos en un escalon es PASS) y su mutacion.
+- Lanzar dos switches juntos por `-HarnessArgs '-X -XOff'` exige la forma `-Command` (con `-File` se pierde el segundo).
+- `harness-runs` media 154,4 GB antes de E1.11b; no borrar nada (acordado). Al final del proyecto: proponer enlaces y preguntar por los exes viejos.
 - Autochequeo de 50 snapshots del censo: un handle abierto por otro hilo mientras corre daria un falso FAIL.
 
 ## Proximos pasos (en orden)
@@ -39,7 +39,7 @@ Pendientes menores que pasan a E1.13:
    C6 con C1-C4 activos; `MAPA` con ids de D1-D8, C1-C6, K1-K6; arreglar el `first_failure` truncado de las herramientas de mutacion;
    lista de lo que hereda la Etapa 2.
 5. Traspaso a E1.14 (memoria `stage1-extra-all-upscalers-fg.md`: orden, puentes, tres tablas, descargas autorizadas) y `STAGE2_HANDOFF-...`
-   (revisarlo tras E1.14). Exportar las conversaciones a la carpeta de Handover: la de esta sesion (ecac3fcf) ya esta exportada; falta la d2da337b.
+   (revisarlo tras E1.15). Exportar las conversaciones a la carpeta de Handover: la de esta sesion (ecac3fcf) ya esta exportada; falta la d2da337b.
 
 ## Avisos
 

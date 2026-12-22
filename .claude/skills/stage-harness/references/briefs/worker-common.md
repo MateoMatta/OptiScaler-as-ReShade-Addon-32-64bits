@@ -26,6 +26,13 @@ Fixed rules (apply to every stage):
 10. Return: file list, commands run, run folders produced, evidence per check, deviations. End the report with the line
     `FINAL-COLD-CHECK: no` unless the parent asked for a cold check, in which case `FINAL-COLD-CHECK: yes <verdict>`.
 
+11. Scope: DX9/DX10/DX12/Vulkan/FG only when the brief is for E1.14 or E1.15. Downloads only there: official source, new folder outside the
+    repo, record URL + version + SHA256 + Authenticode signature; never commit third-party binaries; never test online/anti-cheat games.
+12. Freeze harness and C++ files before the closing runs. If you edit one afterwards, repeat the runs it affects.
+13. State how each log was read: line by line, by line template through a script, or by search. They are not equivalent.
+14. Memory: check free RAM before a suite; run the mutation suite with -Throttle 2 and in groups.
+15. New limits or relaxed assertions go into the map in the same round, with the leak/defect shapes that still pass.
+
 ## No hung processes (mandatory, since 2026-12-21)
 - Every PowerShell child: `powershell -NoProfile -NonInteractive -InputFormat None -ExecutionPolicy Bypass ...` with empty stdin.
 - Every harness/replay call has a wall-clock timeout that kills only its own process tree; a timeout is HUNG = FAIL.

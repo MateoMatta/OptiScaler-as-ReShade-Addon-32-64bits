@@ -16,6 +16,10 @@
 
 ## Alcance y Reglas Técnicas (Etapa 1 Activa)
 1. **Alcance estricto:** Estamos en la **Etapa 1** (*Add-on nativo x64 de diagnóstico y baseline en DX11* sobre RTX 5070 / ReShade 6.8). NO implementar IPC x86→x64, DX9, DX12, Vulkan, Frame Generation, HDR ni generación propia de motion vectors todavía.
+   - **Excepciones autorizadas por el usuario (2026-12-21), solo dentro de esas sub-etapas:** **E1.14** (todas las variantes de XeSS/DLSS/FSR y FG, con puentes DX11→DX12 y DX11→Vulkan) y **E1.15** (última de la Etapa 1: puentes x64 para juegos DX9, DX10, DX11, DX12 y Vulkan, y DX9-DX12→Vulkan; puentes propios primero, terceros solo para comparar). x86 sigue siendo Etapa 2.
+   - Orden: E1.13 (cierre, lectura manual completa) → sesión nueva: E1.14-prep, a, b, c, d → E1.15 → Etapa 2. Detalle: `ARCHITECTURE_PLAN.md`, sección 6.
+   - Descargas de E1.14/E1.15: solo fuentes oficiales, carpeta nueva fuera del repo, registrar URL + versión + SHA256 + firma; los binarios de terceros nunca se suben al repo. Nunca probar en juegos en línea o con anti-cheat.
+   - `shader-bindings` queda ENCENDIDO en toda suite de cierre; solo puede apagarse en las corridas repetidas de E1.15.
 2. **Integridad de código y ABI:**
    - Inspecciona primero el código real (`OptiScaler\dllmain.cpp`, `AddonResourceSnapshot.h`, `AddonSwapchainEpochs.h` y los fuentes bajo `external\Probe-Diagnostics-ngx_dlss_demo\`).
    - No supongas que los exports de proxy (`Source.def`) coinciden con `NVSDK_NGX_*` ni renombres DLLs entre el proxy y `.addon64`.

@@ -29,6 +29,24 @@ by walking up from their own location, so they work from this repo checkout wher
 8. **Hygiene before reporting**: `scripts/Test-RepoHygiene.ps1 -Changed` (parse, ASCII, CRLF, V1 SHA256).
 9. **Update** `STAGE1_RESOURCE_MAP-NATIVE_ADD-ON_X64.md` when evidence changes; never delete run folders or logs; no git commit/push.
 
+## Sub-stages and lessons (2026-12-21)
+
+- Current order: E1.13 (closing) -> new session: E1.14-prep, a, b, c, d (all upscalers + FG) -> E1.15 (x64 bridges per game API, last of
+  Stage 1) -> Stage 2 (x86). Checks and scope: ARCHITECTURE_PLAN.md section 6. DX9/DX10/DX12/Vulkan/FG are allowed only inside E1.14/E1.15.
+- Add-on selectors that Invoke-StageRegression does NOT run (launch them apart, one at a time): -AddonNgxObserveOnly, -AddonHudObserveOnly,
+  -AddonCoreInitOnly, -AddonUpscaleCreateOnly (needs -SecondsPerCase 120), -AddonUpscaleEvalOnly, and the suite with -AddonUpscaleActive.
+- Freeze the harness and C++ files before the closing runs; any later edit makes those runs stale evidence.
+- Mutation suite: with 16 GB RAM use -Throttle 2 and groups (-Only). An all-target-bindings replay takes about 1 minute. The full
+  single pass was once stopped by the system for low memory. An unknown id in -Only is an error.
+- A kill counts any V3 failure: check that first_failure is the intended reason.
+- Two switches inside -HarnessArgs ('-X -XOff') need the -Command form; with -File the second token is lost.
+- OptiScaler falls back to FSR 2.2 when a backend cannot load, with only an on-screen notice: record the backend that really ran.
+- Handle counts: NVIDIA driver threads (nvwgf2umx.dll) start at arbitrary times and add +1 Thread, +1 Semaphore, +1 Timer each. Judge leaks
+  by object type and by growth steps, not by the process total.
+- Host bind counts per present can be compared only in all-target-bindings; the other cases log a sample whose presents shift between runs.
+- Planned, not done yet: size cap per driver growth step (E1.13), streaming reader for big logs (E1.14-prep), one common light log format
+  for every route and a visible warning when shader-bindings logging is off (E1.15).
+
 ## Script usage (PowerShell 5.1; call with `powershell -NoProfile -ExecutionPolicy Bypass -File ...`)
 
 ```

@@ -20,3 +20,9 @@ How to check:
 5. A run is trusted only after Get-RunSummary.ps1 reports no NEEDS_FULL_READ for it, or after you read its logs in full yourself.
 6. Check hygiene: Test-RepoHygiene.ps1 -Changed (ASCII, CRLF, 0 parse errors, V1 SHA256 unchanged).
 7. Report: per-claim verdict table, error list, evidence (file:line / command output), what you could not check.
+
+Added 2026-12-21:
+- Do not only repeat the shipped mutations: write your own around each threshold (just inside, just outside, different phase, one big
+  step) and report which defects still PASS. Compare that list with the limits stated in the map.
+- Check the binary: SHA256 of run-*\app\OptiScaler.addon64 against x64\Release\a, and that no harness/C++ file is newer than the runs.
+- Mutation replays: -Throttle 2, small groups (16 GB RAM). Temporary files only in the scratch folder of the brief.

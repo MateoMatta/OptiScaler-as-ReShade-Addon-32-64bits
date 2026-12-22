@@ -56,6 +56,8 @@ Aclaraciones acordadas con el usuario (2026-12-21):
 - Su objetivo es probar **solo el transporte**: que una textura de color creada en un proceso de 32 bits se abra sin copia por CPU desde el proceso de 64 bits (donde vive DLSS), y medir cuánto tarda (PID, API, tamaño, formato, HRESULT, esperas, tiempo por frame).
 - **No recoge recursos gráficos de juegos x86.** Profundidad, MV, HUD-less y máscara de juegos x86 se capturan en etapas posteriores (sección 10), cuando el transporte funcione, con las mismas técnicas validadas en la Etapa 1 pero dentro del add-on x86.
 - La Etapa 2 empieza solo cuando la Etapa 1 esté cerrada en ✅✅ al 100 % (hasta donde sea posible).
+- (2026-12-21) La Etapa 1 incluye ahora E1.14 y E1.15 (puentes **x64** entre APIs: DX9, DX10, DX11, DX12 y Vulkan). La Etapa 2 no los repite: añade el cruce de **proceso x86 → x64**. Al cerrar E1.15 hay que revisar este documento con lo medido allí (texturas compartidas, sincronización, formatos que abren, formato de log común). Las filas "Fuera" de la tabla del alcance siguen valiendo para la Etapa 2.
+- Recordatorio pedido por el usuario (2026-12-19): pasar HUD-less y máscara al add-on. En x64 ya se hizo dentro del demo (E1.9, criterio C4); falta llevarlo por el puente cuando el transporte de color funcione. Un juego real no etiqueta sus texturas: localizarlas sigue abierto.
 
 ---
 
