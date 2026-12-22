@@ -13,7 +13,7 @@ Binarios finales: `OptiScaler.addon64` SHA256 `53e10f5343f6ac24...`, demo `0a752
 |---|---|
 | E1.14-prep, a, b, c, d (todos los upscalers y FG) | siguiente |
 | E1.15 (puentes x64 DX9/DX10/DX11/DX12/Vulkan; última de la Etapa 1) | después de E1.14d |
-| Etapa 2 (x86) | borrador en `STAGE2_HANDOFF-NEXT_STEPS.md`; no empezar antes de cerrar E1.15 |
+| Etapa 2 (x86) | la planificación se renueva antes, en una sesión con Fable (`STAGE2_HANDOFF-NEXT_STEPS.md`, T6); el código no empieza antes de cerrar E1.15, salvo que el usuario decida otro orden en esa sesión |
 
 ## Orden de E1.14-prep
 
@@ -68,7 +68,8 @@ Después: E1.14a (backends nativos DX11), b (puente a DX12), c (puente a Vulkan)
 
 ## Traspasos (detalle y prompts literales: `ARCHITECTURE_PLAN.md`, sección 9)
 
-T3b, recibido por esta sesión: aplicado. T4, este archivo: listo. T5, `STAGE2_HANDOFF-NEXT_STEPS.md`: generado (borrador).
+T3b, recibido por esta sesión: aplicado. T4, este archivo: listo. T5: sustituido por T6 (`STAGE2_HANDOFF-NEXT_STEPS.md`, planificación con Fable): listo.
+**Aviso sobre P4:** su última frase habla del borrador T5, que ya no existe. En su lugar: al cerrar E1.15, revisar con lo medido el plan de la Etapa 2 que haya dejado la sesión de Fable (T7).
 
 Prompt para la sesión siguiente (P4):
 

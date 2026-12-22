@@ -30,7 +30,7 @@ Etiquetas de evidencia: **[V]** = verificado leyendo el archivo/log citado en es
 6. El **cuelgue silencioso** del harness está documentado en 4 ejecuciones (stdout de 0 bytes, sin carpeta `results`). La causa no está probada; la hipótesis principal es el arranque del `powershell.exe` hijo con stdin heredado y sin tiempo límite.
 7. El control del clasificador de empates solo ejercita el término de **material**; faltan los controles de **draw** y de **primitiva**, y las coordenadas se cortan en 64 de 70.
 8. Hoja de ruta: 17 etapas de tamaño Sonnet (E1.1-E1.13, con E1.7, E1.8 y E1.11 divididas), **ampliada por el usuario el 2026-12-21 con E1.14 (todos los upscalers y FG) y E1.15 (puentes x64 DX9/DX10/DX11/DX12/Vulkan)**; ver sección 6. Primero robustez del harness y aserciones no vacías, luego causas raíz, luego captura del lado del add-on, y al final la conexión mínima con el núcleo (FSR 2.2 nativo DX11, salida a textura propia, sin presentar).
-9. La Etapa 2 (puente IPC x86→x64, solo color, D3D11) tiene su contrato en `STAGE2_CONTRACT_OUTLINE-IPC_BRIDGE_X86_TO_X64.md`.
+9. La Etapa 2 (puente IPC x86→x64, solo color, D3D11) tiene su contrato en `STAGE2_CONTRACT_OUTLINE-IPC_BRIDGE_X86_TO_X64.md`; lo renovará una sesión de planificación con Fable (T6, sección 9).
 10. Hay 11 decisiones tuyas en la sección 7; las más urgentes son el checkpoint en git y la política de disco (`harness-runs` ocupa 30 GB).
 
 ---
@@ -496,7 +496,7 @@ Vulkan (E1.14c) tiene su propia lista: `fsr21`, `fsr22`, `ffx`, `xess`, `fsr21_1
 
 ### E1.15 — Puentes x64 por API de juego (última sub-etapa de la Etapa 1)
 
-> **Traspaso:** la cubre T4, salvo que haga falta uno intermedio. Al cerrarla, T5 (Etapa 2) pasa a **listo**. (Detalle: sección 9.)
+> **Traspaso:** la cubre T4, salvo que haga falta uno intermedio. Al cerrarla se revisa con lo medido aquí el plan de la Etapa 2 que deje la sesión de Fable (T6 y T7). (Detalle: sección 9.)
 
 Aprobada por el usuario (2026-12-21). **Solo x64**; x86 queda en la Etapa 2. Mide **compatibilidad**; la comparación formal de rendimiento es el paso 7 "Comparar" del grupo de etapas RESUMIDO.
 
@@ -599,7 +599,7 @@ Pedido por el usuario el 2026-12-21; estructura propuesta por Opus 5.6. Esta sec
 | `8303abea` | Opus 5.5 | E1.8a → E1.11a | P1 | `git show 4cae9378:STAGE1_HANDOFF-NEXT_STEPS.md` + P2 |
 | `ecac3fcf` | Opus 5.5, luego Opus 5.6 | E1.11b y E1.11c a medias | P2 | `git show e4ec51f2:STAGE1_HANDOFF-NEXT_STEPS.md` y `git show b9750690:STAGE1_E1.11c_WIP.md` (se subieron ya en la sesión siguiente) + P3 |
 | `d2da337b` | Opus 5.6 | cierre de E1.11c, documentación, E1.13 parte 1 (sin commit) | P3 | `STAGE1_HANDOFF-NEXT_STEPS.md` (versión de esa pausa, no conservada en git), "Pausa del 2026-12-22", y `git show b9750690:STAGE1_E1.13_C6-WIP.md` + P3b |
-| `ef7e7b56` | Opus 5.6 | D6 ampliado con RenderDoc, C6, cierre de E1.13 | P3b | `STAGE1_HANDOFF-NEXT_STEPS.md` (T4) + P4; `STAGE2_HANDOFF-NEXT_STEPS.md` (T5, borrador) + P5 |
+| `ef7e7b56` | Opus 5.6 | D6 ampliado con RenderDoc, C6, cierre de E1.13 | P3b | `STAGE1_HANDOFF-NEXT_STEPS.md` (T4) + P4; `git show b9750690:STAGE2_HANDOFF-NEXT_STEPS.md` (T5, borrador) + P5; `STAGE2_HANDOFF-NEXT_STEPS.md` (T6) + P6 |
 
 Las conversaciones completas se exportan a la carpeta de Handover, fuera del repo.
 
@@ -620,7 +620,9 @@ Idea del usuario (2026-12-21); redactado por Opus 5.6. Estados, en orden:
 | T3 | `ecac3fcf` → `d2da337b` | terminar E1.11c y hacer E1.13 | P3 | aplicado en E1.11c; el resto de E1.13 pasó a T3b |
 | T3b | `d2da337b` → `ef7e7b56` | terminar E1.13 (C6, double-check, cierre) | P3b | aplicado |
 | T4 | `ef7e7b56` → sesión nueva | E1.14 y E1.15 | P4 | listo |
-| T5 | `ef7e7b56` → sesión de la Etapa 2 | Etapa 2 (S2.0 en adelante) | P5 | generado (borrador); pasa a listo solo tras revisarlo al cerrar E1.15 |
+| T5 | `ef7e7b56` → sesión de la Etapa 2 | Etapa 2 (S2.0 en adelante) | P5 | sustituido por T6 el 2026-12-22, sin llegar a usarse |
+| T6 | `ef7e7b56` → sesión de planificación con Fable | renovar el contrato y el plan de la Etapa 2, sin código | P6 | listo |
+| T7 | sesión de Fable → sesión que implemente | Etapa 2 (S2.0 en adelante) | P7 | por generar |
 
 El estado se cambia aquí, en la línea "Traspaso" de la sub-etapa y en el `STAGE<n>_HANDOFF`, en el mismo momento.
 
@@ -656,10 +658,28 @@ Sesión "Etapa 1 (continuación 4)". Lee CLAUDE.md, tu memoria, STAGE1_HANDOFF-N
 Sesión "Etapa 1 (E1.14 y E1.15)". Lee CLAUDE.md, tu memoria, STAGE1_HANDOFF-NEXT_STEPS.md y las secciones 6 (E1.14 y E1.15) y 9 de ARCHITECTURE_PLAN.md. Usa fable-mode v6.6 (workers y verificadores Sonnet, nunca Haiku) y la skill del proyecto .claude\skills\stage-harness. Los logs los lee el script read_all_logs.py con referencia, y a mano lo que destaque. Empieza por E1.14-prep en el orden del traspaso (pídeme permiso para el arreglo de pre-guard.ps1; incluye la herramienta "autor de cada píxel" con sus 5 corridas) y sigue con E1.14a, b, c, d y E1.15. Cada sub-etapa: double-check, mapa, chequeo de shells colgados y commit/push con el comando III, mostrándome el comando. Descargas solo de fuentes oficiales y fuera del repo. Al cerrar E1.15: revisa el borrador STAGE2_HANDOFF-NEXT_STEPS.md, pásalo a listo y exporta la conversación a la carpeta de Handover.
 ```
 
-**P5 (borrador)** — escrito en `ef7e7b56` (Opus 5.6), para la sesión de la Etapa 2. Se revisa al cerrar E1.15.
+**P5 (borrador)** — escrito en `ef7e7b56` (Opus 5.6), para la sesión de la Etapa 2. Sustituido por P6 el 2026-12-22; no se usó.
 
 ```text
 Sesión "Etapa 2 (S2.0)". Lee CLAUDE.md, tu memoria, STAGE2_HANDOFF-NEXT_STEPS.md, STAGE2_CONTRACT_OUTLINE-IPC_BRIDGE_X86_TO_X64.md y la sección 9 de ARCHITECTURE_PLAN.md. Usa fable-mode v6.6 (workers y verificadores Sonnet, nunca Haiku) y la skill del proyecto .claude\skills\stage-harness. Antes de programar, recuérdame lo pendiente sobre los recursos HUD y sobre Uplift/Launchpad, y actualiza conmigo el alcance en CLAUDE.md. Empieza por S2.0 (prueba T0 de textura compartida entre x86 y x64). Cada sub-etapa: double-check, mapa, chequeo de shells colgados y commit/push con el comando III, mostrándome el comando.
+```
+
+**P6** — pedido por el usuario y escrito en `ef7e7b56` (Opus 5.6), para la sesión de planificación con Fable 5.2. Antes de pegarlo: `/model claude-fable-5-2`.
+
+```text
+Sesión "Etapa 2 (planificación con Fable)". Eres el arquitecto del proyecto en esta sesión, y te autorizo a usar Fable solo en ella. Tu trabajo es renovar la planificación de la Etapa 2 (puente de proceso x86 a x64) con todo lo que la Etapa 1 ya consiguió. Es una sesión de planificación: no escribas código, no compiles y no empieces S2.0.
+
+Lee CLAUDE.md, tu memoria y STAGE2_HANDOFF-NEXT_STEPS.md, y sigue su orden de lectura (sección 3). El export de 69 MB se lee solo por los rangos de líneas indicados.
+
+Objetivo de la Etapa 2: una prueba mínima y medible de transporte GPU x86→x64, primero en D3D11 y con una sola textura de color. Debe cubrir el paso del handle entre procesos (DuplicateHandle cuando corresponda), la apertura en el host x64, la sincronización y el cierre, con logs de PID, API, dimensiones, formato, HRESULT, esperas y tiempo por frame. Sin esperas ilimitadas y sin lectura por CPU escondida como alternativa. Si algo no se puede compartir, la prueba falla con su causa y no se afirma Zero-Copy. OptiScaler, profundidad, MV, HUD-less y máscara ya funcionan en x64: no entran en la prueba base, pero el plan debe decir cuándo y cómo pasa cada uno por el puente. DX9, DXVK, D3D9On12 y el overlay final siguen fuera por ahora. Cada sub-etapa de implementación compilará x86 y x64 y me dejará instrucciones para validar el resultado.
+
+Cómo trabajar:
+1. Audita el contrato actual como si lo hubiera escrito otra persona: busca lo que fallaría en la práctica y también lo que conviene conservar.
+2. Responde las preguntas de la sección 5 con evidencia del repo o de documentación oficial. Marca aparte lo que solo se sabrá midiendo, y qué prueba lo medirá.
+3. Recuérdame lo pendiente de los recursos HUD y de Uplift/Launchpad, y pregúntame en una sola tanda lo que solo yo puedo decidir (cinco decisiones como máximo, con tu recomendación primero y el mejor argumento en contra). Una de ellas es si S2.0 se adelanta a E1.14 y E1.15; hoy va después porque así lo decidí.
+4. Escribe los entregables de la sección 7: auditoría, contrato renovado, plan de sub-etapas, encargo de S2.0 listo para un worker Sonnet, traspaso T7 y prompt P7.
+
+Usa fable-mode v6.6 y la skill .claude\skills\stage-harness. Los verificadores son Sonnet, nunca Haiku ni otro Fable. Al terminar: double-check, documentos sincronizados (ARCHITECTURE_PLAN.md, sección 9), commit y push con el comando III mostrándome el comando, y exporta la conversación a la carpeta de Handover.
 ```
 
 ### Al añadir o cambiar una etapa o sub-etapa
@@ -740,3 +760,5 @@ Cada cambio dice **quién lo propuso** (usuario o modelo con versión) y **quié
 - 2026-12-22 (regla del usuario, redactada por Opus 5.6): los logs los recorre enteros un script (`read_all_logs.py --brief --baseline`) y a mano se lee lo que destaca; sustituye a la lectura manual íntegra y a la pregunta A/B por Etapa.
 - 2026-12-22 (Opus 5.6): E1.13 cerrada; T3 y T3b aplicados, T4 listo, T5 en borrador. El double-check encontró un segundo caso del defecto de liberación de la feature (otro dispositivo); corregido y probado.
 - 2026-12-22 (aprobado por el usuario): borrados `STAGE1_E1.11c_WIP.md`, `STAGE1_E1.13_C6-WIP.md` y `STAGE1_E1.13_C6-PROGRESS.md`, ya cerrados. Se recuperan con `git show b9750690:<archivo>`.
+- 2026-12-22 (pedido por el usuario, redactado por Opus 5.6): la próxima sesión renueva la planificación de la Etapa 2 con Fable 5.2 como hilo principal, sin código. T5 y P5 quedan sustituidos por T6 y P6; los dos párrafos antiguos del prompt de la Etapa 2 están puestos al día en `STAGE2_HANDOFF-NEXT_STEPS.md`, sección 2. El orden E1.14 → E1.15 → Etapa 2 no cambia mientras el usuario no lo decida.
+- 2026-12-22 (idea del usuario): carpeta `app-archive\` en el repo de la app para notas históricas; contiene `RECOVERABLE_WORK_NOTES.txt`. La carpeta `archive\` del demo conserva su nombre.

@@ -12,13 +12,14 @@
 ## Orquestación (`mrtooher/fable-mode` `skills-v6.6`)
 - Usa exclusivamente las skills `fable-mode`, `fable-opus`, `fable-sonnet`, `double-check` y `execution-guardrails`.
 - **NUNCA** delegues tareas ni verificaciones a Haiku. Todos los trabajadores y verificadores deben ejecutarse bajo **Sonnet** o **Opus**.
+- **Fable (autorizado por el usuario, 2026-12-22):** solo como hilo principal de **una** sesión, la de planificación de la Etapa 2 (T6). Nunca como worker ni verificador. Después hace falta un permiso nuevo.
 - **Vigilancia de modelos nuevos (pedido del usuario, 2026-12-21):** usa siempre la última versión de Opus/Sonnet. Al empezar cada sesión (y antes de lanzar workers/checkers) compara los IDs de "most recent Claude models" del bloque Environment del system prompt (y, si es posible, la página de modelos de la documentación de Claude) con la lista "last-known" de la memoria `latest-model-watch.md`. Si hay una versión más nueva: abre la respuesta con un aviso visible (**Nuevo modelo disponible: ...**), indica en qué modelo corre el hilo principal y, si es anterior, sugiere `/model <id-nuevo>`; luego actualiza la memoria. Los agentes se lanzan con los alias `sonnet` / `opus`. Esto no modifica los archivos de las skills de fable-mode. Última referencia conocida: Opus 5.6 (`claude-opus-5-6`) / Sonnet 5.6 (`claude-sonnet-5-6`).
 - Antes de concluir cualquier iteración, ejecuta `double-check` con veredictos ternarios (`PASS` / `FAIL` / `UNVERIFIABLE`).
 
 ## Alcance y Reglas Técnicas (Etapa 1 Activa)
 1. **Alcance estricto:** Estamos en la **Etapa 1** (*Add-on nativo x64 de diagnóstico y baseline en DX11* sobre RTX 5070 / ReShade 6.8). NO implementar IPC x86→x64, DX9, DX12, Vulkan, Frame Generation, HDR ni generación propia de motion vectors todavía.
    - **Excepciones autorizadas por el usuario (2026-12-21), solo dentro de esas sub-etapas:** **E1.14** (todas las variantes de XeSS/DLSS/FSR y FG, con puentes DX11→DX12 y DX11→Vulkan) y **E1.15** (última de la Etapa 1: puentes x64 para juegos DX9, DX10, DX11, DX12 y Vulkan, y DX9-DX12→Vulkan; puentes propios primero, terceros solo para comparar). x86 sigue siendo Etapa 2.
-   - Orden: E1.13 (cerrada el 2026-12-22) → sesión nueva: E1.14-prep, a, b, c, d → E1.15 → Etapa 2. Detalle: `ARCHITECTURE_PLAN.md`, sección 6.
+   - Orden: E1.13 (cerrada el 2026-12-22) → sesión nueva: E1.14-prep, a, b, c, d → E1.15 → Etapa 2. La sesión de planificación de la Etapa 2 con Fable (solo documentos, sin código) va antes y no cambia este orden por sí sola. Detalle: `ARCHITECTURE_PLAN.md`, sección 6.
    - Descargas de E1.14/E1.15: solo fuentes oficiales, carpeta nueva fuera del repo, registrar URL + versión + SHA256 + firma; los binarios de terceros nunca se suben al repo. Nunca probar en juegos en línea o con anti-cheat.
    - `shader-bindings` queda ENCENDIDO en toda suite de cierre; solo puede apagarse en las corridas repetidas de E1.15.
 2. **Integridad de código y ABI:**

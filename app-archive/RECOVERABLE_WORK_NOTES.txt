@@ -1,0 +1,115 @@
+﻿RECOVERABLE WORK NOTES (deleted on 2026-12-22)
+==============================================
+
+[ENGLISH]
+
+Three working notes were deleted when sub-stage E1.13 was closed (app commit
+eab0ef28; the demo repo did not change). Nothing was lost: their last version is
+in commit b9750690 of the app repo (OptiScaler-as-ReShade-Addon-32-64bits, branch
+1_Add-on_nativo_x64), this same repo. Run these commands from its root folder:
+
+Read one:     git show b9750690:<file>
+Restore one:  git checkout b9750690 -- <file>
+Example:      git show b9750690:STAGE1_E1.13_C6-PROGRESS.md
+
+What each file contained and its role in the handoffs
+(T = handoff, P = the prompt pasted in the next session)
+
+1. STAGE1_E1.11c_WIP.md  (handoff T3, prompt P3)
+   E1.11c half done: D3D11 state isolation and the search for the cause of the
+   handle growth. Brief, findings, runs and what was missing. The next session
+   used it to finish E1.11c.
+
+2. STAGE1_E1.13_C6-WIP.md  (handoff T3b, prompt P3b)
+   Literal brief for part 2 of E1.13, not started then: close criterion C6 (life
+   cycle: resize, several swapchains, late resource) with C1-C4 active.
+
+3. STAGE1_E1.13_C6-PROGRESS.md  (pause inside the last session, no T number)
+   Progress of that work when Claude Code was restarted: code changes, runs,
+   problems and remaining steps. Its hashes and runs belong to an older binary.
+
+Stages and sub-stages added to the handoffs later
+(E1.14 and E1.15 were proposed by the user on 2026-12-21)
+
+   T1 (571e90c4), T2 (4cae9378)  Neither E1.14 nor E1.15: they ended at E1.13.
+   T3 (e4ec51f2)                 Adds E1.14 (prep, a, b, c, d): test of all
+                                 upscalers and frame generation.
+   T3, updated (877dd1ed)        Adds E1.15 (x64 bridges for DX9, DX10, DX11,
+                                 DX12 and Vulkan games).
+   T3b                           Splits E1.13 into part 1 (closing runs) and
+                                 part 2 (C6). That handoff text was replaced
+                                 before being committed, so it is not in git;
+                                 its prompt is kept.
+   T4 (b9750690, current)        Starts E1.14 and E1.15. New in E1.14-prep: the
+                                 "owner of each pixel" tool.
+   T5 (b9750690, draft)          First handoff for Stage 2 (S2.0 to S2.6, x86 to
+                                 x64 bridge). Never used; replaced by T6.
+   T6 (current)                  Planning session with Fable: renews the Stage 2
+                                 plan and contract. No code.
+
+Where the current information is (app repo)
+   STAGE1_HANDOFF-NEXT_STEPS.md               Stage 1 next steps (T4)
+   STAGE2_HANDOFF-NEXT_STEPS.md               Stage 2 planning (T6)
+   ARCHITECTURE_PLAN.md, sections 6 and 9     roadmap, sessions, literal prompts
+   STAGE1_RESOURCE_MAP-NATIVE_ADD-ON_X64.md   evidence and limits
+Old prompts still name the deleted files on purpose: they are literal copies.
+
+
+----------------------------------------------------------------------
+
+
+[ESPAÑOL]
+
+Al cerrar la sub-etapa E1.13 se borraron tres notas de trabajo (commit de la app
+eab0ef28; el repo del demo no cambió). No se perdió nada: su última versión está
+en el commit b9750690 del repo de la app (OptiScaler-as-ReShade-Addon-32-64bits,
+rama 1_Add-on_nativo_x64), este mismo repo. Ejecuta estos comandos en su carpeta raíz:
+
+Leer una:       git show b9750690:<archivo>
+Restaurar una:  git checkout b9750690 -- <archivo>
+Ejemplo:        git show b9750690:STAGE1_E1.13_C6-PROGRESS.md
+
+Qué contenía cada archivo y su papel en los traspasos
+(T = traspaso, P = el prompt que se pega en la sesión siguiente)
+
+1. STAGE1_E1.11c_WIP.md  (traspaso T3, prompt P3)
+   E1.11c a medias: aislamiento del estado D3D11 y búsqueda de la causa del
+   aumento de handles. Encargo, hallazgos, corridas y lo que faltaba. La sesión
+   siguiente lo usó para terminar E1.11c.
+
+2. STAGE1_E1.13_C6-WIP.md  (traspaso T3b, prompt P3b)
+   Encargo literal de la parte 2 de E1.13, entonces sin empezar: cerrar el
+   criterio C6 (ciclo de vida: cambio de tamaño, varios swapchains, recurso
+   tardío) con C1-C4 activos.
+
+3. STAGE1_E1.13_C6-PROGRESS.md  (pausa dentro de la última sesión, sin número T)
+   Avance de ese trabajo al reiniciar Claude Code: cambios de código, corridas,
+   problemas y pasos que faltaban. Sus hashes y corridas son de un binario
+   anterior.
+
+Etapas y sub-etapas que se sumaron después a los traspasos
+(E1.14 y E1.15 las propuso el usuario el 2026-12-21)
+
+   T1 (571e90c4), T2 (4cae9378)  Ni E1.14 ni E1.15: terminaban en E1.13.
+   T3 (e4ec51f2)                 Suma E1.14 (prep, a, b, c, d): prueba de todos
+                                 los upscalers y de frame generation.
+   T3, actualizado (877dd1ed)    Suma E1.15 (puentes x64 para juegos DX9, DX10,
+                                 DX11, DX12 y Vulkan).
+   T3b                           Divide E1.13 en parte 1 (corridas de cierre) y
+                                 parte 2 (C6). El texto de ese traspaso se
+                                 reemplazó antes de tener commit, así que no
+                                 está en git; su prompt sí se conserva.
+   T4 (b9750690, vigente)        Inicia E1.14 y E1.15. Nuevo en E1.14-prep: la
+                                 herramienta "autor de cada píxel".
+   T5 (b9750690, borrador)       Primer traspaso de la Etapa 2 (S2.0 a S2.6,
+                                 puente de x86 a x64). No se usó; lo sustituye T6.
+   T6 (vigente)                  Sesión de planificación con Fable: renueva el plan
+                                 y el contrato de la Etapa 2. Sin código.
+
+Dónde está lo vigente (repo de la app)
+   STAGE1_HANDOFF-NEXT_STEPS.md               próximos pasos de la Etapa 1 (T4)
+   STAGE2_HANDOFF-NEXT_STEPS.md               planificación de la Etapa 2 (T6)
+   ARCHITECTURE_PLAN.md, secciones 6 y 9      hoja de ruta, sesiones y prompts
+   STAGE1_RESOURCE_MAP-NATIVE_ADD-ON_X64.md   evidencia y límites
+Los prompts antiguos siguen nombrando los archivos borrados a propósito: son
+copias literales.

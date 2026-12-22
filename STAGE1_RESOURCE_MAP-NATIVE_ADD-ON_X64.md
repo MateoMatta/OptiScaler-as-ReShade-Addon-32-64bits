@@ -510,6 +510,8 @@ Pedido por el usuario: una prueba única, al principio con 3 intentos como máxi
 
 ### Lo que hereda la Etapa 2
 
+> Uso previsto (2026-12-22): entrada de la sesión de planificación de la Etapa 2, `STAGE2_HANDOFF-NEXT_STEPS.md`.
+
 - **Validado (solo en el demo, RTX 5070, ReShade 6.8, DX11 x64):** gancho sobre `NVSDK_NGX_D3D11_EvaluateFeature` (punteros, parametros y contenido de depth/MV); init minima del nucleo sin hooks; crear, evaluar y liberar FSR 2.2 DX11 desde el add-on hacia una textura propia; aislamiento de estado con `SwapDeviceContextState`; recreacion al cambiar de tamano; localizacion de HUD-less y mascara **etiquetadas**.
 - **Convenciones:** color `R16G16B16A16_FLOAT` (10; `R8G8B8A8_UNORM` sin medir calidad), depth R24G8 (44), MV R16G16_FLOAT (34), render 320x180 dentro de texturas 640x360 (leer subrect), escala MV/pre-exposicion 0 = 1.0, flags de creacion leidos del bloque de evaluate (0x3: HDR, MV de baja resolucion; depth no invertido), opt-ins `OPTISCALER_ADDON_*` apagados por defecto.
 - **Limites:** una escena sintetica y un equipo; un device, contexto inmediato y un hilo; camara FSR por defecto del nucleo (FOV 60, far 100000); cada liberacion bloquea ~0,5 s el hilo de render; creacion cientos de veces probada solo en `upscale-create`; el censo de handles tiene las formas de fuga descritas en E1.11c y arriba.
@@ -518,7 +520,7 @@ Pedido por el usuario: una prueba única, al principio con 3 intentos como máxi
 ## Previsto: E1.14 y E1.15 (2026-12-21) ⚙️ (nada de esto se ha ejecutado)
 
 - **E1.13 (cierre):** ejecutada; ver la seccion "E1.13 - Cierre" (evidencia, criterios y lo que queda pendiente).
-- **E1.14:** todas las variantes de XeSS, DLSS, FSR y FG; una corrida limpia por variante (propuesta por el usuario; detalle de Opus 5.6). Partes, todas pendientes: **E1.14-prep** (respaldo de V3 y lectura de logs grandes en flujo), **E1.14a** (backends nativos DX11), **E1.14b** (puente DX11 a DX12, con FG), **E1.14c** (puente DX11 a Vulkan, con FG), **E1.14d** (cambio en caliente). Traspaso T4: por generar. Sus tablas 2 (en frio) y 3 (en caliente) van al final de este archivo; la tabla 1 es la de E1.11b.
+- **E1.14:** todas las variantes de XeSS, DLSS, FSR y FG; una corrida limpia por variante (propuesta por el usuario; detalle de Opus 5.6). Partes, todas pendientes: **E1.14-prep** (respaldo de V3 y lectura de logs grandes en flujo), **E1.14a** (backends nativos DX11), **E1.14b** (puente DX11 a DX12, con FG), **E1.14c** (puente DX11 a Vulkan, con FG), **E1.14d** (cambio en caliente). Traspaso T4: listo. Sus tablas 2 (en frio) y 3 (en caliente) van al final de este archivo; la tabla 1 es la de E1.11b.
   - En E1.14-prep, **pendiente** (idea del usuario, aprobada el 2026-12-22; redactada por Opus 5.6): "autor de cada píxel" desde el add-on con DLSS real. Detalle: plan, E1.14.
 - **E1.15** (propuesta por el usuario; detalle de Opus 5.6; pendiente)**:** puentes x64 por API de juego (DX9, DX10, DX11, DX12, Vulkan) y DX9-DX12 hacia Vulkan. Mide compatibilidad; el rendimiento se compara al final del proyecto (paso 7 "Comparar").
 - Comprobado en este PC, solo por cabecera PE, DLL importada o `config.ini` (sin ejecutar los juegos con el add-on): x64 `bg3.exe` (Vulkan), `bg3_dx11.exe` (D3D11), `re8.exe` y `re9.exe` (DirectX 12). Resident Evil 4 (2005) y el lanzador de Resident Evil 5 son x86: fuera de E1.15. Falta un juego x64 confirmado para DX9 y DX10.

@@ -276,7 +276,7 @@ protection against bans are not guaranteed.
 | E1.14 (prep, a-d) | Test every XeSS / DLSS / FSR and frame-generation variant, with DX11->DX12 and DX11->Vulkan bridges | planned |
 | E1.15 | Last sub-stage: x64 bridges so DX9, DX10, DX11, DX12 and Vulkan games work with the add-on, plus DX9-DX12 to Vulkan | planned |
 
-x86 games are Stage 2. "Planned" means nothing of it has been run. Plan: `ARCHITECTURE_PLAN.md` (section 6). Evidence and limits:
+x86 games are Stage 2; its plan is renewed first in a planning-only session: `STAGE2_HANDOFF-NEXT_STEPS.md`. "Planned" means nothing of it has been run. Plan: `ARCHITECTURE_PLAN.md` (section 6). Evidence and limits:
 `STAGE1_RESOURCE_MAP-NATIVE_ADD-ON_X64.md`. Next steps: `STAGE1_HANDOFF-NEXT_STEPS.md`. Session chain, handoff prompts and the list of
 documents to update when a sub-stage is added: `ARCHITECTURE_PLAN.md` (section 9).
 
