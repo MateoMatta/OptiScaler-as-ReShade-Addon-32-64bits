@@ -2,6 +2,7 @@
 
 #if defined(OPTISCALER_RESHADE_ADDON)
 #include "AddonNgxObserver.h"
+#include "AddonUpscaleEval.h"
 
 #include <algorithm>
 #include <cmath>
@@ -107,6 +108,29 @@ std::atomic<uint64_t> _paramsPartial { 0 };
 std::atomic<uint64_t> _readbackFrames { 0 };
 EvaluateFn _original = nullptr;
 std::atomic<AddonNgxObserver::AfterEvaluateFn> _afterEvaluate { nullptr };
+std::atomic<AddonNgxObserver::BeforeHostShutdownFn> _beforeShutdown { nullptr };
+using ShutdownFn = NVSDK_NGX_Result(NVSDK_CONV*)();
+using Shutdown1Fn = NVSDK_NGX_Result(NVSDK_CONV*)(ID3D11Device*);
+ShutdownFn _originalShutdown = nullptr;
+Shutdown1Fn _originalShutdown1 = nullptr;
+
+void NotifyHostShutdown()
+{
+    if (const auto callback = _beforeShutdown.load(std::memory_order_relaxed))
+        callback();
+}
+
+NVSDK_NGX_Result NVSDK_CONV hk_Shutdown()
+{
+    NotifyHostShutdown();
+    return _originalShutdown();
+}
+
+NVSDK_NGX_Result NVSDK_CONV hk_Shutdown1(ID3D11Device* device)
+{
+    NotifyHostShutdown();
+    return _originalShutdown1(device);
+}
 
 // Reads one resource pointer; the ID3D11Resource* overload first, then the void* overload (same order as the demo reader).
 // Own function with no C++ objects so __try is allowed. A fault while reading a foreign parameter block is reported as missing.
@@ -453,6 +477,9 @@ void LogDepthSanity(uint64_t frame, ID3D11DeviceContext* context, ID3D11Resource
 NVSDK_NGX_Result NVSDK_CONV hk_Evaluate(ID3D11DeviceContext* context, const NVSDK_NGX_Handle* handle,
                                         NVSDK_NGX_Parameter* params, PFN_NVSDK_NGX_ProgressCallback callback)
 {
+    // E1.14a: the add-on's own DLSS evaluate goes through the same detoured export: it is not the application's.
+    if (AddonUpscaleEval::InWindow())
+        return _original(context, handle, params, callback);
     uint64_t observedFrame = 0;
     if (_enabled.load(std::memory_order_relaxed) && _log != nullptr)
     {
@@ -576,6 +603,8 @@ bool IsEnabled() { return _enabled.load(std::memory_order_relaxed); }
 
 void SetAfterEvaluate(AfterEvaluateFn callback) { _afterEvaluate.store(callback, std::memory_order_relaxed); }
 
+void SetBeforeHostShutdown(BeforeHostShutdownFn callback) { _beforeShutdown.store(callback, std::memory_order_relaxed); }
+
 void TryInstall()
 {
     if (!_enabled.load(std::memory_order_relaxed) || _installed.load(std::memory_order_relaxed) ||
@@ -623,6 +652,27 @@ void TryInstall()
         _log("event=addon_ngx_hook status=installed module=%ls symbol=NVSDK_NGX_D3D11_EvaluateFeature target=0x%llX present=%llu",
              moduleName, static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(target)),
              static_cast<unsigned long long>(_presents ? _presents->load(std::memory_order_relaxed) : 0));
+
+    if (_beforeShutdown.load(std::memory_order_relaxed) == nullptr)
+        return;
+    _originalShutdown = reinterpret_cast<ShutdownFn>(GetProcAddress(module, "NVSDK_NGX_D3D11_Shutdown"));
+    _originalShutdown1 = reinterpret_cast<Shutdown1Fn>(GetProcAddress(module, "NVSDK_NGX_D3D11_Shutdown1"));
+    DetourTransactionBegin();
+    DetourUpdateThread(GetCurrentThread());
+    if (_originalShutdown != nullptr)
+        DetourAttach(&reinterpret_cast<PVOID&>(_originalShutdown), reinterpret_cast<PVOID>(hk_Shutdown));
+    if (_originalShutdown1 != nullptr)
+        DetourAttach(&reinterpret_cast<PVOID&>(_originalShutdown1), reinterpret_cast<PVOID>(hk_Shutdown1));
+    const LONG shutdownResult = DetourTransactionCommit();
+    if (shutdownResult != NO_ERROR)
+    {
+        _originalShutdown = nullptr;
+        _originalShutdown1 = nullptr;
+    }
+    if (_log != nullptr)
+        _log("event=addon_ngx_shutdown_hook status=%s module=%ls shutdown=%u shutdown1=%u detour_result=%ld",
+             shutdownResult == NO_ERROR && (_originalShutdown || _originalShutdown1) ? "installed" : "error", moduleName,
+             _originalShutdown != nullptr ? 1u : 0u, _originalShutdown1 != nullptr ? 1u : 0u, static_cast<long>(shutdownResult));
 }
 
 void Shutdown()
@@ -636,6 +686,11 @@ void Shutdown()
         DetourTransactionBegin();
         DetourUpdateThread(GetCurrentThread());
         DetourDetach(&reinterpret_cast<PVOID&>(_original), reinterpret_cast<PVOID>(hk_Evaluate));
+        if (_originalShutdown != nullptr)
+            DetourDetach(&reinterpret_cast<PVOID&>(_originalShutdown), reinterpret_cast<PVOID>(hk_Shutdown));
+        if (_originalShutdown1 != nullptr)
+            DetourDetach(&reinterpret_cast<PVOID&>(_originalShutdown1), reinterpret_cast<PVOID>(hk_Shutdown1));
+        _beforeShutdown.store(nullptr, std::memory_order_relaxed);
         const LONG result = DetourTransactionCommit();
         if (result == NO_ERROR)
             _installed.store(false, std::memory_order_relaxed);

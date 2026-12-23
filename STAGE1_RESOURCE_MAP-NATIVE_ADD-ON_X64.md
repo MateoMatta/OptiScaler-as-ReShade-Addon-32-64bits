@@ -569,10 +569,44 @@ Lectura mecanica completa + manual de lo destacado (corridas `094330` a `095538`
 - **Riesgos menores vistos por el verificador (sin arreglar):** si un juego crea su swapchain en pantalla completa exclusiva y luego pasa a ventana, XeFG no recibe el flag de tearing y sigue atado al refresco (revisar en E1.14b/d). Un log del add-on vacio ya no da `$null`, pero `Harness.Assert.Generic.ps1` lo rechaza igual por falta de `logger_shutdown`.
 - **Lector:** `ReadAllLines` baja la RAM, pero sigue cargando el archivo entero; no es lectura en flujo.
 
-## Previsto: E1.14 y E1.15 (2026-12-21) ⚙️ (sin ejecutar, salvo E1.14-prep)
+## E1.14a - Backends nativos DX11 en el add-on (2026-12-23, sesion `42aee7cd`, Opus 5.6 + worker Sonnet 5.6)
+
+El add-on elige el backend con `OPTISCALER_ADDON_UPSCALER` (`fsr22`, `fsr31`, `dlss`, `dlssd`, `xess`) y, solo en `dlss`, el preset con `OPTISCALER_ADDON_DLSS_PRESET` (A-O). Sin la variable sigue siendo FSR 2.2. En V3: `-AddonUpscaleEvalOnly -AddonUpscaler <x> [-AddonDlssPreset <letra>]`. La linea `addon_upscale_backend` (solo cuando se pide un backend) sale del objeto creado, no de lo pedido; si no coinciden, la corrida falla. `unified-dx11-harness.ps1 -StageOverlay <carpeta>` copia archivos extra junto al demo y registra su version y SHA256 (se uso para `nvngx_dlssd.dll`).
+
+Tabla en frio: un proceso limpio por variante, 320x180 a 640x360, corridas `run-20261223-*`, binarios congelados (add-on `c389b90d...`, demo `bb51bda3...`).
+
+| Variante pedida | Backend y version reales | Corrida | Resultado | `dlss_mad` | Causa / arreglo |
+|---|---|---|---|---|---|
+| (sin variable) | FSR 2.2 | `144127` | PASS | .000251-.001151 | - |
+| `fsr22` | FSR 2.2.1 | `144157` | PASS | .000251-.00115 | - |
+| `fsr31` | FSR 3.1.2 | `144228` | PASS | .000227-.00111 | - |
+| `dlss` | DLSS 310.9.16 | `144251` | PASS | 0 | arreglado: el demo apaga NGX antes de destruir su swapchain y el add-on liberaba despues (caida `131149`); ahora libera en el `Shutdown` de NGX |
+| `dlss` J / K / L / M / F | DLSS 310.9.16 | `144314` / `144337` / `144359` / `144422` / `144444` | PASS | 0 | preset pedido, **sin diferencia observada**; causa probable, sin comprobar: el perfil global de NVIDIA (abajo) |
+| `xess` | - | `144507` | FAIL | - | `xessD3D11CreateContext error: Unsupported Device`. Limite de Intel: XeSS en DX11 solo funciona en su hardware (`xess_d3d11.h`). Alternativa: `xess_12` (E1.14b) |
+| `dlssd` (Ray Reconstruction) | - | `144526` | FAIL, rechazado sin caida | - | fallo de la DLL de NVIDIA (abajo). Alternativa: DX12 (E1.14b) |
+
+- **`dlss_mad`** es la diferencia media con el DLSS del propio demo. 0 significa que las muestras son iguales, lo esperado con el mismo modelo y las mismas entradas; no mide calidad.
+- **Presets:** el perfil global del driver de este PC tiene activada la sustitucion de DLSS-SR (`0x10E41E01=1`) con el preset "Latest" (`0x10E41DF3=0x00FFFFFF`); leido con NVAPI, sin cambiarlo. Que el add-on escribe el preset pedido consta en el log del nucleo. **No se ha comprobado que un preset cambie la imagen**: haria falta desactivar esa sustitucion, decision del usuario.
+- **Ray Reconstruction en DX11:** la creacion funciona, pero la primera evaluacion se cae con `0xc0000005` en `160_E658700.bin+0xc4ff2` (DLSS-RR 310.9.16): puntero nulo dentro de `NGXCubinD3D11::MarkBufferResourceAsAccessWrittenD3D11`. Pasa igual con el G-buffer real del demo (`OPTISCALER_DEMO_DLSSD_GUIDES=1`), y **tambien en un programa minimo con el SDK oficial, sin add-on, ReShade ni demo**, en seis configuraciones; DLSS-SR funciona en ese programa. Prueba: `..\E1.14-downloads\ngx-dx11-minimal-test\RESULT.txt`. Solo se probo esta version, este driver (`_nvngx.dll` 32.0.16.2147), esta GPU y con la sustitucion de DLSS-RR del driver activada (`0x10E41E02=1`, preset "Latest"): el modulo que se cae es el que carga el driver desde `ProgramData`, no la `nvngx_dlssd.dll` entregada, que no se ha probado sola.
+- **Bloqueo:** el add-on rechaza `dlssd` antes de llamar a NGX (`dlssd_dx11_blocked`) y el demo sigue hasta el final. `OPTISCALER_ADDON_DLSSD_DX11_FORCE=1` (`-AddonDlssdForce`) lo quita para probar versiones futuras. Forzado y sin los datos del G-buffer, da `missing_dlssd_inputs` sin llamar a NGX (`144018`); forzado y con ellos, se cae (`144052`).
+
+| Comprobacion | Resultado |
+|---|---|
+| Regresion `regression-20261223-144601.md` | ciclo y 7 selectores PASS; suite `144749` 18/18; golden `strict_diff=0` |
+| `ngx-observe` `145325`, `hud-observe` `145345`, `core-init` `145404`, `upscale-create` `145422` | PASS |
+| Suite con `-AddonUpscaleActive` `145627` | 18/18; golden `strict_diff=26`: solo recuentos de muestras, una menos en cada recuento que difiere (28 en vez de 29, o 27 en vez de 28), en 3 casos: `objects-dlss-camera`, `frame-correlation`, `all-target-bindings` |
+| Mutaciones / replay de `095507` | 225/225, controles 19/19, colgadas 0 / PASS |
+| Esquema / higiene | `SCHEMA_OK` en 25 corridas / `HYGIENE_OK files=16` |
+| Proxy (`/p:OptiScalerFrontend=Proxy`) | compila (`e65f31df...`) |
+
+- **Caidas conservadas:** `131149` (orden de cierre de NGX, arreglada); `131755`, las de la ronda 2 (13:55-14:35) y `144052` (Ray Reconstruction).
+- **Lectura:** mecanica completa + manual de lo destacado, cada corrida frente a una buena del mismo caso.
+- **Limites:** una escena y una resolucion de entrada y salida; `dlssd` nunca ha dado imagen, asi que sus comprobaciones de contenido y calidad no se han ejercido; no se ha probado un juego que apague NGX y lo vuelva a iniciar (si ademas recarga `_nvngx.dll`, el add-on podria quedarse con punteros viejos); `OnHostNgxShutdown` no captura excepciones de C++, por endurecer al empezar E1.14b; la especular del demo es F0 y no la que pide la guia de NVIDIA.
+
+## Previsto: E1.14 y E1.15 (2026-12-21) ⚙️ (sin ejecutar, salvo E1.14-prep y E1.14a)
 
 - **E1.13 (cierre):** ejecutada; ver la seccion "E1.13 - Cierre" (evidencia, criterios y lo que queda pendiente).
-- **E1.14:** todas las variantes de XeSS, DLSS, FSR y FG; una corrida limpia por variante (propuesta por el usuario; detalle de Opus 5.6). Partes: **E1.14-prep** (respaldo de V3 y lector de logs con menos RAM; hecha, ver "E1.14-prep - Cierre"); pendientes: **E1.14a** (backends nativos DX11), **E1.14b** (puente DX11 a DX12, con FG), **E1.14c** (puente DX11 a Vulkan, con FG), **E1.14d** (cambio en caliente). Traspaso vigente: T4c. **Regla del usuario (2026-12-23):** se prueban todas las variantes de upscalers y FG, y las que fallen se intentan arreglar antes de darlas por imposibles (plan, E1.14). Sus tablas 2 (en frio) y 3 (en caliente) van al final de este archivo; la tabla 1 es la de E1.11b.
+- **E1.14:** todas las variantes de XeSS, DLSS, FSR y FG; una corrida limpia por variante (propuesta por el usuario; detalle de Opus 5.6). Partes: **E1.14-prep** (respaldo de V3 y lector de logs con menos RAM; hecha, ver "E1.14-prep - Cierre"); **E1.14a** (backends nativos DX11; hecha, ver "E1.14a - Backends nativos DX11"); pendientes: **E1.14b** (puente DX11 a DX12, con FG), **E1.14c** (puente DX11 a Vulkan, con FG), **E1.14d** (cambio en caliente). Traspaso vigente: T4d, retomado con P4e. **Regla del usuario (2026-12-23):** se prueban todas las variantes de upscalers y FG, y las que fallen se intentan arreglar antes de darlas por imposibles (plan, E1.14). Sus tablas 2 (en frio) y 3 (en caliente) van al final de este archivo; la tabla 1 es la de E1.11b.
   - "Autor de cada píxel" (idea del usuario, aprobada el 2026-12-22; redactada por Opus 5.6): **hecho**, ver la sección "E1.14-prep".
 - **E1.14e** (pedida por el usuario el 2026-12-23; redactada por Opus 5.6; va despues de E1.14d; alcance por ensenar al usuario antes de programar)**:** salida visible, panel en ReShade y eleccion de upscaler/FG en el add-on. Detalle: plan, E1.14e.
 - **E1.15** (propuesta por el usuario; detalle de Opus 5.6; pendiente)**:** puentes x64 por API de juego (DX9, DX10, DX11, DX12, Vulkan) y DX9-DX12 hacia Vulkan. Mide compatibilidad; el rendimiento se compara al final del proyecto (paso 7 "Comparar").

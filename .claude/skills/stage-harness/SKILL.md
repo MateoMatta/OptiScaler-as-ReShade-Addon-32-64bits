@@ -31,7 +31,7 @@ by walking up from their own location, so they work from this repo checkout wher
 
 ## Sub-stages and lessons (2026-12-21)
 
-- Current order: E1.13 (closed 2026-12-22) -> E1.14-prep (closed 2026-12-23) -> E1.14a, b, c, d (all upscalers + FG) -> E1.14e (usable add-on) -> E1.15 (x64 bridges per game API, last of
+- Current order: E1.13 (closed 2026-12-22) -> E1.14-prep (closed 2026-12-23) -> E1.14a (closed 2026-12-23) -> E1.14b, c, d (all upscalers + FG) -> E1.14e (usable add-on) -> E1.15 (x64 bridges per game API, last of
   Stage 1) -> Stage 2 (x86; its plan is renewed first in a docs-only session, STAGE2_HANDOFF-NEXT_STEPS.md). Checks and scope: ARCHITECTURE_PLAN.md section 6. DX9/DX10/DX12/Vulkan/FG are allowed only inside E1.14/E1.15.
 - Add-on selectors that Invoke-StageRegression does NOT run (launch them apart, one at a time): -AddonNgxObserveOnly, -AddonHudObserveOnly,
   -AddonCoreInitOnly, -AddonUpscaleCreateOnly (needs -SecondsPerCase 120), -AddonUpscaleEvalOnly, and the suite with -AddonUpscaleActive.

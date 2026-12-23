@@ -30,6 +30,12 @@ bool IsEnabled();
 using AfterEvaluateFn = void (*)(ID3D11DeviceContext* context, NVSDK_NGX_Parameter* params, uint64_t frame, int originalResult);
 void SetAfterEvaluate(AfterEvaluateFn callback);
 
+// E1.14a: set before the hooks are installed by a consumer that holds its own objects inside the HOST's NGX (add-on DLSS /
+// DLSSD). TryInstall then also detours NVSDK_NGX_D3D11_Shutdown / Shutdown1 of the same module and calls it BEFORE the original,
+// on the host's thread, while NGX is still alive.
+using BeforeHostShutdownFn = void (*)();
+void SetBeforeHostShutdown(BeforeHostShutdownFn callback);
+
 // Readback helpers shared with AddonUpscaleEval. MapStaging: CopyResource to a new staging texture + Map READ (caller Unmaps).
 float HalfToFloat(uint16_t value);
 bool MapStaging(ID3D11DeviceContext* context, ID3D11Resource* resource, ID3D11Texture2D** staging, D3D11_TEXTURE2D_DESC& desc,

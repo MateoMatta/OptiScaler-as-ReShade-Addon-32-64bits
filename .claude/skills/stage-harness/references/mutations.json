@@ -15,7 +15,10 @@
  "ldr": {"run": "run-20261221-193236", "selector": "-SceneJitterOnly -SceneCoverageCapture -AddonUpscaleActive", "case": "scene-jitter"},
  "life-resize": {"run": "run-20261222-020920", "selector": "-AddonLifecycleOnly", "case": "resource-resize-dlss"},
  "life-multi": {"run": "run-20261222-020920", "selector": "-AddonLifecycleOnly", "case": "multi-swapchain"},
- "life-late": {"run": "run-20261222-020920", "selector": "-AddonLifecycleOnly", "case": "late-addon-resource"}
+ "life-late": {"run": "run-20261222-020920", "selector": "-AddonLifecycleOnly", "case": "late-addon-resource"},
+    "upsel-dlssd-blocked": {"run": "run-20261223-143957", "selector": "-AddonUpscaleEvalOnly -AddonUpscaler dlssd", "case": "upscale-eval", "controlExpect": "FAIL", "controlReason": "dlssd is refused on DX11 \\(dlssd_dx11_blocked\\)"},
+    "upsel-dlss": {"run": "run-20261223-132120", "selector": "-AddonUpscaleEvalOnly -AddonUpscaler dlss", "case": "upscale-eval"},
+    "upsel-dlss-j": {"run": "run-20261223-132143", "selector": "-AddonUpscaleEvalOnly -AddonUpscaler dlss -AddonDlssPreset J", "case": "upscale-eval"}
 },
 "mutations": [
  {"id": "cycle-drop-trace-end", "baseline": "cycle", "mutation": "DeleteLines", "pattern": "event=trace_end", "noTraceEndFix": true},
@@ -231,6 +234,19 @@
   {"id": "life-trace-frame-count", "baseline": "life-multi", "mutation": "ReplaceText", "traceGlob": "TemporalInputs_*.log", "pattern": "frame=\\d+( event=trace_end )", "replacement": "frame=9999${1}"},
   {"id": "life-second-device-result", "baseline": "life-multi", "mutation": "ReplaceText", "traceGlob": "TemporalInputs_*.log", "pattern": "(event=second_device_result status=)pass", "replacement": "${1}fail"},
   {"id": "life-second-device-unseen", "baseline": "life-multi", "mutation": "DeleteLines", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "event=init_device device=0000021D8AE35818 "},
-  {"id": "life-feature-created-again", "baseline": "life-resize", "mutation": "DeleteLines", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "event=addon_upscale_eval_create result=ok .*800x450"}
+  {"id": "life-feature-created-again", "baseline": "life-resize", "mutation": "DeleteLines", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "event=addon_upscale_eval_create result=ok .*800x450"},
+  {"id": "upsel-wrong-actual", "baseline": "upsel-dlss", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_upscale_backend frame=1 requested=dlss actual=)dlss", "replacement": "${1}fsr22"},
+  {"id": "upsel-requested-not-actual", "baseline": "upsel-dlss", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_upscale_backend frame=1 requested=)dlss", "replacement": "${1}fsr22"},
+  {"id": "upsel-missing-backend-line", "baseline": "upsel-dlss", "mutation": "DeleteLines", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "event=addon_upscale_backend frame=360 "},
+  {"id": "upsel-version-differs", "baseline": "upsel-dlss", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_upscale_backend frame=360 .*? version=)310\\.9\\.16", "replacement": "${1}310.9.15"},
+  {"id": "upsel-version-zero", "baseline": "upsel-dlss", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_upscale_backend .*? version=)\\d+\\.\\d+\\.\\d+", "replacement": "${1}0.0.0"},
+  {"id": "upsel-module", "baseline": "upsel-dlss", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_upscale_backend .*? module=)\\S+", "replacement": "${1}OptiScaler.addon64"},
+  {"id": "upsel-dlss-margin", "baseline": "upsel-dlss", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_upscale result=ok frame=120 .*? dlss_mad=)[0-9.]+", "replacement": "${1}0.001900"},
+  {"id": "upsel-sample-backend", "baseline": "upsel-dlss", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_upscale result=ok frame=240 backend=)dlss", "replacement": "${1}fsr22"},
+  {"id": "upsel-release-reason", "baseline": "upsel-dlss", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_upscale_release reason=)host_ngx_shutdown", "replacement": "${1}destroy_swapchain"},
+  {"id": "upsel-preset", "baseline": "upsel-dlss-j", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_upscale_backend frame=1 .*? preset=)J", "replacement": "${1}K"},
+  {"id": "upsel-guides-without-dlssd", "baseline": "upsel-dlss", "mutation": "ReplaceText", "traceGlob": "OptiScaler-ReShade_*.log", "pattern": "(event=addon_upscale_eval_mode )", "replacement": "event=addon_upscale_dlssd_guides frame=1 ${1}"},
+  {"id": "upsel-dlssd-block-removed", "mutation": "DeleteLines", "pattern": "reason=dlssd_dx11_blocked", "reason": "saw 0 refusal\\(s\\), 0 error line", "baseline": "upsel-dlssd-blocked", "traceGlob": "OptiScaler-ReShade_*.log"},
+  {"id": "upsel-dlssd-block-replaced", "mutation": "ReplaceText", "pattern": "(stage=inputs reason=)dlssd_dx11_blocked", "replacement": "${1}missing_dlssd_inputs", "reason": "saw 0 refusal\\(s\\), 1 error line\\(s\\).*missing_dlssd_inputs", "baseline": "upsel-dlssd-blocked", "traceGlob": "OptiScaler-ReShade_*.log"}
  ]
 }

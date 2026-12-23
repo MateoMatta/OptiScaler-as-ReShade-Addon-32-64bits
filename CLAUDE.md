@@ -8,7 +8,7 @@
 - **Evidencia inmutable:** `.\harness-runs\run-*\results\`
 - **Sincronización de documentos (pedido del usuario, 2026-12-21):** en cuanto el usuario mencione una etapa o sub-etapa nueva o un cambio, anótalo en ese momento como **propuesta**, en una subtarea paralela y sin esperar a cerrar la sub-etapa en curso, en todos los documentos de la lista de `ARCHITECTURE_PLAN.md`, sección 9. Al final de cada Etapa se rectifican todas. Cada cambio indica quién lo propuso (usuario, o modelo con versión: Fable x.y, Opus x.y, Sonnet x.y). Los prompts de traspaso, dado y recibido, se guardan literales en esa sección y en el `STAGE*_HANDOFF`.
 - **Ramas (regla del usuario, 2026-12-22):** cada etapa trabaja en una rama con el mismo nombre en la app y en el demo. Actual: `1_Add-on_nativo_x64`. Siguiente: `2_Puente_IPC_x86-x64` (README, HOW TO IV). No se hacen commits en el `main` del demo.
-- **Traspaso entre sesiones:** al empezar una sesión lee el `STAGE*_HANDOFF-NEXT_STEPS.md` más reciente (una sesión por Etapa; traspaso en archivo al final, no `/compact`).
+- **Traspaso entre sesiones:** al empezar una sesión lee el `STAGE*_HANDOFF-NEXT_STEPS.md` más reciente (una sesión por Etapa; traspaso en archivo al final, no `/compact`). Todo traspaso lleva una tabla "Dónde leer | Datos" (aprobada por el usuario, 2026-12-23): números de línea solo para archivos que no cambian (conversaciones exportadas); título de sección para los vivos (plan, mapa, traspaso). La tabla no sustituye a lo imprescindible, que va escrito en el traspaso.
 
 ## Orquestación (`mrtooher/fable-mode` `skills-v6.6`)
 - Usa exclusivamente las skills `fable-mode`, `fable-opus`, `fable-sonnet`, `double-check` y `execution-guardrails`.

@@ -19,6 +19,8 @@
 
 #include <inputs/NVNGX_DLSS.h>
 #include <upscalers/IFeature.h>
+#include <proxies/Nvngx_Proxy.h>
+#include <proxies/XeSS_Proxy.h>
 #include <proxies/KernelBase_Proxy.h>
 #include <proxies/Kernel32_Proxy.h>
 #include <proxies/Ntdll_Proxy.h>
@@ -174,7 +176,7 @@ void Finish(ID3D11DeviceContext* context)
 
     if (_ngxStarted)
     {
-        NVSDK_NGX_D3D11_Shutdown();
+        AddonUpscaler::StopNgxLayer();
         _ngxStarted = false;
     }
     const unsigned hooksAfter = AddonCoreInit::HooksChangedSinceBaseline();
@@ -201,9 +203,104 @@ void Finish(ID3D11DeviceContext* context)
 }
 } // namespace
 
+namespace
+{
+AddonUpscaler::BackendRequest ReadRequest()
+{
+    AddonUpscaler::BackendRequest request { Upscaler::FSR22 };
+    wchar_t text[16] {};
+    DWORD size = GetEnvironmentVariableW(L"OPTISCALER_ADDON_UPSCALER", text, _countof(text));
+    if (size != 0)
+    {
+        request.fromEnv = true;
+        const std::wstring name = size < _countof(text) ? text : L"";
+        if (name == L"fsr22")
+            request.upscaler = Upscaler::FSR22;
+        else if (name == L"fsr31")
+            request.upscaler = Upscaler::FSR31;
+        else if (name == L"dlss")
+            request.upscaler = Upscaler::DLSS;
+        else if (name == L"dlssd")
+            request.upscaler = Upscaler::DLSSD;
+        else if (name == L"xess")
+            request.upscaler = Upscaler::XeSS;
+        else
+            request.error = "invalid_backend";
+    }
+    size = GetEnvironmentVariableW(L"OPTISCALER_ADDON_DLSS_PRESET", text, _countof(text));
+    if (size != 0)
+    {
+        if (size == 1 && text[0] >= L'A' && text[0] <= L'O')
+            request.preset = static_cast<unsigned>(text[0] - L'A') + 1; // NVSDK_NGX_DLSS_Hint_Render_Preset_A == 1
+        else
+            request.error = "invalid_preset";
+    }
+    request.dlssdDx11Force =
+        GetEnvironmentVariableW(L"OPTISCALER_ADDON_DLSSD_DX11_FORCE", text, _countof(text)) == 1 && text[0] == L'1';
+    return request;
+}
+
+std::filesystem::path ModuleFile(HMODULE module)
+{
+    wchar_t path[MAX_PATH] {};
+    const DWORD length = module != nullptr ? GetModuleFileNameW(module, path, MAX_PATH) : 0;
+    return length != 0 && length < MAX_PATH ? std::filesystem::path(path) : std::filesystem::path();
+}
+} // namespace
+
 namespace AddonUpscaler
 {
-int StartNgxLayer(ID3D11Device* device)
+const BackendRequest& Request()
+{
+    static const BackendRequest request = ReadRequest();
+    return request;
+}
+
+std::string BackendModule(Upscaler backend)
+{
+    std::string names;
+    const auto add = [&names](const std::filesystem::path& file) {
+        if (!file.empty())
+            names += (names.empty() ? "" : "+") + wstring_to_string(file.filename().wstring());
+    };
+    if (backend == Upscaler::XeSS)
+        add(ModuleFile(XeSSProxy::ModuleDx11()));
+    else if (backend == Upscaler::DLSS || backend == Upscaler::DLSSD)
+    {
+        // The snippet is loaded by the driver's NGX, not by us: every loaded module of that snippet is reported (an OTA
+        // snippet lives under ...\NGX\models\<feature>\ with another file name).
+        const wchar_t* file = backend == Upscaler::DLSS ? L"nvngx_dlss.dll" : L"nvngx_dlssd.dll";
+        const wchar_t* models =
+            backend == Upscaler::DLSS ? L"\\ngx\\models\\dlss\\" : L"\\ngx\\models\\dlssd\\";
+        HMODULE modules[1024] {};
+        DWORD bytes = 0;
+        if (EnumProcessModules(GetCurrentProcess(), modules, sizeof(modules), &bytes))
+        {
+            const size_t count = (std::min)(static_cast<size_t>(bytes / sizeof(HMODULE)), static_cast<size_t>(_countof(modules)));
+            for (size_t i = 0; i < count; ++i)
+            {
+                const std::filesystem::path path = ModuleFile(modules[i]);
+                std::wstring lower = path.wstring();
+                CharLowerBuffW(lower.data(), static_cast<DWORD>(lower.size()));
+                if (_wcsicmp(path.filename().c_str(), file) == 0 || lower.find(models) != std::wstring::npos)
+                    add(path);
+            }
+        }
+    }
+    else
+        add(ModuleFile(dllModule)); // FSR 2.2 / FSR 3.1 native DX11: static libraries of the add-on
+    return names.empty() ? "none" : names;
+}
+
+void StopNgxLayer()
+{
+    // NGX belongs to the host: with the flag set, NVSDK_NGX_D3D11_Shutdown would call the driver's shutdown.
+    if (NVNGXProxy::IsDx11Inited())
+        NVNGXProxy::SetDx11Inited(false);
+    NVSDK_NGX_D3D11_Shutdown();
+}
+
+int StartNgxLayer(ID3D11Device* device, Upscaler backend)
 {
     // Pointer resolution only (GetProcAddress); the proxy DllMain that normally runs them is not part of the add-on frontend.
     KernelBaseProxy::Init();
@@ -212,16 +309,51 @@ int StartNgxLayer(ID3D11Device* device)
     DxgiProxy::Init();
 
     Config* config = Config::Instance();
-    config->DLSSEnabled.set_volatile_value(false);
-    config->Dx11Upscaler.set_volatile_value(Upscaler::FSR22);
+    const bool ngx = backend == Upscaler::DLSS || backend == Upscaler::DLSSD;
+    config->DLSSEnabled.set_volatile_value(ngx);
+    config->Dx11Upscaler.set_volatile_value(backend == Upscaler::DLSSD ? Upscaler::FSR22 : backend);
     config->OverlayMenu.set_volatile_value(true);
 
     wchar_t modulePath[MAX_PATH] {};
     GetModuleFileNameW(dllModule, modulePath, MAX_PATH);
-    const std::wstring dataPath = std::filesystem::path(modulePath).parent_path().wstring();
+    const std::filesystem::path addonDir = std::filesystem::path(modulePath).parent_path();
+    const std::wstring dataPath = addonDir.wstring();
+
+    // Only the proxy's init sets these: the core throws on an empty MainDllPath, and without the snippet paths the provider
+    // silently creates FSR 2.2 instead of DLSS / DLSSD.
+    config->MainDllPath.set_volatile_value((addonDir / L"OptiScaler").wstring());
+    const auto snippet = [&addonDir](const wchar_t* name, std::optional<std::wstring>& out) {
+        for (const auto& folder : { Util::ExePath().parent_path(), addonDir / L"OptiScaler" })
+        {
+            std::error_code ec;
+            if (std::filesystem::exists(folder / name, ec))
+            {
+                out = (folder / name).wstring();
+                return;
+            }
+        }
+    };
+    snippet(L"nvngx_dlss.dll", State::Instance().NVNGX_DLSS_Path);
+    snippet(L"nvngx_dlssd.dll", State::Instance().NVNGX_DLSSD_Path);
+
+    if (ngx)
+    {
+        const HMODULE hostNgx = GetModuleHandleW(L"_nvngx.dll");
+        if (hostNgx == nullptr)
+            return static_cast<int>(NVSDK_NGX_Result_FAIL_NotInitialized);
+        NVNGXProxy::InitNVNGX(hostNgx);
+        NVNGXProxy::SetDx11Inited(true);
+        if (backend == Upscaler::DLSS && Request().preset != 0)
+        {
+            config->RenderPresetOverride.set_volatile_value(true);
+            config->RenderPresetForAll.set_volatile_value(Request().preset);
+        }
+    }
 
     const NVSDK_NGX_Result init = NVNGXDx11InputInit("OptiScalerAddon", NVSDK_NGX_ENGINE_TYPE_CUSTOM, "1.0", dataPath.c_str(),
                                                      device, nullptr, NVSDK_NGX_Version_API);
+    if (init != NVSDK_NGX_Result_Success && ngx)
+        NVNGXProxy::SetDx11Inited(false);
     return static_cast<int>(init);
 }
 
@@ -263,7 +395,7 @@ void OnPresent(uint64_t nativeDevice, uint64_t nativeContext, uint64_t presentCo
     {
         _hooksBefore = AddonCoreInit::HooksChangedSinceBaseline();
 
-        const int init = StartNgxLayer(device);
+        const int init = StartNgxLayer(device, Upscaler::FSR22); // the create probe is FSR 2.2 only
         _log("event=addon_upscale_route route=ngx_in_process init=NVNGXDx11InputInit init_result=%d dlss_enabled=0 upscaler=fsr22 "
              "overlay_menu=1 hooks_before=%u render=%ux%u display=%ux%u size_source=c1_constant",
              init, _hooksBefore, kRenderWidth, kRenderHeight, kOutWidth, kOutHeight);
@@ -332,7 +464,7 @@ void Shutdown()
     }
     if (_ngxStarted)
     {
-        NVSDK_NGX_D3D11_Shutdown();
+        StopNgxLayer();
         _ngxStarted = false;
     }
     _enabled = false;

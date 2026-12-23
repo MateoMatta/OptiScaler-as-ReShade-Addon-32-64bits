@@ -275,14 +275,14 @@ Tamaños: S ≈ un worker corto; M ≈ un worker completo; L ≈ partir en dos s
 | E1.12 | Refactor incremental de `TD.cpp` y V2 | M | Cualquiera tras E1.2 | cerrada, división parcial (`d13b5ee` / `92e8c9db`) | — |
 | E1.13 | Cierre: suite completa, `MAPA` actualizado, lista de traspaso a la Etapa 2 | S | E1.1-E1.12 | cerrada (ver `git log`, mensaje "E1.13") | T3b aplicado |
 | E1.14-prep | Respaldo de V3, lector de logs con menos RAM y "autor de cada píxel" | S | E1.13 | cerrada el 2026-12-23 | T4c aplicado |
-| E1.14a | Todas las variantes con backend nativo DX11 | M | E1.14-prep | pendiente | — |
+| E1.14a | Todas las variantes con backend nativo DX11 | M | E1.14-prep | cerrada 2026-12-23 (XeSS y Ray Reconstruction no pueden en DX11 aquí; presets sin comprobar) | `MAPA`, "E1.14a" |
 | E1.14b | Puente DX11→DX12: upscalers DX12 y FG DX12 | L | E1.14a | pendiente | — |
 | E1.14c | Puente DX11→Vulkan: upscalers y FG Vulkan | L | E1.14a | pendiente | — |
 | E1.14d | Cambio de variante en caliente | S | E1.14a-c | pendiente | — |
 | E1.14e | Add-on utilizable: salida visible, panel en ReShade y elección de upscaler/FG | L (partir) | E1.14a-d | **propuesta** (2026-12-23) | — |
 | E1.15 | Puentes x64 por API de juego (DX9, DX10, DX11, DX12, Vulkan) y DX9-DX12→Vulkan. **Última de la Etapa 1** | L (partir) | E1.14d | pendiente | — |
 
-**Estado (2026-12-23):** E1.1-E1.13 cerradas el 2026-12-22 (evidencia y límites en `MAPA`). E1.14-prep cerrada el 2026-12-23; siguen E1.14a-e y E1.15. Los commits de cada sub-etapa están en `git log` de cada repo.
+**Estado (2026-12-23):** E1.1-E1.13 cerradas el 2026-12-22 (evidencia y límites en `MAPA`). E1.14-prep y E1.14a cerradas el 2026-12-23; siguen E1.14b-e y E1.15. Los commits de cada sub-etapa están en `git log` de cada repo.
 
 ### E1.1 — Harness que no se cuelga en silencio y staging ligero
 
@@ -638,7 +638,7 @@ Idea del usuario (2026-12-21); redactado por Opus 5.6. Estados, en orden:
 | T4 | `ef7e7b56` → sesión nueva | E1.14 y E1.15 | P4 | aplicado en parte; continuó en T4b y T4c |
 | T4b | `3519c0b0` → `d8bbd1dc` | terminar E1.14-prep y seguir hasta E1.15 | P4b | aplicado en parte (E1.14-prep, falta el cierre); el resto pasó a T4c |
 | T4c | `d8bbd1dc` → `d7d88c35` | cerrar E1.14-prep y seguir hasta E1.15 | P4c | aplicado: E1.14-prep cerrada; sigue E1.14a |
-| T4d | `d7d88c35` → sesión nueva | E1.14a y seguir hasta E1.15 | P4d | generado |
+| T4d | `d7d88c35` → `42aee7cd` | E1.14a y seguir hasta E1.15 | P4d | recibido; pausa para desactivar herramientas MCP, se retoma con P4e |
 | T5 | `ef7e7b56` → sesión de la Etapa 2 | Etapa 2 (S2.0 en adelante) | P5 | sustituido por T6 el 2026-12-22, sin llegar a usarse |
 | T6 | `ef7e7b56` → sesión de planificación con Fable | viabilidad de las formas A a E, y plan y contrato de la Etapa 2, sin código | P6b (sustituye a P6) | listo |
 | T7 | sesión de Fable → sesión que implemente | Etapa 2 (S2.0 en adelante) | P7 | por generar |
@@ -752,6 +752,12 @@ Sesión "Etapa 1 (cierre de E1.14-prep y E1.14a en adelante)". Lee CLAUDE.md, tu
 Sesión "Etapa 1 (E1.14a en adelante)". Lee CLAUDE.md, tu memoria (incluida where-to-read-session-3519c0b0) y STAGE1_HANDOFF-NEXT_STEPS.md, empezando por "Estado en vivo", y la E1.14 en la sección 6 de ARCHITECTURE_PLAN.md. E1.14-prep está cerrada y subida: no la repitas. Usa fable-mode v6.6 (workers y verificadores Sonnet, nunca Haiku) y la skill .claude\skills\stage-harness. Primero comprueba que los dos repos estén limpios y sincronizados en la rama 1_Add-on_nativo_x64 y que no queden procesos colgados. Después haz E1.14a: que el add-on pueda elegir cualquier backend nativo de DX11, con una corrida limpia por variante, comprobando siempre el backend que corrió de verdad e intentando arreglar las que fallen (incluido el XeSS nativo) antes de darlas por imposibles. Cierra la sub-etapa con logs por script, higiene, double-check, mapa y commit/push con el comando III, mostrándomelo. Luego sigue con b, c, d, E1.14e y E1.15; antes de programar E1.14e, enséñame el alcance. Ahorra contexto: salidas largas a un archivo y muestra solo recuentos y lo que destaque; si el contexto pasa del 75 %, prepara el traspaso.
 ```
 
+**P4e** — escrito en `42aee7cd` (Opus 5.6), para volver tras desactivar las herramientas MCP.
+
+```text
+Continúa la sesión `42aee7cd` de la Etapa 1. Lee CLAUDE.md, tu memoria y STAGE1_HANDOFF-NEXT_STEPS.md, empezando por "Al volver". Ya he desactivado claude-artifacts, Claude Docs y context7. Primero descarga y comprueba los ejemplos DX9/DX10 en E1.15-downloads y después haz E1.14a, con las reglas del prompt P4d y los cambios de docs sin commit que se indican ahí.
+```
+
 ### Ramas por etapa (regla del usuario, 2026-12-22)
 
 Cada etapa trabaja en una rama con el **mismo nombre** en la app y en el demo.
@@ -847,4 +853,7 @@ Cada cambio dice **quién lo propuso** (usuario o modelo con versión) y **quié
 - 2026-12-23 (pedido por el usuario, redactado por Opus 5.6): añadida E1.14e como **propuesta** (salida visible, panel y elección de upscaler/FG en el propio add-on). Falta que el usuario apruebe el alcance y la posición.
 - 2026-12-23 (decidido por el usuario): E1.14e va después de E1.14d. Pausa a mitad de E1.14-prep: traspaso T4b.
 - 2026-12-23 (pedido por el usuario, redactado por Opus 5.6): en E1.14a-d, probar todas las variantes de upscalers y FG e intentar arreglar las que fallen antes de darlas por imposibles.
+- 2026-12-23 (Opus 5.6): E1.14a cerrada. Funcionan FSR 2.2.1, FSR 3.1.2 y DLSS 310.9.16. XeSS DX11 exige hardware Intel. Ray Reconstruction en DX11 se cae en la DLL de NVIDIA, también sin el add-on: queda bloqueada, con interruptor para volver a probarla. Ambas se prueban por DX12 en E1.14b. Los presets de DLSS se piden, pero no cambian la imagen; causa probable, sin comprobar: el perfil global del driver.
 - 2026-12-23 (usuario; redactado por Opus 5.6): E1.14a empieza en una sesión nueva (T4d). Lista de Steam revisada para E1.15.
+- 2026-12-23 (usuario; redactado por Opus 5.6): tabla "Dónde leer" en todos los traspasos; ejemplos DX9/DX10 de `marselas` y NVIDIA SDK 10.5 aprobados para descargar en `E1.15-downloads`.
+- 2026-12-23 (Opus 5.6): descargas hechas y comprobadas. Un ejemplo DX9 y tres DX10 de `marselas` funcionan en x64; los exes de NVIDIA son x86. Detalle: `STAGE1_HANDOFF-NEXT_STEPS.md`, "Al volver".

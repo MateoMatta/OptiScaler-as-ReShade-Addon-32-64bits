@@ -14,12 +14,16 @@ param(
     # bin\ or from the staged app folder: omitting nvngx_dlss.dll from the staged folder was tried and does NOT disable DLSS
     # (NGX is still found), see E1.2 report.
     [switch]$DiagnosticHideDlss,
+    # E1.14a: folder whose tree is copied OVER the staged app folder (for example another nvngx_dlssd.dll next to the demo exe).
+    # Name, version and SHA256 of every file are logged (STAGE_OVERLAY). The source and bin\ are never written.
+    [string]$StageOverlay = '',
     # E1.1: watchdog. Default 90 min (a 17-case suite takes ~25 min). -TimeoutSeconds (>0) overrides it, for tests.
     [ValidateRange(1, 1440)][int]$TimeoutMinutes = 90,
     [ValidateRange(0, 86400)][int]$TimeoutSeconds = 0
 )
 
 $ErrorActionPreference = "Stop"
+if ($StageOverlay -and -not (Test-Path -LiteralPath $StageOverlay -PathType Container)) { throw "StageOverlay folder not found: $StageOverlay" }
 
 # --- RUTAS FIJAS DEL REPOSITORIO Y SUBMODULO ---
 $OptiRepo        = $PSScriptRoot
@@ -244,6 +248,22 @@ if (-not $StagedExe) {
         $StagedExe = Join-Path $AppStageDir "ngx_dlss_demo.exe"
     }
     Write-Warning "No hay build CMake del demo en $DemoBuildDir; usando binario commiteado $StagedExe"
+}
+
+if ($StageOverlay) {
+    $overlayRoot = (Resolve-Path -LiteralPath $StageOverlay).Path.TrimEnd("\")
+    $overlayFiles = @(Get-ChildItem -LiteralPath $overlayRoot -Recurse -File)
+    if ($overlayFiles.Count -eq 0) { throw "StageOverlay folder is empty: $overlayRoot" }
+    foreach ($f in $overlayFiles) {
+        $rel = $f.FullName.Substring($overlayRoot.Length + 1)
+        $dest = Join-Path $AppStageDir $rel
+        $destDir = Split-Path -Parent $dest
+        if (-not (Test-Path -LiteralPath $destDir -PathType Container)) { New-Item -ItemType Directory -Force -Path $destDir | Out-Null }
+        Copy-StageFile -Source $f.FullName -Destination $dest   # removes the destination first: never writes through a hard link
+        $version = [string]$f.VersionInfo.FileVersion
+        if (-not $version) { $version = 'none' }
+        Write-RunLine "STAGE_OVERLAY file=$rel version=$($version.Replace(' ', '')) sha256=$((Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash) bytes=$($f.Length) source=$($f.FullName)"
+    }
 }
 
 $StageLogical = (Get-ChildItem -LiteralPath $AppStageDir -Recurse -File | Measure-Object Length -Sum).Sum

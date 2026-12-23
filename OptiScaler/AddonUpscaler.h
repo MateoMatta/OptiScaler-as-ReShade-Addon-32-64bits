@@ -13,17 +13,40 @@
 // cycle per present after a warm-up, 100 cycles, then one negative control (output size 0x0 must give result=error).
 #if defined(OPTISCALER_RESHADE_ADDON)
 #include <cstdint>
+#include <string>
 
 struct ID3D11Device;
+enum class Upscaler;
 
 namespace AddonUpscaler
 {
 // Printf-style event logger of the add-on (LogAddonEvent in dllmain.cpp).
 using LogFn = void (*)(const char* format, ...);
 
-// Shared with AddonUpscaleEval (E1.11b): proxy pointer resolution, volatile overrides (DLSSEnabled=false, Dx11Upscaler=FSR22,
-// OverlayMenu=true) and NVNGXDx11InputInit on the given device. Returns the NVSDK_NGX_Result of the init as int.
-int StartNgxLayer(ID3D11Device* device);
+// E1.14a: native DX11 backend of the E1.11b evaluation, OPTISCALER_ADDON_UPSCALER = fsr22 | fsr31 | dlss | dlssd | xess, and
+// DLSS preset OPTISCALER_ADDON_DLSS_PRESET = A..O (0 = unset). Both are read once. error != nullptr: unknown value.
+// dlssdDx11Force (OPTISCALER_ADDON_DLSSD_DX11_FORCE=1) lifts the refusal of dlssd on the native DX11 route.
+struct BackendRequest
+{
+    Upscaler upscaler;
+    bool fromEnv = false;
+    unsigned preset = 0;
+    bool dlssdDx11Force = false;
+    const char* error = nullptr;
+};
+const BackendRequest& Request();
+
+// Shared with AddonUpscaleEval (E1.11b): proxy pointer resolution, volatile overrides (DLSSEnabled, Dx11Upscaler, OverlayMenu=true,
+// MainDllPath) and NVNGXDx11InputInit on the given device. DLSS / DLSSD adopt the host's already initialised NGX (_nvngx.dll),
+// they never initialise or shut it down. Returns the NVSDK_NGX_Result of the init as int.
+int StartNgxLayer(ID3D11Device* device, Upscaler backend);
+
+// Undoes StartNgxLayer (hands NGX back to the host first). Features and parameters must be released before.
+void StopNgxLayer();
+
+// File name of the loaded module that implements the backend ("none" when it is not loaded). FSR 2.2 / 3.1 are linked into
+// the add-on itself.
+std::string BackendModule(Upscaler backend);
 
 // Reads the environment variable. Returns true when enabled (the core init must be active).
 bool Initialize(LogFn log);

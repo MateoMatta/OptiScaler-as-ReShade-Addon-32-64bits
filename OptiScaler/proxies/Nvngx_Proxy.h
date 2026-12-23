@@ -148,6 +148,12 @@ Hooked_Vulkan_GetFeatureRequirements(const VkInstance Instance, const VkPhysical
 
 inline void HookNgxApi(HMODULE nvngx)
 {
+#if defined(OPTISCALER_RESHADE_ADDON)
+    // The add-on installs no hooks (E1.10 rule): these only spoof DLSS support for the proxy and would stay attached to the
+    // host's _nvngx.dll after the add-on unloads.
+    return;
+#endif
+
     if (Original_D3D11_GetFeatureRequirements != nullptr || Original_D3D12_GetFeatureRequirements != nullptr)
         return;
 

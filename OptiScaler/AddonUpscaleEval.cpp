@@ -44,12 +44,22 @@ constexpr unsigned kMaxErrorLines = 8;
 constexpr unsigned kFollowSampleAfter = 30; // extra sample this many evaluates after a recreation
 constexpr double kEdgeGradient = 0.02;      // mapped luminance step (|dx|+|dy|) that makes an output pixel an edge pixel
 
+// E1.14a (D12): DLSS-RR guides in the application's NGX block, names as in NVIDIA's DLSS-RR helper
+// (nvsdk_ngx_helpers_dlssd_d3d.h). Order: diffuse albedo, specular albedo, normals with roughness in w.
+constexpr const char* kGuideKeys[3] = { "DLSS.Input.DiffuseAlbedo", "DLSS.Input.SpecularAlbedo", "GBuffer.Normals" };
+constexpr const char* kGuideBaseKeys[3] = { "DLSS.Input.DiffuseAlbedo", "DLSS.Input.SpecularAlbedo", "DLSS.Input.Normals" };
+constexpr const char* kWorldToViewKey = "WorldToViewMatrix"; // float[16], row major
+constexpr const char* kViewToClipKey = "ViewToClipMatrix";
+
 struct Inputs
 {
     ID3D11Resource* color = nullptr;
     ID3D11Resource* depth = nullptr;
     ID3D11Resource* motion = nullptr;
     ID3D11Resource* exposure = nullptr;
+    ID3D11Resource* guide[3] = {}; // DLSSD only, see kGuideKeys
+    unsigned guideBase[3][2] = {};
+    void *worldToView = nullptr, *viewToClip = nullptr;
     unsigned renderW = 0, renderH = 0;
     unsigned colorBase[2] = {}, depthBase[2] = {}, motionBase[2] = {};
     float jitterX = 0.f, jitterY = 0.f, mvScaleX = 1.f, mvScaleY = 1.f, preExposure = 1.f, frameTimeMs = 0.f;
@@ -64,6 +74,7 @@ struct Feature
     unsigned renderW = 0, renderH = 0, outW = 0, outH = 0, format = 0;
     int flags = 0;
     bool forceReset = true;
+    Upscaler requested {};
 };
 
 struct Outcome
@@ -90,6 +101,7 @@ int _createFlags = 0;
 const char* _flagsSource = "none";
 uint64_t _evaluates = 0, _succeeded = 0, _failures = 0;
 unsigned _samples = 0, _controlDone = 0, _featuresCreated = 0, _releases = 0, _errorLines = 0;
+unsigned _guidesLogged = 0; // features_created value of the last addon_upscale_dlssd_guides line
 const char* _releaseReason = "none";
 DWORD _handlesBefore = 0, _handlesAfter = 0;
 unsigned _hooks = 0;
@@ -107,6 +119,17 @@ bool _sentinelLogged = false;
 thread_local unsigned _window = 0; // > 0 while the add-on's own context work runs on this thread
 uint64_t _windows = 0, _windowBinds = 0;
 constexpr uint64_t kInjectFrame = 240;
+
+// backend= of every line comes from the live object, never from the request.
+std::string BackendName(const IFeature* feature)
+{
+    return feature != nullptr ? UpscalerToCode(feature->GetUpscalerType()) : std::string("none");
+}
+
+const char* MismatchReason(Upscaler requested)
+{
+    return requested == Upscaler::FSR22 ? "backend_not_fsr22" : "backend_mismatch";
+}
 
 void Error(const char* stage, const char* reason, uint64_t frame)
 {
@@ -162,6 +185,15 @@ Inputs ReadInputs(NVSDK_NGX_Parameter* game)
     Inputs in;
     in.color = GetResource(game, NVSDK_NGX_Parameter_Color);
     in.depth = GetResource(game, NVSDK_NGX_Parameter_Depth);
+    for (size_t i = 0; i < std::size(kGuideKeys); ++i)
+    {
+        in.guide[i] = GetResource(game, kGuideKeys[i]);
+        const std::string base = kGuideBaseKeys[i];
+        GetUInt(game, (base + ".Subrect.Base.X").c_str(), in.guideBase[i][0]);
+        GetUInt(game, (base + ".Subrect.Base.Y").c_str(), in.guideBase[i][1]);
+    }
+    game->Get(kWorldToViewKey, &in.worldToView);
+    game->Get(kViewToClipKey, &in.viewToClip);
     in.motion = GetResource(game, NVSDK_NGX_Parameter_MotionVectors);
     in.exposure = GetResource(game, NVSDK_NGX_Parameter_ExposureTexture);
     GetUInt(game, NVSDK_NGX_Parameter_DLSS_Render_Subrect_Dimensions_Width, in.renderW);
@@ -226,8 +258,48 @@ void ReleaseFeatureObject(Feature& f)
 // The core owns the feature object and can replace it, so it is looked up each time and never stored.
 IFeature* Resolve(const Feature& f) { return f.handle != nullptr ? NVNGXDx11AddonFeature(f.handle->Id) : nullptr; }
 
-// Creates one FSR 2.2 feature + its add-on-owned output. CreateFeature returns Success even when the backend failed, so the
-// object is inspected.
+// DLSS render preset hints found in our block after the creation (what was handed to NGX, not what the model reports).
+std::string PresetInBlock(Upscaler upscaler)
+{
+    if (upscaler != Upscaler::DLSS && upscaler != Upscaler::DLSSD)
+        return "none";
+    static const char* const keys[] = { NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_DLAA,
+                                        NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_UltraQuality,
+                                        NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_Quality,
+                                        NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_Balanced,
+                                        NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_Performance,
+                                        NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_UltraPerformance };
+    unsigned first = 0;
+    for (size_t i = 0; i < std::size(keys); ++i)
+    {
+        unsigned value = 0;
+        GetUInt(_params, keys[i], value);
+        if (i == 0)
+            first = value;
+        else if (value != first)
+            return "mixed";
+    }
+    if (first == 0)
+        return "default";
+    return first <= 15 ? std::string(1, static_cast<char>('A' + first - 1)) : std::to_string(first);
+}
+
+// One line per creation, only when a backend was requested through the environment (unset: the log is as before E1.14a).
+void LogBackend(const Feature& f, const char* failure, uint64_t frame)
+{
+    if (!AddonUpscaler::Request().fromEnv)
+        return;
+    IFeature* feature = Resolve(f);
+    const feature_version version = feature != nullptr ? feature->Version() : feature_version {};
+    const std::string module = feature != nullptr ? AddonUpscaler::BackendModule(feature->GetUpscalerType()) : "none";
+    _log("event=addon_upscale_backend frame=%llu requested=%s actual=%s version=%u.%u.%u preset=%s module=%s result=%s",
+         static_cast<unsigned long long>(frame), UpscalerToCode(f.requested).c_str(), BackendName(feature).c_str(), version.major,
+         version.minor, version.patch, feature != nullptr ? PresetInBlock(feature->GetUpscalerType()).c_str() : "none", module.c_str(),
+         failure == nullptr ? "ok" : failure);
+}
+
+// Creates one feature of the requested backend + its add-on-owned output. CreateFeature returns Success even when the backend
+// failed, so the object is inspected.
 const char* CreateFeatureObject(ID3D11DeviceContext* context, ID3D11Device* device, unsigned renderW, unsigned renderH,
                                 unsigned outW, unsigned outH, DXGI_FORMAT format, int flags, int quality, Feature& f)
 {
@@ -237,18 +309,28 @@ const char* CreateFeatureObject(ID3D11DeviceContext* context, ID3D11Device* devi
     _params->Set(NVSDK_NGX_Parameter_OutHeight, outH);
     _params->Set(NVSDK_NGX_Parameter_PerfQualityValue, quality);
     _params->Set(NVSDK_NGX_Parameter_DLSS_Feature_Create_Flags, flags);
+    // DLSS-D creation settings (DL unified denoiser, roughness packed in normals.w, hardware depth). Only reached when the
+    // application passes its guides (Process checks first): without them the first evaluate crashes inside the driver's snippet.
+    if (AddonUpscaler::Request().upscaler == Upscaler::DLSSD)
+    {
+        _params->Set("DLSS.Denoise.Mode", 1);
+        _params->Set("DLSS.Roughness.Mode", 1u);
+        _params->Set("DLSS.Use.HW.Depth", 1u);
+    }
 
     State::Instance().currentFeature = nullptr;
-    const NVSDK_NGX_Result created =
-        NVSDK_NGX_D3D11_CreateFeature(context, NVSDK_NGX_Feature_SuperSampling, _params, &f.handle);
+    f.requested = AddonUpscaler::Request().upscaler;
+    const NVSDK_NGX_Result created = NVSDK_NGX_D3D11_CreateFeature(
+        context, f.requested == Upscaler::DLSSD ? NVSDK_NGX_Feature_RayReconstruction : NVSDK_NGX_Feature_SuperSampling, _params,
+        &f.handle);
     State::Instance().currentFeature = nullptr;
     if (created != NVSDK_NGX_Result_Success || f.handle == nullptr)
         return "create_feature_failed";
     IFeature* feature = Resolve(f);
     if (feature == nullptr || !feature->IsInited())
         return "feature_not_inited";
-    if (feature->GetUpscalerType() != Upscaler::FSR22)
-        return "backend_not_fsr22";
+    if (feature->GetUpscalerType() != f.requested)
+        return MismatchReason(f.requested);
     if (feature->DisplayWidth() != outW || feature->DisplayHeight() != outH || feature->RenderWidth() != renderW ||
         feature->RenderHeight() != renderH)
         return "size_mismatch";
@@ -289,6 +371,18 @@ Outcome Evaluate(ID3D11DeviceContext* context, Feature& f, const Inputs& in)
     _params->Set(NVSDK_NGX_Parameter_DLSS_Pre_Exposure, in.preExposure);
     _params->Set(NVSDK_NGX_Parameter_FrameTimeDeltaInMsec, in.frameTimeMs); // < 1 ms: the core uses its own clock
     _params->Set(NVSDK_NGX_Parameter_Sharpness, 0.0f);
+    if (f.requested == Upscaler::DLSSD)
+    {
+        for (size_t i = 0; i < std::size(kGuideKeys); ++i)
+        {
+            const std::string base = kGuideBaseKeys[i];
+            _params->Set(kGuideKeys[i], in.guide[i]);
+            _params->Set((base + ".Subrect.Base.X").c_str(), in.guideBase[i][0]);
+            _params->Set((base + ".Subrect.Base.Y").c_str(), in.guideBase[i][1]);
+        }
+        _params->Set(kWorldToViewKey, in.worldToView);
+        _params->Set(kViewToClipKey, in.viewToClip);
+    }
 
     State& state = State::Instance();
     const unsigned id = f.handle->Id;
@@ -319,7 +413,9 @@ Outcome Evaluate(ID3D11DeviceContext* context, Feature& f, const Inputs& in)
         out.reason = "backend_failed";
     else if (state.changeBackend[id])
         out.reason = "backend_change_requested";
-    else if (after == nullptr || after != before || !after->IsInited() || after->GetUpscalerType() != Upscaler::FSR22)
+    else if (after != nullptr && after->GetUpscalerType() != f.requested)
+        out.reason = MismatchReason(f.requested);
+    else if (after == nullptr || after != before || !after->IsInited())
         out.reason = "feature_lost";
     else if (after->FrameCount() != framesBefore + 1)
         out.reason = "frame_count";
@@ -682,13 +778,14 @@ void Release(const char* reason)
             NVSDK_NGX_D3D11_DestroyParameters(_params);
             _params = nullptr;
         }
-        NVSDK_NGX_D3D11_Shutdown();
+        AddonUpscaler::StopNgxLayer();
     };
     // Isolated while the device is known to be alive. On destroy_device / addon_uninit / device_changed the context state no
     // longer matters (or is not reachable) and the release runs as it is.
     bool isolated = false;
     if (_device != nullptr &&
-        (std::strcmp(reason, "destroy_swapchain") == 0 || std::strcmp(reason, "evaluate_failure") == 0))
+        (std::strcmp(reason, "destroy_swapchain") == 0 || std::strcmp(reason, "evaluate_failure") == 0 ||
+         std::strcmp(reason, "host_ngx_shutdown") == 0 || std::strcmp(reason, "missing_dlssd_inputs") == 0))
     {
         ComPtr<ID3D11DeviceContext> context;
         _device->GetImmediateContext(&context);
@@ -787,7 +884,7 @@ bool EnsureMainFeature(ID3D11DeviceContext* context, ID3D11Device* device, NVSDK
             _handlesBefore = HandleCount();
         if (!_ngxStarted)
         {
-            const int init = AddonUpscaler::StartNgxLayer(device);
+            const int init = AddonUpscaler::StartNgxLayer(device, AddonUpscaler::Request().upscaler);
             if (init != static_cast<int>(NVSDK_NGX_Result_Success))
             {
                 fail("init", "init_failed");
@@ -810,6 +907,7 @@ bool EnsureMainFeature(ID3D11DeviceContext* context, ID3D11Device* device, NVSDK
 
         const char* failure = CreateFeatureObject(context, device, in.renderW, in.renderH, outW, outH, gameDesc.Format, _createFlags,
                                                   static_cast<int>(quality), _main);
+        LogBackend(_main, failure, frame);
         if (failure != nullptr)
         {
             ReleaseFeatureObject(_main);
@@ -818,11 +916,11 @@ bool EnsureMainFeature(ID3D11DeviceContext* context, ID3D11Device* device, NVSDK
         }
         ++_featuresCreated;
         IFeature* feature = Resolve(_main);
-        _log("event=addon_upscale_eval_create result=ok frame=%llu backend=fsr22 route=ngx_in_process render=%ux%u output=%ux%u format=%u "
+        _log("event=addon_upscale_eval_create result=ok frame=%llu backend=%s route=ngx_in_process render=%ux%u output=%ux%u format=%u "
              "create_flags=0x%X flags_source=%s hdr=%u depth_inverted=%u auto_exposure=%u low_res_mv=%u jittered_mv=%u "
              "exposure_texture=%u handles_before=%lu",
-             static_cast<unsigned long long>(frame), _main.renderW, _main.renderH, _main.outW, _main.outH, _main.format,
-             static_cast<unsigned>(_createFlags), _flagsSource, feature->IsHdr() ? 1u : 0u, feature->DepthInverted() ? 1u : 0u,
+             static_cast<unsigned long long>(frame), BackendName(feature).c_str(), _main.renderW, _main.renderH, _main.outW,
+             _main.outH, _main.format, static_cast<unsigned>(_createFlags), _flagsSource, feature->IsHdr() ? 1u : 0u, feature->DepthInverted() ? 1u : 0u,
              feature->AutoExposure() ? 1u : 0u, feature->LowResMV() ? 1u : 0u, feature->JitteredMV() ? 1u : 0u,
              in.exposure != nullptr ? 1u : 0u, static_cast<unsigned long>(_handlesBefore));
         created = true;
@@ -862,7 +960,7 @@ uint16_t Half(float value)
 }
 
 // Constant-input control: second feature, uniform colour, constant depth, zero motion vectors, unit exposure.
-void RunControl(ID3D11DeviceContext* context, ID3D11Device* device, uint64_t frame)
+void RunControl(ID3D11DeviceContext* context, ID3D11Device* device, const Inputs& live, uint64_t frame)
 {
     const auto fail = [&](const char* reason) {
         _log("event=addon_upscale_control result=error frame=%llu reason=%s", static_cast<unsigned long long>(frame), reason);
@@ -881,12 +979,32 @@ void RunControl(ID3D11DeviceContext* context, ID3D11Device* device, uint64_t fra
     const char* failure = CreateFeatureObject(context, device, _main.renderW, _main.renderH, _main.outW, _main.outH,
                                               DXGI_FORMAT_R16G16B16A16_FLOAT, _createFlags, // independent of the demo's format
                                               static_cast<int>(NVSDK_NGX_PerfQuality_Value_Balanced), control);
+    LogBackend(control, failure, frame);
     if (failure != nullptr)
     {
         ReleaseFeatureObject(control);
         return fail(failure);
     }
     Inputs in;
+    ComPtr<ID3D11Texture2D> guideTex[3];
+    if (control.requested == Upscaler::DLSSD)
+    {
+        // Constant guides to go with the constant colour (test values): grey diffuse, 4 % specular, one normal, roughness 1,
+        // with the application's matrices of this frame.
+        const uint8_t diffuse[4] = { 128, 128, 128, 255 }, specular[4] = { 10, 10, 10, 255 };
+        const int16_t normal[4] = { 0, 0, 32767, 32767 };
+        if (!UniformTexture(device, _main.outW, _main.outH, DXGI_FORMAT_R8G8B8A8_UNORM, diffuse, sizeof(diffuse), guideTex[0]) ||
+            !UniformTexture(device, _main.outW, _main.outH, DXGI_FORMAT_R8G8B8A8_UNORM, specular, sizeof(specular), guideTex[1]) ||
+            !UniformTexture(device, _main.outW, _main.outH, DXGI_FORMAT_R16G16B16A16_SNORM, normal, sizeof(normal), guideTex[2]))
+        {
+            ReleaseFeatureObject(control);
+            return fail("create_inputs");
+        }
+        for (size_t i = 0; i < std::size(kGuideKeys); ++i)
+            in.guide[i] = guideTex[i].Get();
+        in.worldToView = live.worldToView;
+        in.viewToClip = live.viewToClip;
+    }
     in.color = colorTex.Get();
     in.depth = depthTex.Get();
     in.motion = motionTex.Get();
@@ -910,14 +1028,16 @@ void RunControl(ID3D11DeviceContext* context, ID3D11Device* device, uint64_t fra
     const bool read = ReadImage(context, control.output.Get(), 0, 0, control.outW, control.outH, output);
     const Stats s = Measure(output);
     const unsigned outW = control.outW, outH = control.outH;
+    const std::string backend = BackendName(Resolve(control));
     ReleaseFeatureObject(control);
     if (!read)
         return fail("readback");
     _controlDone = 1;
-    _log("event=addon_upscale_control result=%s frame=%llu backend=fsr22 evaluates=%u succeeded=%u output=%ux%u "
+    _log("event=addon_upscale_control result=%s frame=%llu backend=%s evaluates=%u succeeded=%u output=%ux%u "
          "input=%.6f,%.6f,%.6f expected_mean=%.6f,%.6f,%.6f mean=%.6f,%.6f,%.6f stddev=%.6f,%.6f,%.6f nonfinite=%llu "
          "sentinel_pixels=%llu distinct_values=%llu",
-         succeeded == kControlEvaluates ? "ok" : "error", static_cast<unsigned long long>(frame), kControlEvaluates, succeeded, outW,
+         succeeded == kControlEvaluates ? "ok" : "error", static_cast<unsigned long long>(frame), backend.c_str(),
+         kControlEvaluates, succeeded, outW,
          outH, kControlColor[0], kControlColor[1], kControlColor[2], Map01(kControlColor[0]), Map01(kControlColor[1]),
          Map01(kControlColor[2]), s.mean[0], s.mean[1], s.mean[2], s.stddev[0], s.stddev[1], s.stddev[2],
          static_cast<unsigned long long>(s.nonfinite), static_cast<unsigned long long>(s.sentinel),
@@ -928,17 +1048,18 @@ void LogSample(ID3D11DeviceContext* context, NVSDK_NGX_Parameter* game, const In
                int originalResult)
 {
     ID3D11Resource* gameOutput = GetResource(game, NVSDK_NGX_Parameter_Output);
+    const std::string backend = BackendName(Resolve(_main));
     if (_main.format == static_cast<unsigned>(DXGI_FORMAT_R8G8B8A8_UNORM))
     {
         // The quality metrics only support R16G16B16A16_FLOAT: everything else is logged, the quality is declared not measured.
         uint64_t cleared = 0, distinct = 0;
         const bool written = CheckWritten(context, _main.output.Get(), _main.outW, _main.outH, cleared, distinct);
         ++_samples;
-        _log("event=addon_upscale result=%s frame=%llu backend=fsr22 feature_success=%u reason=%s output=%ux%u format=%u "
+        _log("event=addon_upscale result=%s frame=%llu backend=%s feature_success=%u reason=%s output=%ux%u format=%u "
              "render=%ux%u color=0x%llX depth=0x%llX mv=0x%llX exposure=0x%llX original_result=%d jitter=%.6f,%.6f "
              "mv_scale=%.6f,%.6f reset=%d pre_exposure=%.6f frame_time_ms=%.3f quality=not_measured quality_reason=format_%u "
              "cleared_pixels=%llu distinct_values=%llu addon_output=0x%llX game_output=0x%llX",
-             outcome.success && written && cleared == 0 ? "ok" : "error", static_cast<unsigned long long>(frame),
+             outcome.success && written && cleared == 0 ? "ok" : "error", static_cast<unsigned long long>(frame), backend.c_str(),
              outcome.success ? 1u : 0u, written ? outcome.reason : "readback", _main.outW, _main.outH, _main.format, in.renderW,
              in.renderH, static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(in.color)),
              static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(in.depth)),
@@ -966,11 +1087,11 @@ void LogSample(ID3D11DeviceContext* context, NVSDK_NGX_Parameter* game, const In
     }
     const bool ok = outcome.success && read && s.sentinel == 0;
     ++_samples;
-    _log("event=addon_upscale result=%s frame=%llu backend=fsr22 feature_success=%u reason=%s output=%ux%u format=%u render=%ux%u "
+    _log("event=addon_upscale result=%s frame=%llu backend=%s feature_success=%u reason=%s output=%ux%u format=%u render=%ux%u "
          "color=0x%llX depth=0x%llX mv=0x%llX exposure=0x%llX original_result=%d jitter=%.6f,%.6f mv_scale=%.6f,%.6f reset=%d "
          "pre_exposure=%.6f frame_time_ms=%.3f bilinear_mad=%.6f dlss_mad=%.6f nonfinite=%llu nonblack=%u nonblack_pixels=%llu "
          "sentinel_pixels=%llu distinct_values=%llu input_stddev=%.6f",
-         ok ? "ok" : "error", static_cast<unsigned long long>(frame), outcome.success ? 1u : 0u,
+         ok ? "ok" : "error", static_cast<unsigned long long>(frame), backend.c_str(), outcome.success ? 1u : 0u,
          read ? outcome.reason : "readback", _main.outW, _main.outH, _main.format, in.renderW, in.renderH,
          static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(in.color)),
          static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(in.depth)),
@@ -1007,6 +1128,84 @@ void LogSample(ID3D11DeviceContext* context, NVSDK_NGX_Parameter* game, const In
          MaskedMeanAbsDifference(nearest, dlss, mask, edges));
 }
 
+// Content of one guide inside the render region: "ok" = readable, not constant and finite.
+struct GuideCheck
+{
+    unsigned width = 0, height = 0, format = 0;
+    const char* state = "unreadable";
+};
+
+GuideCheck CheckGuide(ID3D11DeviceContext* context, ID3D11Resource* resource, const unsigned (&base)[2], unsigned width,
+                      unsigned height)
+{
+    GuideCheck check;
+    ComPtr<ID3D11Texture2D> staging;
+    D3D11_TEXTURE2D_DESC desc {};
+    D3D11_MAPPED_SUBRESOURCE mapped {};
+    const char* stage = "";
+    HRESULT hr = S_OK;
+    if (!AddonNgxObserver::MapStaging(context, resource, &staging, desc, mapped, stage, hr))
+        return check;
+    check.width = desc.Width;
+    check.height = desc.Height;
+    check.format = static_cast<unsigned>(desc.Format);
+    size_t bytes = 0;
+    bool isFloat = false;
+    switch (desc.Format)
+    {
+    case DXGI_FORMAT_R8G8B8A8_TYPELESS:
+    case DXGI_FORMAT_R8G8B8A8_UNORM:
+    case DXGI_FORMAT_R8G8B8A8_UNORM_SRGB:
+        bytes = 4;
+        break;
+    case DXGI_FORMAT_R16G16B16A16_SNORM:
+        bytes = 8;
+        break;
+    case DXGI_FORMAT_R16G16B16A16_FLOAT:
+        bytes = 8;
+        isFloat = true;
+        break;
+    default:
+        check.state = "unsupported_format";
+        break;
+    }
+    if (bytes != 0 && width != 0 && height != 0 && base[0] + width <= desc.Width && base[1] + height <= desc.Height)
+    {
+        const uint8_t* first = static_cast<const uint8_t*>(mapped.pData) + static_cast<size_t>(base[1]) * mapped.RowPitch +
+                               static_cast<size_t>(base[0]) * bytes;
+        bool varies = false, finite = true;
+        for (unsigned y = 0; y < height; ++y)
+        {
+            const uint8_t* row = first + static_cast<size_t>(y) * mapped.RowPitch;
+            for (unsigned x = 0; x < width; ++x)
+            {
+                const uint8_t* texel = row + x * bytes;
+                varies = varies || std::memcmp(texel, first, bytes) != 0;
+                for (unsigned c = 0; isFloat && c < 4; ++c)
+                    finite = finite && std::isfinite(AddonNgxObserver::HalfToFloat(reinterpret_cast<const uint16_t*>(texel)[c]));
+            }
+        }
+        check.state = !finite ? "nonfinite" : varies ? "ok" : "constant";
+    }
+    context->Unmap(staging.Get(), 0);
+    return check;
+}
+
+void LogGuides(ID3D11DeviceContext* context, const Inputs& in, uint64_t frame)
+{
+    GuideCheck check[3];
+    for (size_t i = 0; i < 3; ++i)
+        check[i] = CheckGuide(context, in.guide[i], in.guideBase[i], in.renderW, in.renderH);
+    const auto address = [](const void* p) { return static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(p)); };
+    _log("event=addon_upscale_dlssd_guides frame=%llu diffuse=0x%llX diffuse_size=%ux%u diffuse_format=%u diffuse_check=%s "
+         "specular=0x%llX specular_size=%ux%u specular_format=%u specular_check=%s normals=0x%llX normals_size=%ux%u "
+         "normals_format=%u normals_check=%s roughness=packed matrices=%u",
+         static_cast<unsigned long long>(frame), address(in.guide[0]), check[0].width, check[0].height, check[0].format,
+         check[0].state, address(in.guide[1]), check[1].width, check[1].height, check[1].format, check[1].state,
+         address(in.guide[2]), check[2].width, check[2].height, check[2].format, check[2].state,
+         in.worldToView != nullptr && in.viewToClip != nullptr ? 1u : 0u);
+}
+
 void Process(ID3D11DeviceContext* context, NVSDK_NGX_Parameter* game, uint64_t frame, int originalResult)
 {
     if (_stopped)
@@ -1019,6 +1218,25 @@ void Process(ID3D11DeviceContext* context, NVSDK_NGX_Parameter* game, uint64_t f
     {
         ++_failures;
         Error("inputs", "missing", frame);
+        return;
+    }
+    // NVIDIA DLSS-RR 310.9.16 on D3D11 crashes the process in the first evaluate (160_E658700.bin+0xc4ff2), also in a minimal
+    // official-SDK program without this add-on. Refused before any NGX call unless forced (to retest newer NVIDIA versions).
+    if (AddonUpscaler::Request().upscaler == Upscaler::DLSSD && !AddonUpscaler::Request().dlssdDx11Force)
+    {
+        ++_failures;
+        Error("inputs", "dlssd_dx11_blocked", frame);
+        _stopped = true;
+        return;
+    }
+    // DLSSD is never given to NGX without the application's guides: checked every frame, before anything else is called.
+    if (AddonUpscaler::Request().upscaler == Upscaler::DLSSD &&
+        (in.guide[0] == nullptr || in.guide[1] == nullptr || in.guide[2] == nullptr))
+    {
+        ++_failures;
+        Error("inputs", "missing_dlssd_inputs", frame);
+        _stopped = true;
+        Release("missing_dlssd_inputs");
         return;
     }
     if (!EnsureMainFeature(context, device.Get(), game, in, frame))
@@ -1040,6 +1258,12 @@ void Process(ID3D11DeviceContext* context, NVSDK_NGX_Parameter* game, uint64_t f
             const float sentinel[4] = { kSentinel, kSentinel, kSentinel, kSentinel };
             const bool unorm = _main.format == static_cast<unsigned>(DXGI_FORMAT_R8G8B8A8_UNORM);
             context->ClearUnorderedAccessViewFloat(_main.outputUav.Get(), unorm ? kClearUnorm : sentinel); // FSR keeps its own history
+        }
+        // Before the first evaluate of each creation, so that the guides are on record whatever NGX does with them.
+        if (_main.requested == Upscaler::DLSSD && _guidesLogged != _featuresCreated)
+        {
+            _guidesLogged = _featuresCreated;
+            LogGuides(context, in, frame);
         }
         outcome = Evaluate(context, _main, in);
         if (inject == 1)
@@ -1068,7 +1292,7 @@ void Process(ID3D11DeviceContext* context, NVSDK_NGX_Parameter* game, uint64_t f
         return;
     }
     if (frame == kControlFrame)
-        RunIsolated(context, device.Get(), "control", frame, true, [&] { RunControl(context, device.Get(), frame); });
+        RunIsolated(context, device.Get(), "control", frame, true, [&] { RunControl(context, device.Get(), in, frame); });
 }
 
 void OnAfterEvaluate(ID3D11DeviceContext* context, NVSDK_NGX_Parameter* game, uint64_t frame, int originalResult)
@@ -1086,6 +1310,13 @@ void OnAfterEvaluate(ID3D11DeviceContext* context, NVSDK_NGX_Parameter* game, ui
         ++_failures;
         Error("evaluate", "exception", frame);
     }
+}
+// DLSS / DLSSD live inside the host's NGX: when the host shuts it down (before it destroys its swapchain) our feature has to go
+// first. A host that initialises NGX again gets a new feature on its next evaluate.
+void OnHostNgxShutdown()
+{
+    if (_ngxStarted)
+        Release("host_ngx_shutdown");
 }
 } // namespace
 
@@ -1109,6 +1340,8 @@ bool Initialize(LogFn log)
         missing = "ngx_observer_not_enabled";
     else if (GetEnvironmentVariableW(L"OPTISCALER_ADDON_UPSCALE_CREATE", create, _countof(create)) != 0)
         missing = "create_probe_active";
+    else if (AddonUpscaler::Request().error != nullptr)
+        missing = AddonUpscaler::Request().error;
     if (missing != nullptr)
     {
         _log("event=addon_upscale_eval_error stage=initialize reason=%s error=prerequisite", missing);
@@ -1127,6 +1360,9 @@ bool Initialize(LogFn log)
                                                                       : 0;
     _enabled = true;
     AddonNgxObserver::SetAfterEvaluate(&OnAfterEvaluate);
+    const Upscaler backend = AddonUpscaler::Request().upscaler;
+    if (backend == Upscaler::DLSS || backend == Upscaler::DLSSD)
+        AddonNgxObserver::SetBeforeHostShutdown(&OnHostNgxShutdown);
     _log("event=addon_upscale_eval_mode mode=enabled env=OPTISCALER_ADDON_UPSCALE_EVAL sample_frames=120,240,480,960,1920 "
          "control_frame=360 output=addon_owned presented=0 state_restore=%s sentinel=%u inject=%s mapping=x_over_1_plus_x",
          _skipRestore ? "skipped" : "swap_context_state", _sentinelMode ? 1u : 0u,

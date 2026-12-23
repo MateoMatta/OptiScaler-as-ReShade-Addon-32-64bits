@@ -48,9 +48,10 @@ $unknownIds = @($Only | Where-Object { $allIds -notcontains $_ })
 if ($unknownIds.Count) { Write-Output "MUTATION_SUITE ERROR unknown -Only id(s): $($unknownIds -join ',')"; exit 1 }
 $baselines = @($muts | ForEach-Object { $_.baseline } | Sort-Object -Unique)
 $work = New-Object System.Collections.ArrayList
-foreach ($b in $baselines) { [void]$work.Add([pscustomobject]@{ Id = "control-$b"; Kind = 'CONTROL'; Baseline = $b; Mutation = 'None'; Expect = 'PASS'; Spec = $null }) }
+# A baseline whose run must FAIL (a refused backend) says so: "controlExpect": "FAIL" + "controlReason" (regex on first_failure).
+foreach ($b in $baselines) { $bx = $lib.baselines.$b; [void]$work.Add([pscustomobject]@{ Id = "control-$b"; Kind = 'CONTROL'; Baseline = $b; Mutation = 'None'; Expect = $(if ($bx.controlExpect) { $bx.controlExpect } else { 'PASS' }); Reason = $bx.controlReason; Spec = $null }) }
 # An entry with "expect": "PASS" is a control mutation (a change the assertions must accept); it counts with the controls.
-foreach ($m in $muts) { $pass = $m.expect -eq 'PASS'; [void]$work.Add([pscustomobject]@{ Id = $m.id; Kind = $(if ($pass) { 'CONTROL' } else { 'MUTATION' }); Baseline = $m.baseline; Mutation = $m.mutation; Expect = $(if ($pass) { 'PASS' } else { 'FAIL' }); Spec = $m }) }
+foreach ($m in $muts) { $pass = $m.expect -eq 'PASS'; [void]$work.Add([pscustomobject]@{ Id = $m.id; Kind = $(if ($pass) { 'CONTROL' } else { 'MUTATION' }); Baseline = $m.baseline; Mutation = $m.mutation; Expect = $(if ($pass) { 'PASS' } else { 'FAIL' }); Reason = $m.reason; Spec = $m }) }
 
 $jobBlock = {
     param($script, $argList)
@@ -107,7 +108,7 @@ foreach ($w in $work) {
     $ff = if ($line -match 'first_failure=(.*?)\s+REPLAY_DIR=') { $Matches[1] } elseif ($line -match 'first_failure=(.*)$') { $Matches[1] } else { '' }
     [void]$fullLines.Add("$($w.Id) verdict=$verdict first_failure=$ff")
     if ($ff.Length -gt 220) { $ff = $ff.Substring(0, 220) + '...[truncated; full text in first_failures_file]' }
-    $ok = ($verdict -eq $w.Expect)
+    $ok = ($verdict -eq $w.Expect) -and (-not $w.Reason -or ([string]$fullLines[$fullLines.Count - 1]) -match $w.Reason)
     if ($w.Kind -eq 'CONTROL') { $ctrlN++; if ($ok) { $ctrlOk++ } } elseif ($ok) { $killed++ }
     if ($verdict -eq 'ERROR') { $errors++ }
     if ($verdict -eq 'HUNG') { $hungN++ }
