@@ -7,6 +7,7 @@
 #if defined(OPTISCALER_RESHADE_ADDON)
 #include "AddonNgxObserver.h"
 #include "AddonHudResources.h"
+#include "AddonDepthOwner.h"
 #include "AddonCoreInit.h"
 #include "AddonUpscaler.h"
 #include "AddonUpscaleEval.h"
@@ -109,6 +110,7 @@ static bool _addonLogStopping = false;
 static HANDLE _addonLogThread = nullptr;
 static HANDLE _addonLogFile = INVALID_HANDLE_VALUE;
 static bool _addonRegistered = false;
+static bool _addonDepthOwner = false; // E1.14-prep, opt-in
 static bool _addonLogToFile = true;
 static bool _addonLogToDebug = false;
 static bool _addonLogToConsole = false;
@@ -2899,6 +2901,18 @@ extern "C" __declspec(dllexport) bool AddonInit(HMODULE hModule, HMODULE reshade
         reshade::register_event<reshade::addon_event::init_swapchain>(OnAddonInitSwapchain);
         reshade::register_event<reshade::addon_event::destroy_swapchain>(OnAddonDestroySwapchain);
         reshade::register_event<reshade::addon_event::present>(OnAddonPresent);
+        // E1.14-prep: registered only when OPTISCALER_ADDON_DEPTH_OWNER=1 (no cost otherwise).
+        _addonDepthOwner = AddonDepthOwner::Initialize(&LogAddonEvent);
+        if (_addonDepthOwner)
+        {
+            reshade::register_event<reshade::addon_event::bind_render_targets_and_depth_stencil>(AddonDepthOwner::OnBindTargets);
+            reshade::register_event<reshade::addon_event::bind_viewports>(AddonDepthOwner::OnBindViewports);
+            reshade::register_event<reshade::addon_event::clear_depth_stencil_view>(AddonDepthOwner::OnClearDepthStencil);
+            reshade::register_event<reshade::addon_event::draw>(AddonDepthOwner::OnDraw);
+            reshade::register_event<reshade::addon_event::draw_indexed>(AddonDepthOwner::OnDrawIndexed);
+            reshade::register_event<reshade::addon_event::draw_or_dispatch_indirect>(AddonDepthOwner::OnDrawIndirect);
+            reshade::register_event<reshade::addon_event::present>(AddonDepthOwner::OnPresent);
+        }
         LogAddonEvent("event=addon_registered api_version=%u", RESHADE_API_VERSION);
         return true;
 }
@@ -2907,6 +2921,16 @@ extern "C" __declspec(dllexport) void AddonUninit(HMODULE hModule, HMODULE resha
 {
         if (_addonRegistered)
         {
+            if (_addonDepthOwner)
+            {
+                reshade::unregister_event<reshade::addon_event::present>(AddonDepthOwner::OnPresent);
+                reshade::unregister_event<reshade::addon_event::draw_or_dispatch_indirect>(AddonDepthOwner::OnDrawIndirect);
+                reshade::unregister_event<reshade::addon_event::draw_indexed>(AddonDepthOwner::OnDrawIndexed);
+                reshade::unregister_event<reshade::addon_event::draw>(AddonDepthOwner::OnDraw);
+                reshade::unregister_event<reshade::addon_event::clear_depth_stencil_view>(AddonDepthOwner::OnClearDepthStencil);
+                reshade::unregister_event<reshade::addon_event::bind_viewports>(AddonDepthOwner::OnBindViewports);
+                reshade::unregister_event<reshade::addon_event::bind_render_targets_and_depth_stencil>(AddonDepthOwner::OnBindTargets);
+            }
             if (_addonShaderBindings)
                 reshade::unregister_event<reshade::addon_event::push_descriptors>(OnAddonPushDescriptors);
             reshade::unregister_event<reshade::addon_event::present>(OnAddonPresent);
@@ -2924,6 +2948,7 @@ extern "C" __declspec(dllexport) void AddonUninit(HMODULE hModule, HMODULE resha
         }
         AddonNgxObserver::Shutdown();
         AddonHudResources::Shutdown();
+        AddonDepthOwner::Shutdown();
         AddonUpscaleEval::Shutdown();
         AddonUpscaler::Shutdown();
         AddonCoreInit::Shutdown();

@@ -517,11 +517,64 @@ Pedido por el usuario: una prueba única, al principio con 3 intentos como máxi
 - **Limites:** una escena sintetica y un equipo; un device, contexto inmediato y un hilo; camara FSR por defecto del nucleo (FOV 60, far 100000); cada liberacion bloquea ~0,5 s el hilo de render; creacion cientos de veces probada solo en `upscale-create`; el censo de handles tiene las formas de fuga descritas en E1.11c y arriba.
 - **No probado fuera del demo:** juegos reales (sin DLSS nativo, sin etiquetas de HUD, reversed-Z), otros add-ons de ReShade, varios swapchains o dispositivos que presenten a la vez, recreacion del device con la evaluacion activa, otras GPUs/drivers, x86 e IPC, DX9/DX10/DX12/Vulkan y FG (E1.14/E1.15).
 
-## Previsto: E1.14 y E1.15 (2026-12-21) ⚙️ (nada de esto se ha ejecutado)
+## E1.14 - Trabajo previo con el proxy (2026-12-23) ⚙️ (NO es evidencia de cierre ni prueba del add-on)
+
+Medido por Opus 5.6 con OptiScaler como **proxy** (`dxgi.dll`) + `ReShade64.dll`, demo DX11 1600x900, un proceso limpio por variante. Datos en `%TEMP%\opti-panel\medidas` (temporal). El demo se limita a 240 fps y mide unos 222.
+
+- **Upscalers, backend real segun el log:** `dlss`, `dlss_12`, `fsr22`, `fsr31`, `ffx_12` (FSR 3.X), `fsr22_12`, `fsr21_12` y `xess_12` crearon el pedido. `xess` nativo: `xessD3D11CreateContext error: Unsupported Device` y caida a FSR 2.2.1. Calidad de imagen: sin medir (E1.14a/b).
+- **Fallo 1 (corregido):** con `OverrideVsync`, `Dx11wDx12SC::ResizeBuffers` pasaba al swapchain DX11 oculto los flags del juego sin `ALLOW_TEARING`; DXGI devolvia `80070057`, el demo no presentaba y moria al cerrar (`0xC0000409`). Arreglo: `KeepTearingFlag` en `with_dx12\dx11_with_dx12_sc.cpp`.
+- **Fallo 2 (corregido):** XeFG sin tearing queda atado al refresco (monitor a 120 Hz: 120,0 base y 240,0 presentados en PresentMon; 64/128 en otra corrida). FSR-FG ya presenta con tearing por su cuenta. Arreglo: el puente crea el swapchain de XeFG con `ALLOW_TEARING` y lo pide si el juego presenta sin V-Sync. Despues: 222/444. Control con `ForceVsync=true`: 60/120. FSR-FG: 222/444, sin cambio.
+- **Tearing de XeFG solo en ventana, medido (2026-12-23, sesion `d8bbd1dc`, proxy `ff56fd71...`):** ventana 222,9 base / 445,8 presentados; `ForceVsync=true` 60,0 / 120,0; todos con `exit=0`.
+- **XeFG a pantalla completa exclusiva:** 224,6 / 224,6, sin frames generados. Causa en el log: `Interpolation is not supported in fullscreen mode` (limite de `libxess_fg.dll` 1.3.1). Con `[XeFG] ForceBorderless=true` (opcion que ya trae OptiScaler, apagada por defecto): 222,7 / 445,3. FSR-FG a pantalla completa, sin opcion: 222,2 / 444,5. A tener en cuenta en el panel de E1.14e.
+- **Pendiente:** al cerrar, XeFG avisa `Swap Chain reference counter is not 0`; ya salia antes de los cambios.
+- **E1.14-prep:** V3 archivado en `DEMO\archive\V3-pre-E1.14\` (22 archivos, `V3_HASHES.txt`). Lector: `ReadAllLines` en `Harness.Case.Load.ps1`; `-ReplayDir` con salida identica en `022542` (1309 a 597 MB, 94 a 68 s) y `023551` (1190 a 442 MB, 109 a 87 s).
+
+## E1.14-prep - "Autor de cada pixel" (2026-12-23) ✅✅
+
+Metodo: el add-on (`OPTISCALER_ADDON_DEPTH_OWNER=1`, `AddonDepthOwner.cpp`) lee la profundidad y el render target 0 tras cada draw de la pasada G-buffer original del frame 120; el ultimo draw que cambia un pixel es su autor. `DEMO\tools\Test-AddonDepthOwner.ps1` lo compara con el mapa de identidad del demo. DLSS real, sin RenderDoc. Add-on `e9e95f05...`, demo `dbb650cc...`.
+
+| Corrida (`run-20261223-*`) | Render | Vista | Iguales | Draws con pixeles | Control `-ShiftPixels 1` |
+|---|---|---|---|---|---|
+| `094330` | 320x180 | directa | 57 600 / 57 600 | 68 de 95 | FAIL, 2 828 distintos |
+| `094357` | 320x180 | inversa | 57 600 / 57 600 | 88 de 117 | - |
+| `094426` | 640x360 | directa | 230 400 / 230 400 | 70 de 95 | FAIL, 6 747 distintos |
+| `094519` | 640x360 | inversa | 230 400 / 230 400 | 89 de 117 | - |
+
+- **Total: 576 000 de 576 000.**
+- **Fallos previos, conservados:** `093731` no capturo nada (el codigo esperaba 5 render targets; la pasada usa 4). `094011` y `094104` (version que solo miraba la profundidad) dieron 1 pixel distinto cada una: `(138,290)` y `(431,163)`, ambos marcados `A` (ambiguo, 2 fragmentos) por el demo. Son empates de profundidad: el segundo draw pinta encima sin cambiar la profundidad. Se corrigio leyendo tambien el color, sin relajar la comparacion.
+- **Limites:** draws, no triangulos; no distingue un draw con la misma profundidad **y** el mismo color; independencia parcial (la referencia sale del demo); solo este demo, frame 120 y profundidad de 24 bits.
+- **Mutaciones** con el lector `ReadAllLines`: `killed=212/212 controls_pass=16/16 hung=0` (1585 s, `-Throttle 2`).
+- **Harness:** `OPTISCALER_HARNESS_WINDOW=<ancho>x<alto>` (opcional) cambia la ventana del demo; sin ella, 640x360. Se anadio despues de las mutaciones: solo afecta al lanzamiento real, no a `-ReplayDir`.
+
+## E1.14-prep - Cierre (2026-12-23, sesion `d7d88c35`, Opus 5.6)
+
+Binarios de todas las corridas `run-20261223-094330` en adelante: add-on `e9e95f05...`, demo `dbb650cc...`.
+
+| Comprobacion | Resultado |
+|---|---|
+| Regresion `regression-20261223-094645.md` | 10/10 OK; suite `094904` 18/18 |
+| `ngx-observe` `095447`, `upscale-eval` `095507` | PASS; `strict_diff=0` frente a `022112` y `022212` |
+| Suite con `-AddonUpscaleActive` `095538` | 18/18; frente a `024206`, `strict_diff=8` |
+| `Test-LogSchema`, 22 corridas `20261223-*` | `SCHEMA_OK` en las 22 |
+| Proxy (`/p:OptiScalerFrontend=Proxy`, K6) | compila, 0 errores, `af2f3caf...`; el `.addon64` conserva su SHA256 |
+| Higiene (`Test-RepoHygiene -Changed`) | `HYGIENE_OK files=32` |
+
+Lectura mecanica completa + manual de lo destacado (corridas `094330` a `095538`). Lo destacado, explicado:
+
+- **`strict_diff=8` de `095538`:** todas en `all-target-bindings`, 27 muestras en vez de 28. Se muestrea cada 120 cuadros y la corrida acabo en el 2672, sin llegar al 2760; la referencia acabo en el 2820.
+- **`addon_ngx_evaluate present=0` (referencia: 1):** son los cuadros de carga que el demo presenta antes de la escena, distintos en cada arranque (0, 1 o 2 en `095447`, `022112` y `233934`). `frame=1` no cambia.
+- **Vista inversa (`094834`, `094357`):** el empate `(122,135)` y la diferencia A2C `(32,106)` ya salian en corridas anteriores. Frente a `run-20261221-075024` (misma vista) no hay tipos nuevos ni ausentes, salvo los de la herramienta.
+- **640x360 (`094426`, `094519`):** no hay corrida anterior buena de ese tamano con DLSS; se compararon con el ciclo de 320x180, asi que los cambios de tamano y de cantidad no dicen nada.
+- **Handles de la suite activa:** crecen entre 25 y 60 por caso (antes entre 2 y 58). El total del proceso no sirve para juzgar fugas (hilos del driver); el censo por tipo es el de `upscale-create`, que **no se repitio** con este binario. `AddonUpscaler.cpp` y `AddonUpscaleEval.cpp` no han cambiado.
+- **Riesgos menores vistos por el verificador (sin arreglar):** si un juego crea su swapchain en pantalla completa exclusiva y luego pasa a ventana, XeFG no recibe el flag de tearing y sigue atado al refresco (revisar en E1.14b/d). Un log del add-on vacio ya no da `$null`, pero `Harness.Assert.Generic.ps1` lo rechaza igual por falta de `logger_shutdown`.
+- **Lector:** `ReadAllLines` baja la RAM, pero sigue cargando el archivo entero; no es lectura en flujo.
+
+## Previsto: E1.14 y E1.15 (2026-12-21) ⚙️ (sin ejecutar, salvo E1.14-prep)
 
 - **E1.13 (cierre):** ejecutada; ver la seccion "E1.13 - Cierre" (evidencia, criterios y lo que queda pendiente).
-- **E1.14:** todas las variantes de XeSS, DLSS, FSR y FG; una corrida limpia por variante (propuesta por el usuario; detalle de Opus 5.6). Partes, todas pendientes: **E1.14-prep** (respaldo de V3 y lectura de logs grandes en flujo), **E1.14a** (backends nativos DX11), **E1.14b** (puente DX11 a DX12, con FG), **E1.14c** (puente DX11 a Vulkan, con FG), **E1.14d** (cambio en caliente). Traspaso T4: listo. Sus tablas 2 (en frio) y 3 (en caliente) van al final de este archivo; la tabla 1 es la de E1.11b.
-  - En E1.14-prep, **pendiente** (idea del usuario, aprobada el 2026-12-22; redactada por Opus 5.6): "autor de cada píxel" desde el add-on con DLSS real. Detalle: plan, E1.14.
+- **E1.14:** todas las variantes de XeSS, DLSS, FSR y FG; una corrida limpia por variante (propuesta por el usuario; detalle de Opus 5.6). Partes: **E1.14-prep** (respaldo de V3 y lector de logs con menos RAM; hecha, ver "E1.14-prep - Cierre"); pendientes: **E1.14a** (backends nativos DX11), **E1.14b** (puente DX11 a DX12, con FG), **E1.14c** (puente DX11 a Vulkan, con FG), **E1.14d** (cambio en caliente). Traspaso vigente: T4c. **Regla del usuario (2026-12-23):** se prueban todas las variantes de upscalers y FG, y las que fallen se intentan arreglar antes de darlas por imposibles (plan, E1.14). Sus tablas 2 (en frio) y 3 (en caliente) van al final de este archivo; la tabla 1 es la de E1.11b.
+  - "Autor de cada píxel" (idea del usuario, aprobada el 2026-12-22; redactada por Opus 5.6): **hecho**, ver la sección "E1.14-prep".
+- **E1.14e** (pedida por el usuario el 2026-12-23; redactada por Opus 5.6; va despues de E1.14d; alcance por ensenar al usuario antes de programar)**:** salida visible, panel en ReShade y eleccion de upscaler/FG en el add-on. Detalle: plan, E1.14e.
 - **E1.15** (propuesta por el usuario; detalle de Opus 5.6; pendiente)**:** puentes x64 por API de juego (DX9, DX10, DX11, DX12, Vulkan) y DX9-DX12 hacia Vulkan. Mide compatibilidad; el rendimiento se compara al final del proyecto (paso 7 "Comparar").
 - Comprobado en este PC, solo por cabecera PE, DLL importada o `config.ini` (sin ejecutar los juegos con el add-on): x64 `bg3.exe` (Vulkan), `bg3_dx11.exe` (D3D11), `re8.exe` y `re9.exe` (DirectX 12). Resident Evil 4 (2005) y el lanzador de Resident Evil 5 son x86: fuera de E1.15. Falta un juego x64 confirmado para DX9 y DX10.
 - Comentarios de `Harness.Assert.Hud.ps1` y `Harness.Assert.GBuffer.ps1` corregidos tras cerrar E1.11c (solo comentarios, sin cambio de logica): su fecha es posterior a las corridas de la ronda 4; E1.13 las repite.

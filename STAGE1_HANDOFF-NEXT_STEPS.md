@@ -4,18 +4,79 @@ Escrito por Opus 5.6. Lee primero `CLAUDE.md`, la memoria (`MEMORY.md`), este ar
 Evidencia y límites de lo cerrado: `STAGE1_RESOURCE_MAP-NATIVE_ADD-ON_X64.md`, sección "E1.13 - Cierre". El traspaso anterior está en git:
 `git log -- STAGE1_HANDOFF-NEXT_STEPS.md`.
 
+## Estado en vivo (sesión `d8bbd1dc`, 2026-12-23, Opus 5.6): lo vigente; la "Pausa" de abajo es historia
+
+Corridas `run-20261223-*`. Binarios congelados: add-on `e9e95f05...`, demo `dbb650cc...`. Son los del cierre de E1.14-prep: a partir de E1.14a el C++ puede cambiar y necesitará corridas nuevas.
+
+**Hecho:** mutaciones 212/212 y 16/16; demo compilado; XeFG en ventana 222,9/445,8 y a pantalla completa con `ForceBorderless=true` 222,7/445,3; ventana opcional del harness; "autor de cada píxel" 576 000/576 000 (`094330`, `094357`, `094426`, `094519`) con controles que fallan; esquema de eventos; sección del README; mapa, plan, `CLAUDE.md` y memoria al día.
+
+**Regresión:** `harness-runs\regression-20261223-094645.md`, 10/10 OK; ciclo `094645` (golden `strict_diff=0`), suite `094904` 18/18 (golden `strict_diff=8`, explicado: las 8 son una muestra menos en `all-target-bindings`, 28 frente a 29; se muestrea cada 120 cuadros y la corrida llegó al 2849, sin alcanzar el 2880; `20261221-233325` también dio 28). Golden sin refrescar.
+
+**Hechas:** `ngx-observe` `095447` y `upscale-eval` `095507`, exit 0. Suite con `-AddonUpscaleActive` `095538`: exit 0, 18/18, `RUN_OK`. No queda nada en marcha.
+
+**Cierre (sesión `d7d88c35`, 2026-12-23):** los siete pasos están hechos: esquema, logs, proxy, higiene, double-check, mapa y procesos; el commit de cierre es el que contiene esta línea. Detalle y límites: mapa, "E1.14-prep - Cierre". **Siguiente: E1.14a.**
+
+**Juego x64 para DX9 y DX10 (E1.15):** no aparece ninguno en los juegos de Steam instalados (búsqueda de texto en 1 400 binarios, sin ejecutarlos). No bloquea: E1.15 empieza con escenas propias. Candidato sin confirmar: Crysis 2007; lo decide el usuario.
+
+**Para E1.14a:** el add-on fuerza `Dx11Upscaler=FSR22` y su comprobación de éxito exige FSR22: hay que abrir la elección de backend; umbrales por familia; comprobar siempre el backend real. Regla del usuario: lo que falle se intenta arreglar. Antes de programar E1.14e, enseñar el alcance al usuario.
+**Historial:** `where-to-read-session-3519c0b0` (memoria) y `DONDE_LEER.md` en la carpeta de Handover de esa sesión.
+
+Prompt P4c (traspaso T4c), ya usado por la sesión `d7d88c35`:
+
+```text
+Sesión "Etapa 1 (cierre de E1.14-prep y E1.14a en adelante)". Lee CLAUDE.md, tu memoria (incluida where-to-read-session-3519c0b0) y STAGE1_HANDOFF-NEXT_STEPS.md, empezando por "Estado en vivo". Hay cambios sin commit en los dos repos: no los descartes, y no toques C++ ni harness antes de cerrar E1.14-prep. Usa fable-mode v6.6 (workers y verificadores Sonnet, nunca Haiku) y la skill .claude\skills\stage-harness. Primero comprueba que no queden procesos colgados y el resultado de la suite con -AddonUpscaleActive. Cierra E1.14-prep con los pasos que faltan (logs, proxy, higiene, double-check, mapa) y haz commit/push con el comando III, mostrándomelo. Después sigue con E1.14a, b, c, d, E1.14e y E1.15 en la rama 1_Add-on_nativo_x64 de los dos repos. En E1.14 prueba todas las variantes de upscalers y frame generation, e intenta arreglar las que fallen antes de darlas por imposibles. Antes de programar E1.14e, enséñame el alcance.
+```
+
+## Pausa del 2026-12-23 (sesión `3519c0b0`, Opus 5.6): E1.14-prep a medias, SIN commit
+
+**Orden decidido por el usuario (2026-12-23):** investigar, luego E1.14-prep, a, b, c, d, E1.14e y E1.15. Rama `1_Add-on_nativo_x64` en app y demo. Autorizó PresentMon como administrador (UAC) y "usar lo que necesites".
+
+**Hecho y medido** (cifras: mapa, "E1.14 - Trabajo previo con el proxy")
+- XeFG atado al refresco y fallo de `ResizeBuffers` con `OverrideVsync`: corregidos en `with_dx12\dx11_with_dx12_sc.cpp` y `hooks\DxgiFactory_{Hooks.cpp,Hooks.h,WrappedCalls.cpp}`. Un verificador Sonnet recalculó las cifras: PASS.
+- Todos los `Dx11Upscaler` crean el backend pedido, salvo `xess` nativo (rechazado, cae a FSR 2.2.1). Calidad de imagen sin medir.
+- V3 archivado en `DEMO\archive\V3-pre-E1.14\`. Lector `ReadAllLines` en `DEMO\harness\Harness.Case.Load.ps1`: `-ReplayDir` idéntico en `022542` y `023551`, con la mitad de RAM o menos.
+
+**Escrito, sin probar**
+- Tras el PASS se limitó el tearing de XeFG a modo ventana (aviso del verificador). Esa versión no se ha ejecutado.
+- "Autor de cada píxel" (worker Sonnet; código revisado por Opus): `OptiScaler\AddonDepthOwner.{h,cpp}`, `dllmain.cpp`, `OptiScaler.vcxproj`, `DEMO\ngx_dlss_demo\TemporalDiagnostics.cpp` (evento `gbuffer_identity_draw`) y `DEMO\tools\Test-AddonDepthOwner.ps1`. Solo probado con logs sintéticos (acierto, 1 píxel mal, fila ausente y desplazado: PASS y tres FAIL).
+
+**En marcha al pausar, resultado desconocido**
+- Mutaciones (214, `-Throttle 2`), lanzadas con el lector nuevo. Salida: `%LOCALAPPDATA%\Temp\claude\s\677936437662\scratchpad\mut.txt` (se escribe al terminar; si no está, repetirlas).
+- **El demo NO se recompiló** (`demo=127`: `cmake` no encontrado en la ruta usada; está en otro sitio, buscar como hace `unified-dx11-harness.ps1:40`). Su exe es el anterior y no tiene `gbuffer_identity_draw`. Add-on compilado: SHA256 `8d5d9f7c9f5148d7...`, sin ejecutar. Para add-on y proxy ver `b1.log` y `%TEMP%\opti-panel\build.log`; recompilar los tres antes de medir.
+
+**Siguiente, en orden**
+1. Comprobar que no quedan procesos colgados; resultado de las mutaciones (esperado `killed=N/N`, controles PASS) y de las compilaciones.
+2. XeFG en ventana (esperado unos 222/444) y con `-fullscreen`: `%TEMP%\opti-panel\medir.ps1 -Nombre <nuevo> -FGIn upscaler -FGOut xefg -Seg 11 -LogLevel 1 [-Extra -fullscreen]`, y `python -I fps.py <nombre>`. `proxy.sh` compila y copia la DLL. La etiqueta `cierre=limpio` solo dice que el proceso terminó: mirar también `exit`.
+3. Ventana opcional en `Harness.Case.Env.ps1:147` (solo cuando no corran mutaciones): leer `OPTISCALER_HARNESS_WINDOW=<ancho>x<alto>`; sin la variable, 640x360 como hoy.
+4. Las 5 corridas de `Test-AddonDepthOwner.ps1`: 320x180 directa e inversa, 640x360 directa e inversa, y control `-ShiftPixels 1`, que debe fallar.
+5. Eventos nuevos al esquema (`Update-EventsSchema.ps1`, `Update-KnownEvents.ps1`); regresión y suite completa con los binarios finales; `read_all_logs.py --brief --baseline`; higiene.
+6. README de la app, sección "Own test tool to check ..." junto a los HOW TO; memoria `addon-depth-owner-tool`; mapa.
+7. Double-check, y commit y push con HOW TO III.
+
+**Pendiente sin investigar:** XeFG avisa al cerrar `Swap Chain reference counter is not 0`; ya salía antes de los cambios.
+**Fuera del repo:** `%TEMP%\opti-panel` (proxy de prueba y medidas; temporal) y `..\E1.14-downloads\presentmon` (v2.6.1, `DOWNLOAD_RECORD.txt`).
+**Exportar la conversación** a la carpeta de Handover: no hecho.
+
+Prompt para la sesión siguiente (P4b):
+
+```text
+Sesión "Etapa 1 (E1.14-prep, continuación)". Lee CLAUDE.md, tu memoria y STAGE1_HANDOFF-NEXT_STEPS.md (empieza por "Pausa del 2026-12-23"). Hay cambios sin commit en los dos repos: no los descartes. Usa fable-mode v6.6 (workers y verificadores Sonnet, nunca Haiku) y la skill .claude\skills\stage-harness. Termina E1.14-prep en el orden de esa sección, con double-check, mapa, chequeo de procesos colgados y commit/push con el comando III (muéstrame el comando). Después sigue con E1.14a, b, c, d, E1.14e y E1.15, en la rama 1_Add-on_nativo_x64 de los dos repos.
+```
+
 ## Estado
 
 E1.1 a E1.13 cerradas, con commit y push en los dos repos. Los ids de corrida sin fecha son `run-20261222-*`.
-Binarios finales: `OptiScaler.addon64` SHA256 `53e10f5343f6ac24...`, demo `0a7525b1ba029727...`.
+Binarios finales de E1.14-prep: `OptiScaler.addon64` SHA256 `e9e95f0543f568d2...`, demo `dbb650cc...`. Los de E1.13 (corridas `20261222-*`): `53e10f5343f6ac24...` y `0a7525b1ba029727...`.
 
 | Sub-etapa | Estado |
 |---|---|
-| E1.14-prep, a, b, c, d (todos los upscalers y FG) | siguiente |
+| E1.14-prep | cerrada el 2026-12-23 |
+| E1.14a, b, c, d (todos los upscalers y FG) | siguiente: E1.14a |
+| E1.14e (add-on utilizable: salida visible, panel, elección de upscaler/FG; pedida por el usuario el 2026-12-23) | orden decidido por el usuario el 2026-12-23: después de E1.14d; falta detallar el alcance |
 | E1.15 (puentes x64 DX9/DX10/DX11/DX12/Vulkan; última de la Etapa 1) | después de E1.14d |
 | Etapa 2 (x86) | la planificación se renueva antes, en una sesión con Fable (`STAGE2_HANDOFF-NEXT_STEPS.md`, T6); el código no empieza antes de cerrar E1.15, salvo que el usuario decida otra cosa en esa sesión; ahí se decide también qué pasa con E1.14 y E1.15 |
 
-## Orden de E1.14-prep
+## Orden de E1.14-prep (historia: cerrada el 2026-12-23)
 
 1. Pedir permiso al usuario para tocar `.claude\hooks\pre-guard.ps1`. Falsos positivos vistos: nombrar el archivo de hashes de `archive\`, y un `del` de Python o una función llamada `rd` en un comando que mencione `harness-runs`. Sin permiso: usar un archivo de hashes nuevo.
 2. Copiar V3 (entrada, `harness\` y `cases.psd1`) a `DEMO\archive\` con su SHA256.
@@ -61,6 +122,10 @@ Después: E1.14a (backends nativos DX11), b (puente a DX12), c (puente a Vulkan)
 
 ## Pendientes sin investigar
 
+- (Del historial de `3519c0b0`, para E1.14d) 1847 avisos `Frame count jumped too much` al cambiar de upscaler en vivo con XeFG activa. En los arranques normales salen unos pocos y paran.
+- (Idem) `xefg-base` midió 64/128 fps y PresentMon 120/240 con el mismo binario sin arreglar: las dos cifras están atadas al refresco, pero la diferencia no está explicada.
+- (Idem, E1.14b) `xess_12` registra un `[E] ReactiveMask` no fatal y luego se crea bien.
+- E1.14-prep, paso 5: confirmar un juego x64 para DX9 y DX10 (hace falta en E1.15).
 - 4 empates `distinct_primitive=1` a 640x360 (`run-20261222-003648`).
 - Aviso `IDXGIAdapter0 ... inconsistent (2)` de ReShade al cerrar, en todas las corridas.
 - Un handle abierto por otro hilo mientras corre el censo daría un falso FAIL.

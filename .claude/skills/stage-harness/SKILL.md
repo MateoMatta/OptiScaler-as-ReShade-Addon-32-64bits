@@ -31,7 +31,7 @@ by walking up from their own location, so they work from this repo checkout wher
 
 ## Sub-stages and lessons (2026-12-21)
 
-- Current order: E1.13 (closed 2026-12-22) -> new session: E1.14-prep, a, b, c, d (all upscalers + FG) -> E1.15 (x64 bridges per game API, last of
+- Current order: E1.13 (closed 2026-12-22) -> E1.14-prep (closed 2026-12-23) -> E1.14a, b, c, d (all upscalers + FG) -> E1.14e (usable add-on) -> E1.15 (x64 bridges per game API, last of
   Stage 1) -> Stage 2 (x86; its plan is renewed first in a docs-only session, STAGE2_HANDOFF-NEXT_STEPS.md). Checks and scope: ARCHITECTURE_PLAN.md section 6. DX9/DX10/DX12/Vulkan/FG are allowed only inside E1.14/E1.15.
 - Add-on selectors that Invoke-StageRegression does NOT run (launch them apart, one at a time): -AddonNgxObserveOnly, -AddonHudObserveOnly,
   -AddonCoreInitOnly, -AddonUpscaleCreateOnly (needs -SecondsPerCase 120), -AddonUpscaleEvalOnly, and the suite with -AddonUpscaleActive.
@@ -44,10 +44,10 @@ by walking up from their own location, so they work from this repo checkout wher
 - Handle counts: NVIDIA driver threads (nvwgf2umx.dll) start at arbitrary times and add +1 Thread, +1 Semaphore, +1 Timer each. Judge leaks
   by object type and by growth steps, not by the process total.
 - Host bind counts per present can be compared only in all-target-bindings; the other cases log a sample whose presents shift between runs.
-- Planned, not done yet: streaming reader for big logs (E1.14-prep), one common light log format
-  for every route (E1.15). Done in E1.13: SHADER_BINDINGS_NOT_IN_RUN notice in the V3 summary, 17-thread cap per driver growth step.
+- Planned, not done yet: one common light log format for every route (E1.15). Done in E1.14-prep: V3 loads logs with ReadAllLines
+  (less RAM, still the whole file, not streaming). Done in E1.13: SHADER_BINDINGS_NOT_IN_RUN notice in the V3 summary, 17-thread cap per driver growth step.
 - scripts/read_all_logs.py: reads every log line; --brief [--baseline run] prints only what stands out. Standard method since 2026-12-22
-  (steps 1 and 5; references/log-reading-modes.md). Base for the E1.14-prep reader.
+  (steps 1 and 5; references/log-reading-modes.md).
 
 ## Script usage (PowerShell 5.1; call with `powershell -NoProfile -ExecutionPolicy Bypass -File ...`)
 

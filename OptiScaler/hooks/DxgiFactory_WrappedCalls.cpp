@@ -640,7 +640,8 @@ HRESULT DxgiFactoryWrappedCalls::CreateSwapChainForHwnd(IDXGIFactory2* realFacto
                     bool fgSwapChainIsRealFG = false;
 
                     if (SUCCEEDED(realScResult) && DxgiFactoryHooks::PrepareDx12InteropDesc1(
-                                                       fgDesc, DxgiFactoryHooks::IsTearingSupported(realFactory)))
+                                                       fgDesc, DxgiFactoryHooks::IsTearingSupported(realFactory),
+                                                       pFullscreenDesc == nullptr || localFullscreenDesc.Windowed))
                     {
                         {
                             ScopedSkipFGSCCreation skipFGSCCreation {};

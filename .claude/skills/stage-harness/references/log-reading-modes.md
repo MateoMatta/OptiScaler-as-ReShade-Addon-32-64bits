@@ -50,6 +50,7 @@ Sub-stages already done before this policy was adopted (E1.1..E1.5 and the E1.6 
 
 ## Extension of the list (user, 2026-12-21): E1.14 and E1.15
  18 E1.14-prep | 19 E1.14a | 20 E1.14b | 21 E1.14c | 22 E1.14d | 23 E1.15 (last; will be split)
+- E1.14e (requested 2026-12-23 by the user): goes between E1.14d and E1.15; its scope is shown to the user before coding. Reading: CURRENT RULE above.
 - The middle is NOT recomputed: E1.7b already had its turn under the 17-position list, and a new middle would fall on a closed stage.
 - E1.13 keeps its full manual read (agreed explicitly). E1.14-prep..d: sampled + escalation. E1.15 is now the LAST position, so rule
   (A) asks for a full manual read there: confirm it with the user when its session starts.

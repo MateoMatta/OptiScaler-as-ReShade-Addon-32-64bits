@@ -267,18 +267,46 @@ The experimental ReShade add-on is intended for single-player testing only.
 Do not use it with multiplayer or anti-cheat systems; compatibility and
 protection against bans are not guaranteed.
 
-## Stage 1 status and sub-stages (2026-12-22)
+## Stage 1 status and sub-stages (2026-12-23)
 
 | Sub-stage | Content | Status |
 |---|---|---|
 | E1.1 - E1.11c, E1.12 | Harness, probes, add-on observation, core init, native FSR 2.2 to an add-on-owned texture, D3D11 state isolation | closed |
 | E1.13 | Stage closing: full suite, all selectors, lifecycle with the evaluation active, every log line read by script | closed |
-| E1.14 (prep, a-d) | Test every XeSS / DLSS / FSR and frame-generation variant, with DX11->DX12 and DX11->Vulkan bridges | planned |
+| E1.14-prep | Harness V3 archived, log reader with less RAM, "which draw wrote each pixel" tool | closed |
+| E1.14 (a-d) | Test every XeSS / DLSS / FSR and frame-generation variant, with DX11->DX12 and DX11->Vulkan bridges | planned |
+| E1.14e | Usable add-on: visible output, ReShade panel, upscaler / frame-generation choice | proposed |
 | E1.15 | Last sub-stage: x64 bridges so DX9, DX10, DX11, DX12 and Vulkan games work with the add-on, plus DX9-DX12 to Vulkan | planned |
 
 x86 games are Stage 2; two bridge implementations without ReShade, planned first in a docs-only session: `STAGE2_HANDOFF-NEXT_STEPS.md`. "Planned" means nothing of it has been run. Plan: `ARCHITECTURE_PLAN.md` (section 6). Evidence and limits:
 `STAGE1_RESOURCE_MAP-NATIVE_ADD-ON_X64.md`. Next steps: `STAGE1_HANDOFF-NEXT_STEPS.md`. Session chain, handoff prompts and the list of
 documents to update when a sub-stage is added: `ARCHITECTURE_PLAN.md` (section 9).
+
+## Own test tool to check which draw wrote each pixel (with real DLSS, without RenderDoc)
+
+**What it does.** For one frame of the demo, the add-on records which draw call produced every pixel of the scene pass (the G-buffer), and a script compares that map with the one the demo makes by itself. It answers: "is the image that DLSS / OptiScaler receives really made of the objects we think?".
+
+**How it works.** With `OPTISCALER_ADDON_DEPTH_OWNER=1` the add-on reads the depth and the first color target after every draw of that pass. The last draw that changed a pixel is its owner. Code: `OptiScaler/AddonDepthOwner.{h,cpp}`. Script: `external/Probe-Diagnostics-ngx_dlss_demo/tools/Test-AddonDepthOwner.ps1`. Without the variable nothing is registered and nothing is logged.
+
+**How to use it** (build the add-on and the demo first; each run takes about 30-50 seconds and opens the demo window):
+```powershell
+cd C:\Users\USER\Documents\Optiscaler_as_ReShade_Addon\OptiScaler-as-ReShade-Addon-32-64bits\external\Probe-Diagnostics-ngx_dlss_demo\tools
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Test-AddonDepthOwner.ps1                                    # 320x180 render, 640x360 window
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Test-AddonDepthOwner.ps1 -ReverseView                       # same, opposite camera
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Test-AddonDepthOwner.ps1 -RenderSize 640x360                # 1280x720 window
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Test-AddonDepthOwner.ps1 -RunDir <run folder> -ShiftPixels 1  # negative control: must FAIL
+```
+It prints one line: `DEPTH_OWNER_ADDON compared=... equal=... mismatches=... verdict=PASS|FAIL`. PASS needs every pixel equal.
+
+| | This tool | RenderDoc |
+|---|---|---|
+| Runs with real DLSS (NGX) | yes | no: NGX does not start under RenderDoc |
+| Pixels checked | all of the frame, in one run | one by one (pixel history) or with its own replay script |
+| Detail | the draw | the draw **and** the triangle, plus every rejected fragment |
+| Independence | partial: the reference map comes from the demo | external tool |
+| Works on any program | no: made for this demo's scene pass and frame 120 | yes |
+
+**Limits.** Draws, not triangles. Two draws with exactly the same depth **and** the same color in a pixel cannot be told apart. Instanced draws are reported as a mismatch. Depth must be 24-bit and the first target 32-bit RGBA8, single sample. The captured frame is slow, so never use such a run to measure performance.
 
 ## HOW TO
 **0. Install the `stage-harness` Claude Code skill (after cloning)**
@@ -309,6 +337,7 @@ Then paste the start prompt Claude gave you at the end of the previous session (
 cd C:\Users\USER\Documents\Optiscaler_as_ReShade_Addon\OptiScaler-as-ReShade-Addon-32-64bits
 claude --resume <session-id> --add-dir "$env:APPDATA\Code\User" --add-dir "$env:USERPROFILE\.copilot" --add-dir "G:\Otros ordenadores\Mi PC\Migracion PCSX2 - Archivos de Documentos - y Juegos - Otros - Backup\Documentos de proyecto Optiscaler wrapper reshade\Para Claude y-o la IA - Handover"
 # example: claude --resume 988636ed-da76-446a-843b-8d935cce6d94 ...
+# ........................ ef7e7b56-bb4e-40f2-ad28-a84d18ce9abc
 ```
 
 *c) Pick a session from a list, or continue the most recent one*

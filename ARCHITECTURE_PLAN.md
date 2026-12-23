@@ -274,14 +274,15 @@ Tamaños: S ≈ un worker corto; M ≈ un worker completo; L ≈ partir en dos s
 | E1.11c | Conexión: no interferencia y restauración de estado | S | E1.11b | cerrada (`312c655` / `e4ec51f2`) | T3 aplicado |
 | E1.12 | Refactor incremental de `TD.cpp` y V2 | M | Cualquiera tras E1.2 | cerrada, división parcial (`d13b5ee` / `92e8c9db`) | — |
 | E1.13 | Cierre: suite completa, `MAPA` actualizado, lista de traspaso a la Etapa 2 | S | E1.1-E1.12 | cerrada (ver `git log`, mensaje "E1.13") | T3b aplicado |
-| E1.14-prep | Respaldo de V3 y lectura de logs grandes en flujo | S | E1.13 | pendiente | T4 listo |
+| E1.14-prep | Respaldo de V3, lector de logs con menos RAM y "autor de cada píxel" | S | E1.13 | cerrada el 2026-12-23 | T4c aplicado |
 | E1.14a | Todas las variantes con backend nativo DX11 | M | E1.14-prep | pendiente | — |
 | E1.14b | Puente DX11→DX12: upscalers DX12 y FG DX12 | L | E1.14a | pendiente | — |
 | E1.14c | Puente DX11→Vulkan: upscalers y FG Vulkan | L | E1.14a | pendiente | — |
 | E1.14d | Cambio de variante en caliente | S | E1.14a-c | pendiente | — |
+| E1.14e | Add-on utilizable: salida visible, panel en ReShade y elección de upscaler/FG | L (partir) | E1.14a-d | **propuesta** (2026-12-23) | — |
 | E1.15 | Puentes x64 por API de juego (DX9, DX10, DX11, DX12, Vulkan) y DX9-DX12→Vulkan. **Última de la Etapa 1** | L (partir) | E1.14d | pendiente | — |
 
-**Estado (2026-12-21):** E1.1-E1.13 cerradas el 2026-12-22 (evidencia y límites en `MAPA`). Siguen E1.14 y E1.15, en sesión nueva. Los commits de cada sub-etapa están en `git log` de cada repo.
+**Estado (2026-12-23):** E1.1-E1.13 cerradas el 2026-12-22 (evidencia y límites en `MAPA`). E1.14-prep cerrada el 2026-12-23; siguen E1.14a-e y E1.15. Los commits de cada sub-etapa están en `git log` de cada repo.
 
 ### E1.1 — Harness que no se cuelga en silencio y staging ligero
 
@@ -463,13 +464,14 @@ Tamaños: S ≈ un worker corto; M ≈ un worker completo; L ≈ partir en dos s
 
 ### E1.14 — Prueba extra: todos los upscalers y frame generation (sesión nueva)
 
-> **Traspaso:** T4 (`ef7e7b56` → sesión nueva): **listo**. (Detalle: sección 9.)
+> **Traspaso:** T4 (`ef7e7b56` → sesión nueva): **aplicado en parte; continuó en T4b y T4c**. (Detalle: sección 9.)
 
 Excepción autorizada por el usuario (2026-12-21) a "sin DX12, Vulkan ni FG en la Etapa 1", **solo para esta prueba**. No bloquea el cierre de E1.13.
 
-- **E1.14-prep:** primero copiar V3 (entrada + `harness\` + `cases.psd1`) a `DEMO\archive\` y registrar su SHA256 en `ARCHIVE_HASHES.txt`; después, leer los logs grandes en flujo. **Comprobación:** mismos resultados con el lector viejo y el nuevo sobre las mismas corridas (`-ReplayDir`), con tiempo y RAM antes/después. **Aviso:** el hook `pre-guard.ps1` bloquea a propósito cualquier cambio en `ARCHIVE_HASHES.txt`; hay que pedir permiso al usuario para añadir la línea, o usar un archivo de hashes nuevo.
-- **En E1.14-prep, estado pendiente (idea del usuario, aprobada el 2026-12-22; redactada por Opus 5.6): "autor de cada píxel" desde el add-on.** Repetir el método `DEPTH_OWNER` de `tools\HARNESS_EXTRACT_FOR_UNIQUE_TEST.ps1` (leer la profundidad tras cada draw; el último que cambia un píxel es su autor) en una corrida con DLSS real y sin RenderDoc. Opt-in y apagado por defecto. Solo draws, no triángulos; menos independiente que RenderDoc. **Comprobación:** 57 600 de 57 600 frente al mapa de identidad del demo, y un control negativo (desplazar 1 píxel) que falle. No bloquea nada. **Entregables pedidos por el usuario:** (1) el código de captura va en el add-on y el script que la lanza y compara, en `DEMO\tools\` junto a los demás; (2) apuntar en `CLAUDE.md` o en la memoria que está implementada; (3) en el `README.md` de la app, justo encima o debajo de los "HOW TO", una sección "Own test tool to check ..." con una buena descripción: qué hace, cómo se usa, en qué se parece y en qué se diferencia de RenderDoc, y límites. **Alcance:** 5 corridas con DLSS real. Cuatro mediciones: 320x180 directa e inversa (57 600 cada una) y render de 640x360 directa e inversa (230 400 cada una), 576 000 píxeles; y un control negativo (desplazar 1 píxel) que debe fallar. El usuario aprobó las tres primeras (345 600) el 2026-12-22 y dejó el número a elección del modelo; la cuarta y contar el control como quinta corrida son de Opus 5.6. Antes: comprobar que el demo renderiza a 640x360 con DLSS (ventana 1280x720).
+- **E1.14-prep:** primero copiar V3 (entrada + `harness\` + `cases.psd1`) a `DEMO\archive\` y registrar su SHA256 en `ARCHIVE_HASHES.txt`; después, leer los logs grandes en flujo. **Comprobación:** mismos resultados con el lector viejo y el nuevo sobre las mismas corridas (`-ReplayDir`), con tiempo y RAM antes/después. **Aviso:** el hook `pre-guard.ps1` bloquea a propósito cualquier cambio en `ARCHIVE_HASHES.txt`; hay que pedir permiso al usuario para añadir la línea, o usar un archivo de hashes nuevo. **Hecho el 2026-12-23:** hashes en `V3-pre-E1.14\V3_HASHES.txt`; el lector usa `ReadAllLines` (menos RAM, carga el archivo entero, no es en flujo).
+- **En E1.14-prep, hecho el 2026-12-23 (idea del usuario, aprobada el 2026-12-22; redactada por Opus 5.6): "autor de cada píxel" desde el add-on.** Repetir el método `DEPTH_OWNER` de `tools\HARNESS_EXTRACT_FOR_UNIQUE_TEST.ps1` (leer la profundidad tras cada draw; el último que cambia un píxel es su autor) en una corrida con DLSS real y sin RenderDoc. Opt-in y apagado por defecto. Solo draws, no triángulos; menos independiente que RenderDoc. **Comprobación:** 57 600 de 57 600 frente al mapa de identidad del demo, y un control negativo (desplazar 1 píxel) que falle. No bloquea nada. **Entregables pedidos por el usuario:** (1) el código de captura va en el add-on y el script que la lanza y compara, en `DEMO\tools\` junto a los demás; (2) apuntar en `CLAUDE.md` o en la memoria que está implementada; (3) en el `README.md` de la app, justo encima o debajo de los "HOW TO", una sección "Own test tool to check ..." con una buena descripción: qué hace, cómo se usa, en qué se parece y en qué se diferencia de RenderDoc, y límites. **Alcance:** 5 corridas con DLSS real. Cuatro mediciones: 320x180 directa e inversa (57 600 cada una) y render de 640x360 directa e inversa (230 400 cada una), 576 000 píxeles; y un control negativo (desplazar 1 píxel) que debe fallar. El usuario aprobó las tres primeras (345 600) el 2026-12-22 y dejó el número a elección del modelo; la cuarta y contar el control como quinta corrida son de Opus 5.6. Antes: comprobar que el demo renderiza a 640x360 con DLSS (ventana 1280x720).
 - **E1.14a/b/c:** cada versión y subversión de XeSS, DLSS y FSR, y cada FG, incluidas las que la documentación da por imposibles aquí (registrar cómo se rechazan). DX12: puente propio de OptiScaler (`with_dx12`, `IFeature_Dx11wDx12`). Vulkan: puente propio pequeño (texturas D3D11 compartidas importadas en Vulkan). DXVK solo como prueba de compatibilidad aparte (reemplaza todo D3D11, así que ya no prueba el add-on sobre D3D11 real).
+- **Si una variante falla (pedido por el usuario, 2026-12-23; redactado por Opus 5.6; vale para E1.14a, b, c y d, upscalers y FG):** no basta con registrar el rechazo. (1) Se prueban igualmente las demás variantes de su familia. (2) Se busca la causa y se intenta arreglar si está en OptiScaler, en el puente o en la configuración. (3) Solo se cierra como "no funciona" con la causa demostrada (log o código de error, y documentación del fabricante si es un límite suyo). La tabla lleva una columna "Causa / arreglo". Primer caso: `xess` nativo (`Unsupported Device`); `xess_12` ya crea su backend.
 - **E1.14d:** cambio en caliente, una corrida por familia: FSR 2.2 → 3.1 → 4 (si funciona aquí), presets de DLSS dentro de una misma DLL, y calidad de XeSS. Comprueba que no hay cuelgue ni fuga, no calidad. Medir solo cuando el historial haya convergido y, si se puede, en los mismos frames.
 
 Variantes que existen en el código para un juego DX11 (leído en `FeatureProvider_Dx11.cpp` y `OptiScaler.ini`; la columna de la derecha es una **expectativa sin probar**, salvo `fsr22`):
@@ -493,6 +495,15 @@ Vulkan (E1.14c) tiene su propia lista: `fsr21`, `fsr22`, `ffx`, `xess`, `fsr21_1
 - **Comprobación falsable:** un proceso limpio por variante; cada fila de la tabla cita su corrida, el backend realmente activo y `logger_shutdown` limpio; lo que no funciona se registra con su motivo y su código de error.
 - **Resultado:** tres tablas al final de `MAPA`: (1) FSR 2.2 frente a escalados triviales (ya existe, E1.11b); (2) cambios en frío, resultado oficial; (3) cambios en caliente. Las tablas 2 y 3 comparten las columnas de calidad (diferencia con DLSS, mejor escalado trivial, ventaja, backend real). La 3 añade: variante anterior, tiempo del cambio, diferencia con su propia fila en frío, handles y VRAM de más, y si se colgó. Lo que necesita otra DLL se marca "solo en frío".
 - **Descargas:** autorizadas, solo de fuentes oficiales; una carpeta nueva por descarga fuera del repo; URL, versión, SHA256 y firma Authenticode; los binarios de terceros nunca se suben al repo. Si algo solo está en una fuente dudosa o pide crear una cuenta: no descargarlo y avisar al usuario.
+
+### E1.14e — Add-on utilizable: salida visible, panel y elección de upscaler/FG (**propuesta**, 2026-12-23)
+
+Pedida por el usuario; redactada por Opus 5.6. Sin aprobar y sin código.
+
+- **Hoy:** el add-on evalúa FSR 2.2 en una textura propia que no se presenta, no registra overlay y desactiva el menú (`AddonUpscaler.cpp:217`).
+- **Partes:** (1) escribir el resultado en la salida que usa el juego, con vuelta a la original si falla; (2) panel propio con `reshade::register_overlay`; (3) elegir upscaler desde ese panel; (4) FG.
+- **Riesgo principal:** la FG del proxy sustituye el swapchain al crearlo (`Dx11wDx12SC`). No está comprobado que un add-on, que ReShade carga después, pueda hacer lo mismo. Hay que resolver esa duda antes de prometer la parte 4.
+- **Referencia:** prueba manual del 2026-12-23 con el **proxy** (no el add-on), ReShade cargado como `ReShade64.dll` y el demo DX11. Panel con `Insert`, cambio DLSS a XeSS (Dx12) en vivo, FSR-FG 2x y XeFG 2x activos. Fue una comprobación visual y de log, sin harness: no es evidencia de cierre.
 
 ### E1.15 — Puentes x64 por API de juego (última sub-etapa de la Etapa 1)
 
@@ -579,7 +590,7 @@ Aprobada por el usuario (2026-12-21). **Solo x64**; x86 queda en la Etapa 2. Mid
 ## 8. Lo que NO haría
 
 - No conectaría el núcleo a través de los símbolos exportados `NVSDK_NGX_*` del `.addon64` (resolución por cargador o `GetProcAddress`) con el núcleo sin inicializar, que es el estado actual. La ruta recomendada (D5) sí llama a las entradas `NVSDK_NGX_D3D11_*` del propio módulo, en proceso, pero solo tras E1.10; la alternativa es `FeatureProvider_Dx11::GetFeature` directo.
-- No presentaría la salida del upscaler en la Etapa 1.
+- No presentaría la salida del upscaler en la Etapa 1, **salvo en E1.14e**, que existe para eso (orden del usuario, 2026-12-23).
 - No reescribiría `TD.cpp` ni V2 de una vez.
 - No quitaría el borrado de MV del frame 1 al arreglar la matriz: se queda como defensa.
 - No daría por cerrado (a) con una sola fuente sin decirlo.
@@ -602,6 +613,9 @@ Pedido por el usuario el 2026-12-21; estructura propuesta por Opus 5.6. Esta sec
 | `ecac3fcf` | Opus 5.5, luego Opus 5.6 | E1.11b y E1.11c a medias | P2 | `git show e4ec51f2:STAGE1_HANDOFF-NEXT_STEPS.md` y `git show b9750690:STAGE1_E1.11c_WIP.md` (se subieron ya en la sesión siguiente) + P3 |
 | `d2da337b` | Opus 5.6 | cierre de E1.11c, documentación, E1.13 parte 1 (sin commit) | P3 | `STAGE1_HANDOFF-NEXT_STEPS.md` (versión de esa pausa, no conservada en git), "Pausa del 2026-12-22", y `git show b9750690:STAGE1_E1.13_C6-WIP.md` + P3b |
 | `ef7e7b56` | Opus 5.6 | D6 ampliado con RenderDoc, C6, cierre de E1.13 | P3b | `STAGE1_HANDOFF-NEXT_STEPS.md` (T4) + P4; `git show b9750690:STAGE2_HANDOFF-NEXT_STEPS.md` (T5, borrador) + P5; `STAGE2_HANDOFF-NEXT_STEPS.md` (T6) + P6 y P6b |
+| `3519c0b0` | Opus 5.6 | pruebas con el proxy, arreglo de XeFG, E1.14-prep a medias (sin commit) | sin prompt de traspaso; preguntas directas del usuario | `STAGE1_HANDOFF-NEXT_STEPS.md`, "Pausa del 2026-12-23" + P4b |
+| `d8bbd1dc` | Opus 5.6 | E1.14-prep: "autor de cada píxel", XeFG a pantalla completa, regresión (sin commit) | P4b | `STAGE1_HANDOFF-NEXT_STEPS.md`, "Estado en vivo" + P4c |
+| `d7d88c35` | Opus 5.6 | cierre de E1.14-prep (commit) y E1.14a en adelante | P4c | `STAGE1_HANDOFF-NEXT_STEPS.md`, "Estado en vivo" |
 
 Las conversaciones completas se exportan a la carpeta de Handover, fuera del repo.
 
@@ -621,7 +635,9 @@ Idea del usuario (2026-12-21); redactado por Opus 5.6. Estados, en orden:
 | T2 | `8303abea` → `ecac3fcf` | E1.11b y seguir | P2 | aplicado en E1.11b; el resto pasó a T3 |
 | T3 | `ecac3fcf` → `d2da337b` | terminar E1.11c y hacer E1.13 | P3 | aplicado en E1.11c; el resto de E1.13 pasó a T3b |
 | T3b | `d2da337b` → `ef7e7b56` | terminar E1.13 (C6, double-check, cierre) | P3b | aplicado |
-| T4 | `ef7e7b56` → sesión nueva | E1.14 y E1.15 | P4 | listo |
+| T4 | `ef7e7b56` → sesión nueva | E1.14 y E1.15 | P4 | aplicado en parte; continuó en T4b y T4c |
+| T4b | `3519c0b0` → `d8bbd1dc` | terminar E1.14-prep y seguir hasta E1.15 | P4b | aplicado en parte (E1.14-prep, falta el cierre); el resto pasó a T4c |
+| T4c | `d8bbd1dc` → `d7d88c35` | cerrar E1.14-prep y seguir hasta E1.15 | P4c | aplicado: E1.14-prep cerrada; sigue E1.14a |
 | T5 | `ef7e7b56` → sesión de la Etapa 2 | Etapa 2 (S2.0 en adelante) | P5 | sustituido por T6 el 2026-12-22, sin llegar a usarse |
 | T6 | `ef7e7b56` → sesión de planificación con Fable | viabilidad de las formas A a E, y plan y contrato de la Etapa 2, sin código | P6b (sustituye a P6) | listo |
 | T7 | sesión de Fable → sesión que implemente | Etapa 2 (S2.0 en adelante) | P7 | por generar |
@@ -717,6 +733,18 @@ Paso 4, plan. Con mi respuesta:
 Usa fable-mode v6.6 y la skill .claude\skills\stage-harness. Los verificadores son Sonnet, nunca Haiku ni otro Fable. Al terminar: double-check, documentos sincronizados (ARCHITECTURE_PLAN.md, sección 9), commit y push con el comando III en la rama nueva de los dos repos, mostrándome el comando, y exporta la conversación a la carpeta de Handover.
 ```
 
+**P4b** — escrito en `3519c0b0` (Opus 5.6), para la sesión que termine E1.14-prep.
+
+```text
+Sesión "Etapa 1 (E1.14-prep, continuación)". Lee CLAUDE.md, tu memoria y STAGE1_HANDOFF-NEXT_STEPS.md (empieza por "Pausa del 2026-12-23"). Hay cambios sin commit en los dos repos: no los descartes. Usa fable-mode v6.6 (workers y verificadores Sonnet, nunca Haiku) y la skill .claude\skills\stage-harness. Termina E1.14-prep en el orden de esa sección, con double-check, mapa, chequeo de procesos colgados y commit/push con el comando III (muéstrame el comando). Después sigue con E1.14a, b, c, d, E1.14e y E1.15, en la rama 1_Add-on_nativo_x64 de los dos repos.
+```
+
+**P4c** — escrito en `d8bbd1dc` (Opus 5.6), para la sesión que cierre E1.14-prep.
+
+```text
+Sesión "Etapa 1 (cierre de E1.14-prep y E1.14a en adelante)". Lee CLAUDE.md, tu memoria (incluida where-to-read-session-3519c0b0) y STAGE1_HANDOFF-NEXT_STEPS.md, empezando por "Estado en vivo". Hay cambios sin commit en los dos repos: no los descartes, y no toques C++ ni harness antes de cerrar E1.14-prep. Usa fable-mode v6.6 (workers y verificadores Sonnet, nunca Haiku) y la skill .claude\skills\stage-harness. Primero comprueba que no queden procesos colgados y el resultado de la suite con -AddonUpscaleActive. Cierra E1.14-prep con los pasos que faltan (logs, proxy, higiene, double-check, mapa) y haz commit/push con el comando III, mostrándomelo. Después sigue con E1.14a, b, c, d, E1.14e y E1.15 en la rama 1_Add-on_nativo_x64 de los dos repos. En E1.14 prueba todas las variantes de upscalers y frame generation, e intenta arreglar las que fallen antes de darlas por imposibles. Antes de programar E1.14e, enséñame el alcance.
+```
+
 ### Ramas por etapa (regla del usuario, 2026-12-22)
 
 Cada etapa trabaja en una rama con el **mismo nombre** en la app y en el demo.
@@ -809,3 +837,6 @@ Cada cambio dice **quién lo propuso** (usuario o modelo con versión) y **quié
 - 2026-12-22 (pedido por el usuario, redactado por Opus 5.6): la próxima sesión renueva la planificación de la Etapa 2 con Fable 5.2 como hilo principal, sin código. T5 y P5 quedan sustituidos por T6 y P6; los dos párrafos antiguos del prompt de la Etapa 2 están puestos al día en `STAGE2_HANDOFF-NEXT_STEPS.md`, sección 2. El orden E1.14 → E1.15 → Etapa 2 no cambia mientras el usuario no lo decida.
 - 2026-12-22 (idea del usuario): carpeta `app-archive\` en el repo de la app para notas históricas; contiene `RECOVERABLE_WORK_NOTES.txt`. La carpeta `archive\` del demo conserva su nombre.
 - 2026-12-22 (usuario; redactado por Opus 5.6): objetivo nuevo de la Etapa 2 (dos implementaciones, enfoque sin ReShade, formas A a E) y regla de una rama por etapa con el mismo nombre en los dos repos. P6b sustituye a P6.
+- 2026-12-23 (pedido por el usuario, redactado por Opus 5.6): añadida E1.14e como **propuesta** (salida visible, panel y elección de upscaler/FG en el propio add-on). Falta que el usuario apruebe el alcance y la posición.
+- 2026-12-23 (decidido por el usuario): E1.14e va después de E1.14d. Pausa a mitad de E1.14-prep: traspaso T4b.
+- 2026-12-23 (pedido por el usuario, redactado por Opus 5.6): en E1.14a-d, probar todas las variantes de upscalers y FG e intentar arreglar las que fallen antes de darlas por imposibles.

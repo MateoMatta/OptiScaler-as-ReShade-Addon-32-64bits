@@ -1,5 +1,5 @@
 # known-events.txt - allow-list of `event=<name>` tokens for Get-RunSummary.ps1 (unknown-event detection).
-# GENERATED 2026-12-22 02:53 by scripts\Update-KnownEvents.ps1 FROM references\events-schema.json (single source of truth) - do not edit by hand.
+# GENERATED 2026-12-23 09:46 by scripts\Update-KnownEvents.ps1 FROM references\events-schema.json (single source of truth) - do not edit by hand.
 # Sources of the schema: every event=<name> literal in DEMO\ngx_dlss_demo\*.cpp|*.h (TemporalDiagnostics.cpp, DemoMain.cpp, NGXWrapper.cpp, ...),
 #          ROOT\OptiScaler\dllmain.cpp, AddonResourceSnapshot.h, AddonSwapchainEpochs.h + names/fields observed in runs.
 # Update: edit the schema with Update-EventsSchema.ps1 (-FromSources / -FromRuns / -AddEvent), then run Update-KnownEvents.ps1.
@@ -7,6 +7,11 @@
 # One name per line; lines starting with # are comments.
 aa_fallback
 addon_attach
+addon_depth_owner
+addon_depth_owner_draw
+addon_depth_owner_mode
+addon_depth_owner_row
+addon_depth_owner_summary
 addon_depth_sanity
 addon_detach
 addon_hud_check
@@ -85,6 +90,7 @@ gbuffer_content_selftest
 gbuffer_identity
 gbuffer_identity_alpha_row
 gbuffer_identity_crosscheck
+gbuffer_identity_draw
 gbuffer_identity_draws
 gbuffer_identity_error
 gbuffer_identity_hash

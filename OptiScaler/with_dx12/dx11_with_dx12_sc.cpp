@@ -123,6 +123,17 @@ DXGI_FORMAT ResolveBufferFormat(IDXGISwapChain* swapchain, IDXGISwapChain1* swap
     return DXGI_FORMAT_UNKNOWN;
 }
 
+// ALLOW_TEARING can't change on resize. V-Sync override can create the swapchains with it while the game resizes with its
+// own flags, and the two swapchains can differ from each other.
+UINT KeepTearingFlag(IDXGISwapChain* swapchain, UINT flags)
+{
+    DXGI_SWAP_CHAIN_DESC desc {};
+    if (swapchain == nullptr || FAILED(swapchain->GetDesc(&desc)))
+        return flags;
+
+    return (flags & ~DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING) | (desc.Flags & DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING);
+}
+
 // FG swapchain is flip model, game's resize params can be for blt model
 bool PrepareFGResize(IDXGISwapChain* fgSwapChain, UINT& bufferCount, DXGI_FORMAT& format, UINT& flags)
 {
@@ -135,10 +146,7 @@ bool PrepareFGResize(IDXGISwapChain* fgSwapChain, UINT& bufferCount, DXGI_FORMAT
 
     flags &= ~DXGI_SWAP_CHAIN_FLAG_GDI_COMPATIBLE;
 
-    // ALLOW_TEARING can't change on resize
-    DXGI_SWAP_CHAIN_DESC desc {};
-    if (fgSwapChain != nullptr && SUCCEEDED(fgSwapChain->GetDesc(&desc)))
-        flags = (flags & ~DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING) | (desc.Flags & DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING);
+    flags = KeepTearingFlag(fgSwapChain, flags);
 
     return true;
 }
@@ -486,6 +494,10 @@ HRESULT STDMETHODCALLTYPE Dx11wDx12SC::Present(UINT SyncInterval, UINT Flags)
             LOG_WARN("hidden real DX11 Present failed: {:X}", (UINT) realPresentResult);
     }
 
+    // Without V-Sync the game doesn't expect to wait for the refresh rate, XeFG does without tearing
+    if (SyncInterval == 0 && State::Instance().activeFgOutput == FGOutput::XeFG)
+        Flags |= DXGI_PRESENT_ALLOW_TEARING;
+
     auto result = _fgSwapChain->Present(SyncInterval, ValidPresentFlags(_fgSwapChain, SyncInterval, Flags));
 
     if (dx11HudfixPresent)
@@ -559,6 +571,8 @@ HRESULT STDMETHODCALLTYPE Dx11wDx12SC::ResizeBuffers(UINT BufferCount, UINT Widt
     if (!PrepareFGResize(_fgSwapChain, fgBufferCount, fgFormat, fgFlags))
         return DXGI_ERROR_INVALID_CALL;
 
+    SwapChainFlags = KeepTearingFlag(_real, SwapChainFlags);
+
     // Flip model presents fail after a fullscreen change until the buffers are resized, DXGI can change it on its own
     BOOL fgFullscreen = FALSE;
     if (_fgSwapChain != nullptr)
@@ -629,7 +643,7 @@ HRESULT STDMETHODCALLTYPE Dx11wDx12SC::ResizeBuffers(UINT BufferCount, UINT Widt
         }
 
         State::Instance().scChanged = true;
-        State::Instance().SCAllowTearing = (SwapChainFlags & DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING) != 0;
+        State::Instance().SCAllowTearing = (fgFlags & DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING) != 0;
 
         if (State::Instance().currentFeature == nullptr)
         {
@@ -835,6 +849,8 @@ HRESULT STDMETHODCALLTYPE Dx11wDx12SC::ResizeBuffers1(UINT BufferCount, UINT Wid
     if (!PrepareFGResize(_fgSwapChain, fgBufferCount, fgFormat, fgFlags))
         return DXGI_ERROR_INVALID_CALL;
 
+    SwapChainFlags = KeepTearingFlag(_real, SwapChainFlags);
+
     // Flip model presents fail after a fullscreen change until the buffers are resized, DXGI can change it on its own
     BOOL fgFullscreen = FALSE;
     if (_fgSwapChain != nullptr)
@@ -906,7 +922,7 @@ HRESULT STDMETHODCALLTYPE Dx11wDx12SC::ResizeBuffers1(UINT BufferCount, UINT Wid
         }
 
         State::Instance().scChanged = true;
-        State::Instance().SCAllowTearing = (SwapChainFlags & DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING) != 0;
+        State::Instance().SCAllowTearing = (fgFlags & DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING) != 0;
 
         if (State::Instance().currentFeature == nullptr)
         {

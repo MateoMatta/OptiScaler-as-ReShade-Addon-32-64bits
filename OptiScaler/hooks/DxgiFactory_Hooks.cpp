@@ -170,6 +170,10 @@ bool DxgiFactoryHooks::PrepareDx12InteropDesc(DXGI_SWAP_CHAIN_DESC& desc, bool t
         desc.Flags &= ~DXGI_SWAP_CHAIN_FLAG_GDI_COMPATIBLE;
     }
 
+    // XeFG holds its frames at the refresh rate without tearing, FSR-FG adds the flag on its own
+    if (tearingSupported && desc.Windowed && State::Instance().activeFgOutput == FGOutput::XeFG)
+        desc.Flags |= DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING;
+
     // Keep the game's tearing intent when the system supports it.
     if (!tearingSupported && (desc.Flags & DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING))
     {
@@ -188,7 +192,7 @@ bool DxgiFactoryHooks::PrepareDx12InteropDesc(DXGI_SWAP_CHAIN_DESC& desc, bool t
     return true;
 }
 
-bool DxgiFactoryHooks::PrepareDx12InteropDesc1(DXGI_SWAP_CHAIN_DESC1& desc, bool tearingSupported)
+bool DxgiFactoryHooks::PrepareDx12InteropDesc1(DXGI_SWAP_CHAIN_DESC1& desc, bool tearingSupported, bool windowed)
 {
     // D3D12 swapchain backbuffers cannot be multisampled.
     if (desc.SampleDesc.Count > 1)
@@ -252,6 +256,10 @@ bool DxgiFactoryHooks::PrepareDx12InteropDesc1(DXGI_SWAP_CHAIN_DESC1& desc, bool
         LOG_DEBUG("Dx11wDx12 removing DXGI_SWAP_CHAIN_FLAG_GDI_COMPATIBLE");
         desc.Flags &= ~DXGI_SWAP_CHAIN_FLAG_GDI_COMPATIBLE;
     }
+
+    // XeFG holds its frames at the refresh rate without tearing, FSR-FG adds the flag on its own
+    if (tearingSupported && windowed && State::Instance().activeFgOutput == FGOutput::XeFG)
+        desc.Flags |= DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING;
 
     if (!tearingSupported && (desc.Flags & DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING))
     {
@@ -1092,7 +1100,9 @@ HRESULT DxgiFactoryHooks::CreateSwapChainForHwnd(IDXGIFactory2* realFactory, IUn
                     bool fgSwapChainIsRealFG = false;
                     const bool tearingSupported = IsTearingSupported(realFactory);
 
-                    if (SUCCEEDED(realScResult) && PrepareDx12InteropDesc1(fgDesc, tearingSupported))
+                    if (SUCCEEDED(realScResult) && PrepareDx12InteropDesc1(
+                                                       fgDesc, tearingSupported,
+                                                       pFullscreenDesc == nullptr || localFullscreenDesc.Windowed))
                     {
                         {
                             ScopedSkipFGSCCreation skipFGSCCreation {};
