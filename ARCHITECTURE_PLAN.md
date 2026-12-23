@@ -527,7 +527,7 @@ Aprobada por el usuario (2026-12-21). **Solo x64**; x86 queda en la Etapa 2. Mid
 - **Mismo registro ligero en todas las rutas** (tiempo de frame, tiempo de copia, VRAM, formato, resolución, API efectiva), que hereda el paso 7.
 - **Rapidez:** escenas propias deterministas que se cierran solas (DX9/DX10); el demo actual para `-dx11`, `-dx12` y `-vk`; prueba corta antes que la larga; compilar en paralelo, pero una sola prueba a la vez.
 - **`shader-bindings`** puede apagarse solo en las corridas repetidas de E1.15. El resumen del harness debe **avisar** cuando esté apagado, para que esa corrida no pueda servir de cierre.
-- **Juegos reales x64 ya instalados:** Baldur's Gate 3 (`bg3_dx11.exe`, y `bg3.exe` en Vulkan), Resident Evil Village y Requiem (DX12 en su `config.ini`). DX9/DX10 x64: candidato Crysis (2007), no instalado y sin confirmar que `crysis64.exe` acepte ambos modos; alternativas DX9 sin confirmar: Garry's Mod o Team Fortress 2 de 64 bits, solo sin conexión. No comprar nada hasta confirmarlo. Nunca juegos en línea o con anti-cheat.
+- **Juegos reales x64 ya instalados:** Baldur's Gate 3 (`bg3_dx11.exe`, y `bg3.exe` en Vulkan), Resident Evil Village y Requiem (DX12 en su `config.ini`). DX9/DX10 x64: candidato Crysis (2007), no instalado y sin confirmar que `crysis64.exe` acepte ambos modos; alternativas DX9 sin confirmar: Garry's Mod o Team Fortress 2 de 64 bits, solo sin conexión. No comprar nada hasta confirmarlo. Nunca juegos en línea o con anti-cheat. **Revisado el 2026-12-23 con la lista completa del usuario:** Garry's Mod (rama `x86-64`) para DX9; para DX10 no hay ninguno confirmado, se sugiere Crysis (2007). Detalle: `STAGE1_HANDOFF-NEXT_STEPS.md`.
 - **Límite previsto:** no se esperan motion vectors de los juegos DX9/DX10; la calidad temporal ahí queda para la etapa de flujo óptico.
 
 ---
@@ -615,7 +615,7 @@ Pedido por el usuario el 2026-12-21; estructura propuesta por Opus 5.6. Esta sec
 | `ef7e7b56` | Opus 5.6 | D6 ampliado con RenderDoc, C6, cierre de E1.13 | P3b | `STAGE1_HANDOFF-NEXT_STEPS.md` (T4) + P4; `git show b9750690:STAGE2_HANDOFF-NEXT_STEPS.md` (T5, borrador) + P5; `STAGE2_HANDOFF-NEXT_STEPS.md` (T6) + P6 y P6b |
 | `3519c0b0` | Opus 5.6 | pruebas con el proxy, arreglo de XeFG, E1.14-prep a medias (sin commit) | sin prompt de traspaso; preguntas directas del usuario | `STAGE1_HANDOFF-NEXT_STEPS.md`, "Pausa del 2026-12-23" + P4b |
 | `d8bbd1dc` | Opus 5.6 | E1.14-prep: "autor de cada píxel", XeFG a pantalla completa, regresión (sin commit) | P4b | `STAGE1_HANDOFF-NEXT_STEPS.md`, "Estado en vivo" + P4c |
-| `d7d88c35` | Opus 5.6 | cierre de E1.14-prep (commit) y E1.14a en adelante | P4c | `STAGE1_HANDOFF-NEXT_STEPS.md`, "Estado en vivo" |
+| `d7d88c35` | Opus 5.6 | cierre de E1.14-prep (commit y push) | P4c | `STAGE1_HANDOFF-NEXT_STEPS.md`, "Estado en vivo" + P4d |
 
 Las conversaciones completas se exportan a la carpeta de Handover, fuera del repo.
 
@@ -638,6 +638,7 @@ Idea del usuario (2026-12-21); redactado por Opus 5.6. Estados, en orden:
 | T4 | `ef7e7b56` → sesión nueva | E1.14 y E1.15 | P4 | aplicado en parte; continuó en T4b y T4c |
 | T4b | `3519c0b0` → `d8bbd1dc` | terminar E1.14-prep y seguir hasta E1.15 | P4b | aplicado en parte (E1.14-prep, falta el cierre); el resto pasó a T4c |
 | T4c | `d8bbd1dc` → `d7d88c35` | cerrar E1.14-prep y seguir hasta E1.15 | P4c | aplicado: E1.14-prep cerrada; sigue E1.14a |
+| T4d | `d7d88c35` → sesión nueva | E1.14a y seguir hasta E1.15 | P4d | generado |
 | T5 | `ef7e7b56` → sesión de la Etapa 2 | Etapa 2 (S2.0 en adelante) | P5 | sustituido por T6 el 2026-12-22, sin llegar a usarse |
 | T6 | `ef7e7b56` → sesión de planificación con Fable | viabilidad de las formas A a E, y plan y contrato de la Etapa 2, sin código | P6b (sustituye a P6) | listo |
 | T7 | sesión de Fable → sesión que implemente | Etapa 2 (S2.0 en adelante) | P7 | por generar |
@@ -745,6 +746,12 @@ Sesión "Etapa 1 (E1.14-prep, continuación)". Lee CLAUDE.md, tu memoria y STAGE
 Sesión "Etapa 1 (cierre de E1.14-prep y E1.14a en adelante)". Lee CLAUDE.md, tu memoria (incluida where-to-read-session-3519c0b0) y STAGE1_HANDOFF-NEXT_STEPS.md, empezando por "Estado en vivo". Hay cambios sin commit en los dos repos: no los descartes, y no toques C++ ni harness antes de cerrar E1.14-prep. Usa fable-mode v6.6 (workers y verificadores Sonnet, nunca Haiku) y la skill .claude\skills\stage-harness. Primero comprueba que no queden procesos colgados y el resultado de la suite con -AddonUpscaleActive. Cierra E1.14-prep con los pasos que faltan (logs, proxy, higiene, double-check, mapa) y haz commit/push con el comando III, mostrándomelo. Después sigue con E1.14a, b, c, d, E1.14e y E1.15 en la rama 1_Add-on_nativo_x64 de los dos repos. En E1.14 prueba todas las variantes de upscalers y frame generation, e intenta arreglar las que fallen antes de darlas por imposibles. Antes de programar E1.14e, enséñame el alcance.
 ```
 
+**P4d** — escrito en `d7d88c35` (Opus 5.6), para la sesión que haga E1.14a.
+
+```text
+Sesión "Etapa 1 (E1.14a en adelante)". Lee CLAUDE.md, tu memoria (incluida where-to-read-session-3519c0b0) y STAGE1_HANDOFF-NEXT_STEPS.md, empezando por "Estado en vivo", y la E1.14 en la sección 6 de ARCHITECTURE_PLAN.md. E1.14-prep está cerrada y subida: no la repitas. Usa fable-mode v6.6 (workers y verificadores Sonnet, nunca Haiku) y la skill .claude\skills\stage-harness. Primero comprueba que los dos repos estén limpios y sincronizados en la rama 1_Add-on_nativo_x64 y que no queden procesos colgados. Después haz E1.14a: que el add-on pueda elegir cualquier backend nativo de DX11, con una corrida limpia por variante, comprobando siempre el backend que corrió de verdad e intentando arreglar las que fallen (incluido el XeSS nativo) antes de darlas por imposibles. Cierra la sub-etapa con logs por script, higiene, double-check, mapa y commit/push con el comando III, mostrándomelo. Luego sigue con b, c, d, E1.14e y E1.15; antes de programar E1.14e, enséñame el alcance. Ahorra contexto: salidas largas a un archivo y muestra solo recuentos y lo que destaque; si el contexto pasa del 75 %, prepara el traspaso.
+```
+
 ### Ramas por etapa (regla del usuario, 2026-12-22)
 
 Cada etapa trabaja en una rama con el **mismo nombre** en la app y en el demo.
@@ -840,3 +847,4 @@ Cada cambio dice **quién lo propuso** (usuario o modelo con versión) y **quié
 - 2026-12-23 (pedido por el usuario, redactado por Opus 5.6): añadida E1.14e como **propuesta** (salida visible, panel y elección de upscaler/FG en el propio add-on). Falta que el usuario apruebe el alcance y la posición.
 - 2026-12-23 (decidido por el usuario): E1.14e va después de E1.14d. Pausa a mitad de E1.14-prep: traspaso T4b.
 - 2026-12-23 (pedido por el usuario, redactado por Opus 5.6): en E1.14a-d, probar todas las variantes de upscalers y FG e intentar arreglar las que fallen antes de darlas por imposibles.
+- 2026-12-23 (usuario; redactado por Opus 5.6): E1.14a empieza en una sesión nueva (T4d). Lista de Steam revisada para E1.15.

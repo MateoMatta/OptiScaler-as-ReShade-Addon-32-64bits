@@ -16,10 +16,20 @@ Corridas `run-20261223-*`. Binarios congelados: add-on `e9e95f05...`, demo `dbb6
 
 **Cierre (sesión `d7d88c35`, 2026-12-23):** los siete pasos están hechos: esquema, logs, proxy, higiene, double-check, mapa y procesos; el commit de cierre es el que contiene esta línea. Detalle y límites: mapa, "E1.14-prep - Cierre". **Siguiente: E1.14a.**
 
-**Juego x64 para DX9 y DX10 (E1.15):** no aparece ninguno en los juegos de Steam instalados (búsqueda de texto en 1 400 binarios, sin ejecutarlos). No bloquea: E1.15 empieza con escenas propias. Candidato sin confirmar: Crysis 2007; lo decide el usuario.
+**Juegos x64 para DX9 y DX10 (E1.15), revisado el 2026-12-23 con la lista completa de Steam del usuario** (fuentes en la web y conocimiento general; nada instalado ni ejecutado):
+- **DX9 x64:** Garry's Mod (el usuario ya lo tiene, sin instalar), rama beta `x86-64` de Steam, `bin\win64\gmod.exe`. Solo un jugador y con `-insecure`. Confirmar al instalarlo que carga `d3d9.dll`.
+- **DX10 x64:** ninguno confirmado en la lista. Sugerido para comprar: Crysis (2007), con ejecutable de 64 bits en GOG y, según usuarios, también en Steam desde enero de 2023; DX10 y, con `-dx9`, DX9. Cubriría los dos casos. Alternativa: Crysis Warhead.
+- **Gratis, para DX9 y DX10:** escenas propias (base de E1.15) y `cnsuhao/Zombie-Direct3D-Samples` (GitHub; proyectos DX10 con plataforma x64; necesita el DirectX SDK de junio de 2010; sin compilar). NVIDIA SDK 10.5 (`ScreenSpaceAO.zip`): DX10, x64 sin confirmar.
+- La compra la decide el usuario. No bloquea E1.14 ni el inicio de E1.15.
 
 **Para E1.14a:** el add-on fuerza `Dx11Upscaler=FSR22` y su comprobación de éxito exige FSR22: hay que abrir la elección de backend; umbrales por familia; comprobar siempre el backend real. Regla del usuario: lo que falle se intenta arreglar. Antes de programar E1.14e, enseñar el alcance al usuario.
 **Historial:** `where-to-read-session-3519c0b0` (memoria) y `DONDE_LEER.md` en la carpeta de Handover de esa sesión.
+
+**Prompt para la sesión siguiente (P4d, traspaso T4d):**
+
+```text
+Sesión "Etapa 1 (E1.14a en adelante)". Lee CLAUDE.md, tu memoria (incluida where-to-read-session-3519c0b0) y STAGE1_HANDOFF-NEXT_STEPS.md, empezando por "Estado en vivo", y la E1.14 en la sección 6 de ARCHITECTURE_PLAN.md. E1.14-prep está cerrada y subida: no la repitas. Usa fable-mode v6.6 (workers y verificadores Sonnet, nunca Haiku) y la skill .claude\skills\stage-harness. Primero comprueba que los dos repos estén limpios y sincronizados en la rama 1_Add-on_nativo_x64 y que no queden procesos colgados. Después haz E1.14a: que el add-on pueda elegir cualquier backend nativo de DX11, con una corrida limpia por variante, comprobando siempre el backend que corrió de verdad e intentando arreglar las que fallen (incluido el XeSS nativo) antes de darlas por imposibles. Cierra la sub-etapa con logs por script, higiene, double-check, mapa y commit/push con el comando III, mostrándomelo. Luego sigue con b, c, d, E1.14e y E1.15; antes de programar E1.14e, enséñame el alcance. Ahorra contexto: salidas largas a un archivo y muestra solo recuentos y lo que destaque; si el contexto pasa del 75 %, prepara el traspaso.
+```
 
 Prompt P4c (traspaso T4c), ya usado por la sesión `d7d88c35`:
 
@@ -73,7 +83,7 @@ Binarios finales de E1.14-prep: `OptiScaler.addon64` SHA256 `e9e95f0543f568d2...
 | E1.14-prep | cerrada el 2026-12-23 |
 | E1.14a, b, c, d (todos los upscalers y FG) | siguiente: E1.14a |
 | E1.14e (add-on utilizable: salida visible, panel, elección de upscaler/FG; pedida por el usuario el 2026-12-23) | orden decidido por el usuario el 2026-12-23: después de E1.14d; falta detallar el alcance |
-| E1.15 (puentes x64 DX9/DX10/DX11/DX12/Vulkan; última de la Etapa 1) | después de E1.14d |
+| E1.15 (puentes x64 DX9/DX10/DX11/DX12/Vulkan; última de la Etapa 1) | después de E1.14e |
 | Etapa 2 (x86) | la planificación se renueva antes, en una sesión con Fable (`STAGE2_HANDOFF-NEXT_STEPS.md`, T6); el código no empieza antes de cerrar E1.15, salvo que el usuario decida otra cosa en esa sesión; ahí se decide también qué pasa con E1.14 y E1.15 |
 
 ## Orden de E1.14-prep (historia: cerrada el 2026-12-23)
@@ -125,7 +135,7 @@ Después: E1.14a (backends nativos DX11), b (puente a DX12), c (puente a Vulkan)
 - (Del historial de `3519c0b0`, para E1.14d) 1847 avisos `Frame count jumped too much` al cambiar de upscaler en vivo con XeFG activa. En los arranques normales salen unos pocos y paran.
 - (Idem) `xefg-base` midió 64/128 fps y PresentMon 120/240 con el mismo binario sin arreglar: las dos cifras están atadas al refresco, pero la diferencia no está explicada.
 - (Idem, E1.14b) `xess_12` registra un `[E] ReactiveMask` no fatal y luego se crea bien.
-- E1.14-prep, paso 5: confirmar un juego x64 para DX9 y DX10 (hace falta en E1.15).
+- Juego x64 para DX9 y DX10: ver "Estado en vivo".
 - 4 empates `distinct_primitive=1` a 640x360 (`run-20261222-003648`).
 - Aviso `IDXGIAdapter0 ... inconsistent (2)` de ReShade al cerrar, en todas las corridas.
 - Un handle abierto por otro hilo mientras corre el censo daría un falso FAIL.
