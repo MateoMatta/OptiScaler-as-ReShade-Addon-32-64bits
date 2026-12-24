@@ -1,0 +1,47 @@
+diff --git a/source/d3d12/d3d12_descriptor_heap.cpp b/source/d3d12/d3d12_descriptor_heap.cpp
+index 8c5be57d..d070853e 100644
+--- a/source/d3d12/d3d12_descriptor_heap.cpp
++++ b/source/d3d12/d3d12_descriptor_heap.cpp
+@@ -70,6 +70,10 @@ ULONG   STDMETHODCALLTYPE D3D12DescriptorHeap::Release()
+ #if 0
+ 	reshade::log::message(reshade::log::level::debug, "Destroying ID3D12DescriptorHeap object %p (%p).", this, orig);
+ #endif
++	// Unregister while this proxy and the original heap are both still alive (this used to run from a destruction callback on the original heap, which only fired after this proxy had already been deleted)
++	// Only proxies created in 'D3D12Device::CreateDescriptorHeap' are ever released by reference count, so the device is always a 'D3D12Device' here
++	static_cast<D3D12Device *>(_device)->unregister_descriptor_heap(this);
++
+ 	delete this;
+ 
+ 	const ULONG ref_orig = orig->Release();
+diff --git a/source/d3d12/d3d12_device.cpp b/source/d3d12/d3d12_device.cpp
+index fab80ad3..4b48d157 100644
+--- a/source/d3d12/d3d12_device.cpp
++++ b/source/d3d12/d3d12_device.cpp
+@@ -399,12 +399,9 @@ HRESULT STDMETHODCALLTYPE D3D12Device::CreateDescriptorHeap(const D3D12_DESCRIPT
+ 			// Upgrade to the actual interface version requested here
+ 			if (descriptor_heap_proxy->check_and_upgrade_interface(riid))
+ 			{
++				// This is unregistered again in 'D3D12DescriptorHeap::Release'
+ 				register_descriptor_heap(descriptor_heap_proxy);
+ 
+-				register_destruction_callback_d3dx(descriptor_heap_proxy, [this, descriptor_heap_proxy]() {
+-					unregister_descriptor_heap(descriptor_heap_proxy);
+-				});
+-
+ #if RESHADE_VERBOSE_LOG
+ 				reshade::log::message(reshade::log::level::debug, "Returning ID3D12DescriptorHeap object %p (%p).", descriptor_heap_proxy, descriptor_heap_proxy->_orig);
+ #endif
+diff --git a/source/d3d12/d3d12_impl_device.hpp b/source/d3d12/d3d12_impl_device.hpp
+index d00304f3..120c479c 100644
+--- a/source/d3d12/d3d12_impl_device.hpp
++++ b/source/d3d12/d3d12_impl_device.hpp
+@@ -24,6 +24,9 @@ namespace reshade::d3d12
+ 		friend class command_list_impl;
+ 		friend class command_list_immediate_impl;
+ 		friend class command_queue_impl;
++#if RESHADE_ADDON >= 2
++		friend class ::D3D12DescriptorHeap;
++#endif
+ 
+ 	public:
+ 		explicit device_impl(ID3D12Device *device);

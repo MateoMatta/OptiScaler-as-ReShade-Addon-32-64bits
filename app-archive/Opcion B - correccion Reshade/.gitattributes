@@ -1,0 +1,4 @@
+# ReShade files are kept byte for byte (LF)
+source/** -text
+*.patch -text
+LICENSE-ReShade.md -text
