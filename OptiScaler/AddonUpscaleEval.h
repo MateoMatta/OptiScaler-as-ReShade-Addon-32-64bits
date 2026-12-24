@@ -22,9 +22,30 @@
 // Release: on ReShade destroy_swapchain (resize=false) / destroy_device, on the render thread while the device is alive.
 #if defined(OPTISCALER_RESHADE_ADDON)
 #include <cstdint>
+#include <string>
+
+#include "AddonSettings.h"
 
 namespace AddonUpscaleEval
 {
+// E1.14e1: what the panel shows. A copy taken under a lock.
+struct Status
+{
+    bool active = false; // the evaluation chain was started
+    bool paused = false; // the application has stopped evaluating its feature for now (menu, inventory, loading)
+    bool following = false; // a feature of the application is being evaluated
+    AddonSettings::Mode mode = AddonSettings::Mode::Unset;
+    std::string actual = "none", version, module, lastError = "none";
+    unsigned renderW = 0, renderH = 0, outW = 0, outH = 0;
+    unsigned long long evaluates = 0, succeeded = 0, failures = 0, copies = 0;
+};
+Status GetStatus();
+// Every D3D11 present: notices that the application has stopped evaluating. Touches no D3D11 object.
+void OnPresent();
+// Live switch between off, observe and visible (the panel). No effect when the chain was not started.
+void SetMode(AddonSettings::Mode mode);
+bool IsEnabled();
+
 // Printf-style event logger of the add-on (LogAddonEvent in dllmain.cpp).
 using LogFn = void (*)(const char* format, ...);
 
@@ -42,5 +63,8 @@ void OnDeviceGoingAway(const char* reason, void* nativeDevice);
 
 // Releases anything still held and logs the summary line. Safe to call when disabled.
 void Shutdown();
+
+// Process exit (loader lock, other threads gone): held objects are forgotten, never released.
+void AbandonAtExit();
 } // namespace AddonUpscaleEval
 #endif

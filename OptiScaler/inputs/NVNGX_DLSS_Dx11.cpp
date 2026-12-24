@@ -27,6 +27,12 @@ static unsigned int _addonUpscaleHandle = 0;
 static unsigned long long _addonUpscaleSerial = 0;
 static bool _addonUpscaleResult = false;
 
+void NVNGXDx11AddonAbandonContexts()
+{
+    for (auto& entry : Dx11Contexts)
+        (void) entry.second.feature.release();
+}
+
 bool NVNGXDx11AddonLastUpscale(unsigned int* outHandleId, unsigned long long* outSerial)
 {
     *outHandleId = _addonUpscaleHandle;

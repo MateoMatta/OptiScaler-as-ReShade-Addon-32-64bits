@@ -58,6 +58,36 @@ std::string BackendName(IFeature* feature);
 // E1.14b, bridge only (no effect otherwise). WaitIdle: CPU wait (5 s timeout, logged) until the D3D12 queue has finished, call
 // it before releasing a feature. LogBridgeReady: one line with the D3D12 objects and the hook measurements, after a creation.
 bool BridgeWaitIdle();
+
+// E1.14e1. Declared test mode: true when OPTISCALER_ADDON_TEST_INJECT (comma separated) holds this token.
+bool TestInject(const char* token);
+
+// E1.14e1, adopted host NGX (DLSS / DLSSD). Hold one scope around every call that can end in _nvngx.dll after start (release of
+// features and parameters, shutdown): it pins the module for the duration and says whether it is still the image that was adopted.
+// When it is not (Usable() false), the NGX entry points are switched off: nothing calls into it and our parameter block must be
+// forgotten, not destroyed.
+class HostNgxScope
+{
+  public:
+    HostNgxScope();
+    ~HostNgxScope();
+    bool Usable() const { return _usable; }
+    HostNgxScope(const HostNgxScope&) = delete;
+    HostNgxScope& operator=(const HostNgxScope&) = delete;
+
+  private:
+    void* _pin = nullptr;
+    bool _usable = true;
+};
+// From AddonNgxObserver: the module that carried the hooks was unloaded.
+// Returns true when NGX had been adopted: its entry points are then off for good.
+bool NoteHostNgxReloaded();
+// True once the DX11-DX12 bridge was abandoned: nothing of it may be used again.
+bool BridgeDead();
+// True once the adopted NGX module is gone: it is never adopted again.
+bool NgxStale();
+// Called once, at the moment of abandonment, with the reason.
+void SetOnAbandon(void (*callback)(const char* reason));
 void LogBridgeReady(ID3D11Device* device, unsigned long long frame);
 void SetLog(void (*log)(const char* format, ...));
 

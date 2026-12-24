@@ -865,6 +865,11 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
     <ClCompile Include="AddonHandleCensus.cpp" />
     <ClCompile Include="AddonD3D11State.cpp" />
     <ClCompile Include="AddonUpscaleEval.cpp" />
+    <ClCompile Include="AddonSettings.cpp" />
+    <ClCompile Include="AddonPanel.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <WholeProgramOptimization>false</WholeProgramOptimization>
+    </ClCompile>
     <ClCompile Include="inputs\NVNGX_DLSS_Vk.cpp" />
     <ClCompile Include="upscalers\xess\XeSSFeature.cpp" />
     <ClInclude Include="upscalers\xess\XeSSFeature.h" />

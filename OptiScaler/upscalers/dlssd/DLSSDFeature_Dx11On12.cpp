@@ -31,9 +31,19 @@ bool DLSSDFeatureDx11On12::PrepareExtraInputs(const NVSDK_NGX_Parameter* InParam
     ID3D12Device* device = Dx11WithDx12::GetD3D12Device();
     const UINT64 frame = Dx11WithDx12::NextUpscalerFrameId();
 
+    // Nothing from an earlier frame may survive a failure below: RestoreExtraInputs writes back whatever _sources holds.
+    for (auto& source : _sources)
+        source = nullptr;
+
     for (int i = 0; i < kGuides; ++i)
     {
-        _sources[i] = nullptr;
+#if defined(OPTISCALER_RESHADE_ADDON)
+        if (i == 1 && TestFailPrepare) // declared test mode of the add-on
+        {
+            TestFailPrepare = false;
+            return false;
+        }
+#endif
         if (InParameters->Get(kGuideNames[i], &_sources[i]) != NVSDK_NGX_Result_Success)
             InParameters->Get(kGuideNames[i], (void**) &_sources[i]);
 
@@ -61,5 +71,6 @@ void DLSSDFeatureDx11On12::RestoreExtraInputs(NVSDK_NGX_Parameter* InParameters)
     {
         if (_sources[i] != nullptr)
             InParameters->Set(kGuideNames[i], _sources[i]);
+        _sources[i] = nullptr; // also restored on frames that fail before PrepareExtraInputs
     }
 }

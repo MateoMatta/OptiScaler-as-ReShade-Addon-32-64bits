@@ -9,6 +9,9 @@ class DLSSDFeatureDx11On12 : public IFeature_Dx11wDx12
 {
   public:
     inline static bool Selected = false;
+#if defined(OPTISCALER_RESHADE_ADDON)
+    inline static bool TestFailPrepare = false; // add-on test mode: the next PrepareExtraInputs fails at its second guide
+#endif
 
     // Same type as the native feature; IsWithDx12() tells the two apart.
     Upscaler GetUpscalerType() const final { return Upscaler::DLSSD; }

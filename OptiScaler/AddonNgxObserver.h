@@ -10,6 +10,7 @@
 #include <d3d11.h>
 
 struct NVSDK_NGX_Parameter;
+struct NVSDK_NGX_Handle;
 
 namespace AddonNgxObserver
 {
@@ -27,8 +28,33 @@ bool IsEnabled();
 
 // E1.11b: optional consumer called from the hook AFTER the original evaluate returned, with the same context and parameter block,
 // the evaluate ordinal (= frame of addon_ngx_evaluate) and the original result. The original call is not altered.
-using AfterEvaluateFn = void (*)(ID3D11DeviceContext* context, NVSDK_NGX_Parameter* params, uint64_t frame, int originalResult);
+using AfterEvaluateFn = void (*)(ID3D11DeviceContext* context, const NVSDK_NGX_Handle* handle, NVSDK_NGX_Parameter* params,
+                                 uint64_t frame, int originalResult);
 void SetAfterEvaluate(AfterEvaluateFn callback);
+
+// E1.14e1 (D4): what the application asked for when it created a feature, taken from its parameter block at CreateFeature.
+struct Creation
+{
+    unsigned id = 0;
+    int feature = -1; // NVSDK_NGX_Feature
+    bool hasFlags = false;
+    int flags = 0;
+    unsigned width = 0, height = 0, outWidth = 0, outHeight = 0; // 0 = not in the block
+    int quality = -1;
+};
+// Set before the hooks are installed by a consumer that needs the application's creations: TryInstall then also detours
+// NVSDK_NGX_D3D11_CreateFeature / ReleaseFeature of the same module. released() runs after the application released a handle.
+using ReleasedFn = void (*)(const NVSDK_NGX_Handle* handle);
+void TrackFeatures(ReleasedFn released);
+// False when the handle was created before the hooks were installed (or is unknown).
+bool FindCreation(const NVSDK_NGX_Handle* handle, Creation& creation);
+// User mode: keep the hooks but do not log every evaluate and never read the inputs back.
+void SetQuiet();
+// Called when the hooked _nvngx.dll is gone. adopted = the add-on was calling into it: it is then not hooked again.
+using ModuleReloadedFn = void (*)(bool adopted);
+void SetModuleReloaded(ModuleReloadedFn callback);
+// Settings driven start: enabled without the environment variable, and quiet.
+void EnableForUser();
 
 // E1.14a: set before the hooks are installed by a consumer that holds its own objects inside the HOST's NGX (add-on DLSS /
 // DLSSD). TryInstall then also detours NVSDK_NGX_D3D11_Shutdown / Shutdown1 of the same module and calls it BEFORE the original,

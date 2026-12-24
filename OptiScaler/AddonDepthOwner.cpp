@@ -358,6 +358,15 @@ void OnPresent(reshade::api::command_queue*, reshade::api::swapchain*, const res
         Finish();
 }
 
+void AbandonAtExit()
+{
+    (void) _context.Detach();
+    (void) _source.Detach();
+    (void) _staging.Detach();
+    (void) _colorSource.Detach();
+    (void) _colorStaging.Detach();
+}
+
 void Shutdown()
 {
     if (!_enabled.load(std::memory_order_relaxed))

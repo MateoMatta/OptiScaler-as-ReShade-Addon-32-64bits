@@ -277,10 +277,11 @@ Tamaños: S ≈ un worker corto; M ≈ un worker completo; L ≈ partir en dos s
 | E1.14-prep | Respaldo de V3, lector de logs con menos RAM y "autor de cada píxel" | S | E1.13 | cerrada el 2026-12-23 | T4c aplicado |
 | E1.14a | Todas las variantes con backend nativo DX11 | M | E1.14-prep | cerrada 2026-12-23 (XeSS y Ray Reconstruction no pueden en DX11 aquí; presets sin comprobar) | `MAPA`, "E1.14a" |
 | E1.14b1 | **1_A.** Puente DX11→DX12: upscalers DX12 | L | E1.14a | cerrada 2026-12-23 (7 variantes funcionan; 4 no superan el criterio de imagen en un fotograma) | `MAPA`, "E1.14b1" |
-| E1.14e1 | **1_A, la cierra.** Add-on utilizable: salida visible, panel en ReShade y elección de upscaler, sin frame generation | L (partir) | E1.14b1 | pendiente; alcance aprobado (2026-12-23) | — |
+| E1.14e1 | **1_A, la cierra.** Add-on utilizable: salida visible, panel en ReShade y elección de upscaler, sin frame generation | L (partir) | E1.14b1 | hecha (2026-12-24): harness, dos juegos reales y panel; falta el commit | `MAPA`, "E1.14e1" |
 | E1.14b2 | **1_B.** Frame generation por DX12 | L | E1.14e1 | pendiente | — |
 | E1.14c | **1_B.** Puente DX11→Vulkan: upscalers y FG Vulkan | L | E1.14a | pendiente | — |
 | E1.14d | **1_B.** Cambio de variante en caliente | S | E1.14a-c | pendiente | — |
+| E1.14e1b | **Propuesta (usuario, 2026-12-24).** Menú original de OptiScaler abierto desde la pestaña de ReShade | M | E1.14e1 | sin aprobar | — |
 | E1.14e2 | **1_B.** Frame generation en el add-on utilizable y en su panel | M | E1.14b2, c, d, e1 | pendiente | — |
 | E1.15 | **1_B.** Puentes x64 por API de juego (DX9, DX10, DX11, DX12, Vulkan) y DX9-DX12→Vulkan. **Última de la Etapa 1** | L (partir) | E1.14e2 | pendiente | — |
 
@@ -500,11 +501,14 @@ Vulkan (E1.14c) tiene su propia lista: `fsr21`, `fsr22`, `ffx`, `xess`, `fsr21_1
 
 ### E1.14e — Add-on utilizable: salida visible, panel y elección de upscaler/FG (2026-12-23)
 
-Pedida por el usuario; redactada por Opus 5.6. Posición aprobada el 2026-12-23: **E1.14e1** (partes 1 a 3) después de E1.14b1 y **E1.14e2** (parte 4, FG) después de E1.14d. Sin código. Alcance de e1 aprobado; el de e2 se enseña al usuario antes de programar.
+Pedida por el usuario; redactada por Opus 5.6. Posición aprobada el 2026-12-23: **E1.14e1** (partes 1 a 3) después de E1.14b1 y **E1.14e2** (parte 4, FG) después de E1.14d. Código de e1 hecho y probado con el harness (2026-12-24); e2 sin código. Alcance de e1 aprobado; el de e2 se enseña al usuario antes de programar.
 
-- **Hoy:** el add-on evalúa FSR 2.2 en una textura propia que no se presenta, no registra overlay y desactiva el menú (`AddonUpscaler.cpp:217`).
+- **Antes de E1.14e1:** el add-on evaluaba FSR 2.2 en una textura propia que no se presenta, no registra overlay y desactiva el menú (`AddonUpscaler.cpp:217`).
 - **Partes:** (1) escribir el resultado en la salida que usa el juego, con vuelta a la original si falla; (2) panel propio con `reshade::register_overlay`; (3) elegir upscaler desde ese panel; (4) FG.
 - **Riesgo principal:** la FG del proxy sustituye el swapchain al crearlo (`Dx11wDx12SC`). No está comprobado que un add-on, que ReShade carga después, pueda hacer lo mismo. Hay que resolver esa duda antes de prometer la parte 4.
+- **Cambio en E1.14e1 (propuesto por Opus 5.6, aprobado por el usuario, 2026-12-24; hecho):** FSR 3.1.2 (DX11) como upscaler por defecto del add-on, no del Proxy; FSR 2.2 queda como opción. Rectificación (2026-12-24): no es respaldo en el add-on; si el upscaler elegido no carga, se queda la imagen original del juego. Sus errores de formato en DX11 nacen en la librería precompilada de AMD (ver el traspaso); el usuario aprobó dejarlo documentado (2026-12-24). Orden de prioridad del usuario: compatibilidad y funcionamiento completos en la RTX 5070, luego más variantes, luego más APIs.
+- **Tarea final de la Etapa 1 (opción de Opus 5.6, momento fijado por el usuario, 2026-12-24; propuesta, sin alcance cerrado):** intentar corregir FSR 2.2 en DX11 recompilando `ffx_fsr2_api_dx11_x64.lib` con `r_lock_status` / `rw_lock_status` sin `unorm`, después de E1.15. Falta el código fuente exacto de la librería. Afecta también al Proxy: compararlo antes y después.
+- **Propuesta E1.14e1b (idea del usuario, 2026-12-24; viabilidad y posición redactadas por Opus 5.6; sin aprobar, sin código):** botón "Abrir GUI de OptiScaler" en la pestaña de ReShade, **o la tecla Insert** (pedido del usuario, mismo día), que abra el menú original de OptiScaler. A favor: `menu\menu_common.cpp` y `menu_dx11.cpp` ya se compilan en el add-on, con su propio ImGui (1.92.0 WIP) separado del de ReShade (19250). Por resolver: quién lo dibuja y cuándo (evento de ReShade, sin sus hooks de swapchain), reparto de ratón y teclado con ReShade, qué opciones tienen efecto en el add-on (las demás, ocultas o en gris) y no guardar ajustes que rompan el arranque. Posición sugerida: primera de 1_B, antes de E1.14b2, para que E1.14e2 (FG) use ya ese menú.
 - **Alcance de E1.14e1 (propuesto por Opus 5.6 y **aprobado por el usuario**, 2026-12-23):**
   1. Imagen visible: tras el DLSS del juego, copiar el resultado del add-on en la salida del juego; si algo falla, se queda la imagen original. Modos: apagado, solo observar (como hoy) y visible.
   2. Uso sin harness: hoy la evaluación se activa solo con variables de entorno. Guardar los ajustes en la configuración de ReShade.
@@ -888,3 +892,6 @@ Cada cambio dice **quién lo propuso** (usuario o modelo con versión) y **quié
 - 2026-12-23 (usuario; redactado por Opus 5.6): **propuesta** de dividir la Etapa 1 en 1_A (mínimo entregable DX11 x64) y 1_B (extensión con ReShade). Sección 6, "División de la Etapa 1".
 - 2026-12-23 (aprobado por el usuario; redactado por Opus 5.6): división 1_A / 1_B y orden nuevo. E1.14e se parte en e1 (sin FG, cierra 1_A) y e2 (FG, 1_B).
 - 2026-12-23 (Opus 5.6): E1.14b1 cerrada. **Aprobado por el usuario el mismo día:** medir la calidad contra una referencia con supermuestreo, en un paso aparte y enseñando los resultados con los dos criterios, porque compararla con el DLSS del demo no es justo para otros algoritmos.
+- 2026-12-23 (aprobado por el usuario; redactado por Opus 5.6): orden de cierre nuevo (revisar antes de congelar, una sola pasada de cierre, script que compara mapa y logs) y sesión nueva al cerrar 1_A.
+- 2026-12-24 (pedido del usuario; diseño de Opus 5.6): si el juego pausa el escalado al abrir un menú o inventario, el add-on lo trata como normal: imagen original, línea INFO al pausar y al volver, y la pausa no cierra nada. Límite: una violación de acceso dentro de una librería del fabricante aún puede cerrar el juego, y una pantalla de carga también cuenta como pausa. Aplica también a los puentes de 1_B y de la Etapa 2.
+- 2026-12-23 (propuesto por Opus 5.6, aprobado por el usuario con un cambio suyo): provocar el fallo de cada arreglo; revisor en frío que intenta romper el código antes de congelar, en cada sub-etapa con código; detectores de DirectX y Windows, cortos por sub-etapa y completos al cerrar 1_A y 1_B; `/code-review ultra` en esos dos cierres. Cambio del usuario: juegos reales solo a mitad y al final de cada etapa o parte. Sustituye a la prueba de Baldur's Gate 3 por sub-etapa.

@@ -276,8 +276,9 @@ protection against bans are not guaranteed.
 | E1.14-prep | Harness V3 archived, log reader with less RAM, "which draw wrote each pixel" tool | closed |
 | E1.14a | Part 1_A: native DX11 upscalers in the add-on | closed |
 | E1.14b1 | Part 1_A: DX12 upscalers through the DX11->DX12 bridge | closed (4 variants still fail one image check) |
-| E1.14e1 | Part 1_A, closes it: usable add-on (visible output, ReShade panel, upscaler choice) | planned |
+| E1.14e1 | Part 1_A, closes it: usable add-on (visible output, ReShade panel, upscaler choice) | done (2026-12-24): harness, two real games and panel |
 | E1.14b2, c, d | Part 1_B: DX12 frame generation, DX11->Vulkan bridge, hot switching | planned |
+| E1.14e1b | Proposed by the user (2026-12-24), not approved yet: open the original OptiScaler menu from a button in the ReShade tab or with the Insert key | proposed |
 | E1.14e2 | Part 1_B: frame generation in the usable add-on | planned |
 | E1.15 | Part 1_B, last sub-stage: x64 bridges so DX9, DX10, DX11, DX12 and Vulkan games work with the add-on, plus DX9-DX12 to Vulkan | planned |
 
@@ -311,6 +312,24 @@ It prints one line: `DEPTH_OWNER_ADDON compared=... equal=... mismatches=... ver
 
 **Limits.** Draws, not triangles. Two draws with exactly the same depth **and** the same color in a pixel cannot be told apart. Instanced draws are reported as a mismatch. Depth must be 24-bit and the first target 32-bit RGBA8, single sample. The captured frame is slow, so never use such a run to measure performance.
 
+## Skills, plugins and tools (change log)
+
+Every skill, plugin, hook or tool that is created or changed for this project is listed here, newest first (rule of 2026-12-23).
+
+| Date | What | Change |
+|---|---|---|
+| 2026-12-24 | Harness V3 test modes `eval_pause` and `eval_pause_released` (demo repository: `ngx_dlss_demo/NGXWrapper.cpp`, `dx11-diagnostic-harness-V3.ps1`, `harness/Harness.Assert.Visible.ps1`; parent repository: `mutations.json` of the `stage-harness` skill) | Requested by the user. The demo presents frames for 1.5 s without evaluating DLSS, as games do while a menu is open. The add-on must log the pause and the return as `level=INFO`, leave no error in its status and show its image again. `eval_pause_released` also releases the DLSS feature meanwhile: that must not be reported as a pause. Nine mutations were added, 9 of 9 detected |
+| 2026-12-24 | Harness V3 test modes `optimal_query` and `optimal_query_other` (demo repository: `ngx_dlss_demo/NGXWrapper.cpp`, `dx11-diagnostic-harness-V3.ps1`, `harness/Harness.Assert.Visible.ps1`; parent repository: `mutations.json` of the `stage-harness` skill) | New values of `-AddonVisibleDemo`. From evaluate 200 the demo asks NGX for the optimal render size with the same parameter block it evaluates with, as Sons Of The Forest does; that call overwrites the output size in the block. They provoke bug G1 (the add-on recreated the upscaler at the render size). The demo logs what the block held before and after (`ngx_dx11_optimal_query`) and the harness requires it. Ten mutations were added, 10 of 10 detected |
+| 2026-12-24 | Harness V3 supersampled reference (demo repository: `ngx_dlss_demo/ReferenceImage.*`, `harness/Harness.Assert.Visible.ps1`) | New. `-AddonVisibleReference` renders the same frame with 64 samples per output pixel and checks that the upscaled image is closer to it than every trivial upscale; `-AddonVisibleReferenceInputs` only logs hashes of the upscaler inputs. Off by default. The older check against DLSS stays. At frame 1920 the demo camera is outside the scene (sky only), so every upscaler, DLSS included, fails there |
+| 2026-12-24 | Harness V3 detectors (demo repository: `harness/Harness.Detectors.ps1`, `harness/Harness.Assert.Visible.ps1`, `ngx_dlss_demo/DebugLayers.*`) | New. `-DebugLayers` turns on the DirectX debug layers in the demo, `-AppVerifier` runs the renamed demo copy under Application Verifier, `-DebugControl` makes a deliberate mistake to prove each detector works. More demo test modes (`-AddonVisibleDemo`) and add-on test switches (`-AddonVisibleInject`), with new events and `vis-*` mutations. Cases that evaluate FSR 2.2 now ask for it by name, because the add-on default is FSR 3.1. Closing pass run on 2026-12-24 |
+| 2026-12-23 | Windows "Graphics Tools" and Application Verifier (test PC, not in the repository) | Graphics Tools installed (`Tools.Graphics.DirectX~~~~0.0.1.0`). Application Verifier turned on only for the image name `ngx_dlss_demo_av.exe`, a renamed copy of the demo; the normal demo is not affected. Turn off: `appverif -disable * -for ngx_dlss_demo_av.exe` (administrator) |
+| 2026-12-23 | Harness V3 (`dx11-diagnostic-harness-V3.ps1`, demo repository) | Changed. New case `-AddonVisibleOnly` (the add-on image reaches the DLSS output the demo uses) with its `-AddonVisible*` switches; new `vis-*` mutations. Closing pass run on 2026-12-24 |
+| 2026-12-23 | Tool `check_map_table.py` (`.claude/skills/stage-harness/scripts/`) | New. Compares the run tables of the evidence map with the run logs: `python -I -X utf8 check_map_table.py --section "E1.14b1" --date 20261223` |
+| 2026-12-23 | Tool `Test-RepoHygiene.ps1` (same folder) | Changed. The vendored ImGui 19250 headers (`external/reshade_imgui_19250/`) are checked by SHA256 instead of by line endings |
+| 2026-12-23 | Skill `stage-harness` | Changed. New section "Order of a closing": review before the freeze, only affected mutations while developing, one closing pass, a cold reviewer and Windows/DirectX detectors before it, real games only at the middle and end of a stage |
+| 2026-12-23 | Plugins `superpowers` and `ralph-loop` | Turned off for every project in the user settings (`~/.claude/settings.json`), and here also in the uncommitted `.claude/settings.local.json`. They were never used here. A new project asks four short questions first and turns one on only there, if it fits |
+| Planned | Personal skill `matta-prove-it-loop` | To be created when part 1_A closes: the work, review, freeze, verify and close cycle of this project, in general form |
+
 ## HOW TO
 **0. Install the `stage-harness` Claude Code skill (after cloning)**
 
@@ -338,9 +357,10 @@ Then paste the start prompt Claude gave you at the end of the previous session (
 *b) Resume an existing session by its id (loads its whole context again: expensive for long sessions)*
 ```powershell
 cd C:\Users\USER\Documents\Optiscaler_as_ReShade_Addon\OptiScaler-as-ReShade-Addon-32-64bits
-claude --resume <session-id> --add-dir "$env:APPDATA\Code\User" --add-dir "$env:USERPROFILE\.copilot" --add-dir "G:\Otros ordenadores\Mi PC\Migracion PCSX2 - Archivos de Documentos - y Juegos - Otros - Backup\Documentos de proyecto Optiscaler wrapper reshade\Para Claude y-o la IA - Handover"
+claude --resume <session-id> --add-dir "$env:APPDATA\Code\User" --add-dir "$env:USERPROFILE\.copilot" --add-dir "G:\Otros ordenadores\Mi PC\Migracion PCSX2 - Archivos de Documentos - y Juegos - Otros - Backup\Documentos de proyecto Optiscaler wrapper reshade\Para Claude y-o la IA - Handover" --add-dir "C:\Program Files (x86)\Steam\steamapps\common" --add-dir "C:\Users\USER\Documents\Migracion PCSX2 - Archivos de Documentos - y Juegos - Otros - Backup\Configuraciones Resident Evil Requiem\6 - DLLs actualizados DLSS XESS FSR"
 # example: claude --resume 988636ed-da76-446a-843b-8d935cce6d94 ...
 # ........................ ef7e7b56-bb4e-40f2-ad28-a84d18ce9abc
+# ....24/12/2026 02:17am.. 1b19b2e7-9528-4cd7-9b45-34add0e6557b | Escribir: "'recap: Estamos cerrando la parte 1_A (add-on DX11 utilizable): código revisado, listo para congelar y hacer las pruebas de cierre. Falta que decidas si FSR 2.2 se queda con su defecto documentado, sin recompilar la librería de AMD; detalles en STAGE1_HANDOFF-NEXT_STEPS.md. (turn off recaps in /config)'... sí, apruebo dejar FSR 2.2 documentada, congela y sigue; la primera opción. Lo de "Recompilar la librería" lo podemos intentar corregir a lo último de esta etapa."
 ```
 
 *c) Pick a session from a list, or continue the most recent one*

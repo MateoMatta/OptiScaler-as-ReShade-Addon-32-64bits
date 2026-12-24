@@ -639,12 +639,125 @@ Tabla en frio: un proceso limpio por variante, 320x180 a 640x360, corridas `run-
 - **Limites, por arreglar al empezar E1.14e1:** (1) si la GPU no termina en 5 s, el puente se desmonta igualmente; (2) si falla la preparacion de los datos de Ray Reconstruction, pueden quedar punteros del fotograma anterior en el bloque de parametros; (3) si el juego descarga `_nvngx.dll` sin apagar NGX, liberar `dlss*` llamaria a codigo que ya no existe; (4) texturas de prueba sin liberar si el dispositivo se destruye a mitad de los ciclos (solo en `upscale-create`). Ninguno se ha visto en una corrida.
 - **Otros limites:** una escena y una resolucion; umbrales de `_12` copiados de FSR 2.2; no se comparo la salida N con las referencias N-1 y N+1; ReShade ve y envuelve el dispositivo DX12 del add-on.
 
-## Previsto: E1.14 y E1.15 (2026-12-21) ⚙️ (sin ejecutar, salvo E1.14-prep, E1.14a y E1.14b1)
+## E1.14e1 - Add-on usable en DX11: salida visible, panel y eleccion de upscaler (2026-12-24, sesion `42aee7cd`, Opus 5.6 + workers Sonnet 5.6)
+
+Alcance aprobado por el usuario (2026-12-23): la imagen del add-on llega al juego, con vuelta a la imagen original si algo falla; ajustes en la configuracion de ReShade; opciones de creacion tomadas de la creacion NGX del juego; panel en ReShade; el cambio de upscaler se aplica al reiniciar. Sin FG, HDR, x86 ni juegos sin DLSS. Corridas `run-20261224-*` salvo que se indique. Add-on que se entrega: `455e370f` ("Pasada de cierre definitiva"). Las tablas siguientes, hasta "Repeticion", son del binario anterior `523c65de...57dd` (Proxy `713e6bbb...4f07`).
+
+**Que hace:** tras una evaluacion NGX correcta del juego, el add-on copia su imagen a la textura de salida de DLSS y restaura el estado D3D11. Si falla, no toca la salida y registra el motivo. Por defecto usa FSR 3.1.2 nativo (decision del usuario, 2026-12-24). Si el upscaler elegido no carga, se rechaza (`backend_mismatch`) y queda la imagen original: no hay cambio automatico a otro.
+
+### Imagen visible y calidad
+
+"Visible": el harness comprueba en los fotogramas 120, 240, 480, 960 y 1920 que la salida del juego pasa a ser la del add-on. Las dos ultimas columnas dan el error del mejor escalado trivial dividido por el error del upscaler (mas de 1 = mejor que todos los triviales). Criterio antiguo: cercania al DLSS del demo, exige 1.10 (`nj` = no juzgado, sin contraste). Criterio nuevo: cercania a una referencia de 64 muestras por pixel, exige mas de 1, fijado antes de ver resultados.
+
+| Variante | Visible | Capas DirectX | Antiguo 120 / 240 / 1920 | Nuevo 120 / 240 / 480 / 960 / 1920 |
+|---|---|---|---|---|
+| fsr22 (2.2.1, DX11) | `042139` PASS | `045136` PASS, con errores #361 y #2097372 | `050320` PASS 1.42 / 1.51 / 1.20 | `083434` FAIL 1.11 / 1.17 / 1.32 / 1.31 / 0.08 |
+| fsr31 (3.1.2, DX11, por defecto) | `042055` PASS, `042230` PASS | `045054` PASS | `050422` PASS 1.56 / 1.63 / 1.21 | `083528` FAIL 1.29 / 1.34 / 1.36 / 1.39 / 0.05 |
+| dlss (310.9.16, DX11) | `042602` PASS | `045515` PASS | `050507` PASS, identica al juego | `083857` FAIL 1.47 / 1.45 / 1.63 / 1.73 / 0.05 |
+| fsr21_12 (2.1.2, puente) | `042312` PASS | `045227` PASS | `050700` FAIL 1.54 / 1.61 / 0.62 | `083610` FAIL 1.24 / 1.29 / 1.33 / 1.32 / 0.03 |
+| fsr22_12 (2.2.1, puente) | `042354` PASS | `045309` PASS | `050743` FAIL 1.41 / 1.48 / 0.99 | `083652` FAIL 1.15 / 1.21 / 1.33 / 1.33 / 0.07 |
+| ffx_12 (3.1.6, puente) | `042437` PASS | `045351` PASS | `050826` PASS 1.54 / 1.61 / 1.64 | `083734` FAIL 1.30 / 1.35 / 1.36 / 1.40 / 0.04 |
+| ffx_12 indice 1 (2.3.4, puente) | sin corrida propia | sin corrida | `051053` FAIL 1.42 / 1.49 / 0.95 | `084028` FAIL 1.14 / 1.21 / 1.33 / 1.33 / 0.07 |
+| xess_12 (2.0.2, puente) | `042520` PASS | `045434` PASS, aviso #971 | `050912` FAIL 1.78 / 1.76 / 1.00 | `083816` FAIL 1.42 / 1.45 / 1.40 / 1.42 / 0.40 |
+| dlss_12 (310.9.16, puente) | `042641` PASS | `045554` PASS | `050955` PASS, identica al juego | `083936` FAIL 1.46 / 1.46 / 1.63 / 1.72 / 0.05 |
+| dlssd_12 (Ray Reconstruction, puente) | `042735` PASS | `045649` PASS | `051136` PASS 2.56 / 2.43 / 1.55 | `084110` FAIL 1.79 / 1.79 / 1.63 / 1.72 / 0.13 |
+| DLSS del propio demo, add-on apagado | no aplica | no aplica | no aplica | `083357` FAIL 1.46 / 1.46 / 1.63 / 1.73 / 0.05 |
+
+**Lectura:** con la referencia, las 10 variantes y el DLSS del demo superan a todos los escalados triviales en 120, 240, 480 y 960, y todos fallan en 1920. El veredicto literal del criterio es FAIL para todos y asi queda: no se ha ajustado nada. En 1920 la camara ya salio de Sponza (x=19.19) y no hay bordes ni detalle que reconstruir: solo se ve cielo liso, que se oscurece hacia abajo hasta una franja negra, y un bilineal compensado es casi exacto (0.000072). Los cuatro fallos del criterio antiguo son de ese mismo fotograma. Sin explicar: por que las salidas temporales conservan alli un error de 0.0002 a 0.0023, entre 2.5 y 32 veces el de ese bilineal; no se descarta un defecto real sobre el cielo.
+
+- `dlss` y `dlss_12` se hacen visibles con `force_reset`, porque sin el dan una imagen identica a la del juego y la copia no se distingue. Sus valores nuevos se midieron sin `force_reset`: miden el DLSS del juego. En esas dos corridas (`083857`, `083936`) el harness se detuvo antes, porque la copia no se distinguia de la imagen del juego, y no llego a juzgar la referencia: su FAIL en 1920 sale de aplicar el criterio a los valores del log.
+- **Control de la referencia:** 16 frente a 64 muestras queda por debajo de todo trivial en los 5 fotogramas; la referencia movida 1 pixel se rechaza en los 5 (en 960 solo por un 1 %). La referencia con la camara del fotograma anterior NO se rechaza en ninguno (el movimiento es menor que un pixel): se informa y no decide, cambio hecho despues de verlo. El criterio no detecta errores de referencia de ese tamano.
+- La referencia no altera el fotograma: cada corrida con referencia da los mismos hashes de color, profundidad y movimiento que una de las dos que solo calculan hashes (`063641`, `084328`). Esas dos difieren entre si solo en el fotograma 120, en color y movimiento: es una variacion del demo entre corridas, anterior a la primera referencia. El SSAO, el bloom y el ruido del filtro de sombras se calculan por muestra a tamano de salida.
+
+### Comportamiento y fallos provocados
+
+- Ajustes: `042828` PASS (configuracion de ReShade), `042906` PASS (parametros separados), `042948` PASS (registro reducido), `043101` PASS (apagado), `043136` PASS (solo observar), `043218` PASS (cambio de modo), `043255` PASS (cambio de tamano).
+- Usos del juego: `043336` PASS (tamano de render variable), `043418` PASS (subrectangulo de salida), `043500` PASS, `043541` PASS y `043620` PASS (dos features), `043702` PASS (exposicion alterna), `043743` PASS (contexto diferido), `044721` PASS (escala de exposicion).
+- Fallos provocados con vuelta a la imagen original: `043938` PASS (formato), `044020` PASS (tamano), `044101` PASS (falla el juego), `044305` PASS (falla el upscaler), `044341` PASS (sin datos de creacion).
+- Recarga simulada del modulo NGX: `044142` PASS; los hooks se reinstalan y la imagen del add-on sigue visible (la descarga real no se probo).
+- Errores hallados por el revisor y corregidos, con el fallo provocado antes: `002326` a `005831` (antes, una creacion en cada una de las 58 evaluaciones que duro la corrida; despues, 2 en una corrida completa), `002436` a `005954`, `005751` a `010035` (vuelve tras cerrarse NGX), `002638` a `010217`, `002804` a `010349`. Repetidos en el cierre: `044417` PASS, `044459` PASS, `044540` PASS, `044630` PASS.
+- Puente abandonado a proposito: `044802` PASS y `044840` PASS. El add-on queda fijado en memoria, por eso no escribe `logger_shutdown`; su resumen da 0 perdidas hasta ese momento.
+- Application Verifier sin paradas: `045823` PASS (fsr31) y `050057` PASS (dlss). Las rutas por puente quedan sin cubrir: `CreateFeature` consulta la GPU AMD integrada y el proceso cae dentro de ReShade. La misma caida sale con el add-on inactivo si el demo hace esa consulta (`010721`, binario anterior); crear solo un dispositivo D3D12 en la GPU del juego no cae (`001209`), lo que no separa el dispositivo en la GPU AMD de la consulta. **Causa hallada despues, y es otra:** ver "Pasada de cierre definitiva".
+- **Corridas con error esperado:** `043023` (variable de entorno gana a la configuracion), `043857` (sin copia) y `044224` (falla la primera creacion y se recupera en el fotograma 601): el harness no sabe que el fallo es provocado, el log muestra lo correcto. `050549` (XeSS DX11, solo Intel) y `050624` (Ray Reconstruction DX11 bloqueado): limites de E1.14a.
+- Cierre brusco del proceso (`043825`, `044917`, `044950`, `045022`): salida 0 y sin caida registrada en Windows, pero el log se corta antes de `logger_shutdown`. El cierre limpio no esta verificado.
+
+### Regresion de cierre
+
+`regression-20261224-052227.md` sin fallos (suite `052447` PASS 18/18, `shader-bindings` encendido), suite con el add-on activo `053024` PASS 18/18, ciclo de vida `051332` PASS, `051233` PASS, `051253` PASS, `051313` PASS, creaciones repetidas `051655` PASS y `051900` PASS. Golden `strict_diff=0`. Mutaciones 289/289, controles 42/42. Tras anadir la referencia al demo y al harness se repitieron regresion y mutaciones: ver "Repeticion" mas abajo.
+
+### Repeticion
+
+`regression-20261224-085220.md`: 10 pasos sin fallos. Ciclo `085220` PASS, suite `085439` PASS 18/18 (`shader-bindings` encendido), suite con el add-on activo `090015` PASS 18/18. Golden `strict_diff=0` en ciclo y suite. Mutaciones 301/301, controles 45/45. Esquema de eventos e higiene (38 archivos) correctos. Todos los logs terminan con `logger_shutdown` sin perdidas; frente a la pasada anterior solo cambian tiempos, contadores y hashes informativos del orden de dibujo. El add-on es el mismo binario congelado y ningun archivo congelado cambio durante la repeticion. Las corridas de variantes y de fallos provocados (`042055` a `053024`) no se repitieron: son anteriores al cambio del demo y del harness, que queda apagado por defecto.
+
+### Juegos reales (2026-12-24, sin conexion, V-sync desactivado en las medidas de FPS)
+
+| Upscaler | Baldur's Gate 3 (add-on `523c65de`): diferencia add-on/juego frente a variacion normal | Sons Of The Forest (add-on `561a2df5`): FPS con el add-on / apagado, dos vueltas |
+|---|---|---|
+| fsr31 (por defecto) | 0.0259 / 0.0021 | 142.6, 141.9 / 144.1, 144.4 |
+| ffx_12 3.1.6 | 0.0253 / 0.0018 | 174.8, 170.3 / 174.5, 171.8 |
+| ffx_12 indice 1 (2.3.4) | 0.0268 / 0.0036 | sin probar |
+| xess_12 | 0.0225 / 0.0034 | sin error; FPS no valido (varia con el add-on apagado) |
+| fsr22, fsr21_12, fsr22_12 | 0.0265 / 0.0023, 0.0239 / 0.0034, 0.0267 / 0.0034 | sin probar |
+| dlss, dlss_12 | sin error; imagen indistinguible de la del juego: no demuestra de quien son los pixeles | dlss_12: 175.2, 180.5 / 174.6, 178.5; dlss sin probar |
+| dlssd_12 | el juego no da sus entradas: imagen original y motivo en el panel | sin probar |
+
+- **Pixeles en pantalla:** en Baldur's Gate 3, siete combinaciones cambian la imagen presentada mucho mas que la variacion normal. En Sons Of The Forest la medida no fue concluyente (sombras en movimiento).
+- **Los FPS miden el coste, no una ganancia:** en la Etapa 1 el DLSS del juego sigue ejecutandose. Entre filas no se comparan (vistas distintas). En Baldur's Gate 3 el coste si se nota: apagado 393, fsr22 373, fsr22_12 330, fsr21_12 321, dlss 307 (leidos en pantalla y anotados en la sesion; no quedo archivo de medida).
+- **Calidad en juego:** en movimiento, fsr31 se ve algo mas blando que el DLSS del juego; valoracion a ojo, sin medir.
+- **Cierre:** Sons Of The Forest, 6 de 6 sesiones con `logger_shutdown` sin perdidas. Baldur's Gate 3 mata su proceso y no lo escribe. Windows aviso una vez de memoria (RADAR_PRE_LEAK_64) en Baldur's Gate 3; en muestras de 1-2 minutos fue plana, lo que no descarta una fuga lenta.
+- Los dos juegos quedaron restaurados. Detalle: `..\E1.14e1-notes\games\RESULTS.md`.
+
+### Fallo G1, hallado en Sons Of The Forest
+
+El juego pide los ajustes optimos sobre el mismo bloque con el que evalua. Esa consulta deja el tamano de render donde estaba el de salida, y el add-on recreaba el upscaler a ese tamano.
+
+- **Primer arreglo** (`561a2df5`): mandan el tamano y la calidad de la creacion. Comprobado en el juego.
+- **Segundo arreglo** (`e33efa51`), hallado por el revisor en frio: sin creacion vista, la guarda solo reconocia algunas respuestas. Provocado en `112910` (640x360 pasa a 371x209). Ahora, si `Width` del bloque supera a `OutWidth`, es una consulta y queda la imagen original: `113131` PASS, `113016` PASS. No se repitio en el juego.
+- Casos legitimos: `113037` PASS, `113100` PASS, `113215` PASS, `113238` PASS, `113301` PASS, `113421` PASS, `113346` PASS.
+- La prueba podia aprobar sin que la consulta ocurriera; ahora se exige (`113152` FAIL esperado: con un bloque separado la consulta no se responde).
+
+### Pausa del escalado al abrir un menu (pedido del usuario, 2026-12-24)
+
+Algunos juegos dejan de escalar, o crean un segundo DLSS, al abrir el menu o el inventario. Es normal: no debe cerrar nada y solo se registra como INFO.
+
+- **Antes** (`e33efa51`): no cerraba nada, pero dejaba `secondary_host_feature` como error en el panel (`114229` FAIL) y no registraba la pausa (`114206` FAIL).
+- **Ahora:** `addon_upscale_pause level=INFO state=paused` tras 0,5 s y 30 fotogramas sin escalado, y `state=resumed` al volver, con historial nuevo. El segundo DLSS y su relevo son INFO y no dejan error. El panel muestra "State".
+- **Defecto hallado por el revisor en frio** (binario `03d1f45e`): si el juego soltaba el DLSS, se registraba como pausa (`115135` FAIL) y habria quedado asi hasta que lo creara de nuevo. Ahora soltar el DLSS, apagar el modo o un fallo real la terminan (`state=ended`), y "State" distingue parado, apagado, en espera y en marcha.
+- Demo, add-on `455e370f`: pausa `115251` PASS; DLSS soltado `115227` PASS; segundo DLSS `115313` PASS y `115336` PASS; cambio de tamano `115359` PASS; cierre de NGX `115422` PASS y `115446` PASS; cambio de modo `115510` PASS. Con el binario anterior: pausa por el puente `114637` PASS (ffx_12) y `114700` PASS (dlss_12).
+- **En Sons Of The Forest** (`455e370f`, fsr31): cuatro relevos de DLSS al abrir y cerrar el inventario, todos INFO, con `last_error=none` y "State: running"; la imagen original dura unos 0,1 s. Al volver al menu principal, `paused` y `ended`. Cierre limpio.
+- Los fallos reales siguen registrandose como error. `catch (...)` no captura una violacion de acceso: un fallo asi dentro de una libreria del fabricante puede cerrar el juego. Una pantalla de carga tambien cuenta como pausa.
+
+### Pasada de cierre definitiva (add-on `455e370f`, Proxy `138f520b`)
+
+Las pasadas anteriores son del binario `523c65de`; esta es la que vale para lo que se entrega.
+
+- `regression-20261224-120019.md`: 10 pasos sin fallos. Ciclo `120019` PASS, suite `120241` PASS 18/18 (`shader-bindings` encendido), suite con el add-on activo `121133` PASS 18/18. Golden `strict_diff=0` en ciclo y suite.
+- `120821` PASS (ciclo de vida), `121001` PASS, `121021` PASS, `121041` PASS (observadores y arranque del nucleo), `121101` PASS (evaluacion), `122917` PASS (creaciones repetidas).
+- Imagen visible: fsr22 `122037` PASS, fsr31 `122104` PASS, dlss `122127` PASS, fsr21_12 `122149` PASS, fsr22_12 `122211` PASS, ffx_12 `122235` PASS, xess_12 `122258` PASS, dlss_12 `122320` PASS, dlssd_12 `122851` PASS.
+- Usos del juego y fallos provocados: `122407` PASS, `122429` PASS, `122450` PASS, `122513` PASS, `122536` PASS, `122559` PASS, `122621` PASS, `122644` PASS, `122706` PASS, `122728` PASS, `122751` PASS.
+- **Dos corridas mal lanzadas, repetidas bien:** `121100` FAIL (opcion pasada dos veces) y `122347` FAIL (faltaba `nvngx_dlssd.dll`; el add-on rechazo el FSR 2.2 que ofrecio el nucleo y dejo la imagen original).
+- Comportamiento repetido con el binario final: ajustes guardados `134747` PASS, `134810` PASS, `134830` PASS; observe `134849` PASS; cambio de modo en vivo `134912` PASS; cambio de tamano `134933` PASS; recarga del modulo `134955` PASS; puente abandonado a proposito `135018` PASS (sin `logger_shutdown`; `addon_upscale_abandon_summary` con `dropped=0 truncated=0`); parada por fallo `135040` PASS; creacion fallida y reintento `135100` PASS; tamano distinto `135123` PASS; sin datos de creacion `135405` PASS (`135147` FAIL: faltaba `-AddonVisibleSeparateParams`); consulta de ajustes `135209` PASS, `135232` PASS; `135253` PASS.
+- Cierre brusco del proceso: `135316` FAIL y `135334` FAIL, esperados: el proceso sale con 0 y Windows no registra caida, pero el harness lo ve como salida temprana y el log se corta sin `logger_shutdown`. El cierre limpio en ese caso sigue sin verificar.
+- Detectores: capas de DirectX en las 9 variantes, `123450` PASS, `123519` PASS, `123542` PASS, `123605` PASS, `123628` PASS, `123651` PASS, `123715` PASS, `123738` PASS y `123805` PASS, y en las dos pausas, `123832` PASS y `123855` PASS. Los mismos avisos ya conocidos: #361 y #2097372 en fsr22, #971 en xess_12. Application Verifier sin paradas: `124050` PASS (pausa, fsr31) y `124325` PASS (dlss). `123918` FAIL y `123957` FAIL son las mismas dos con 15 s de corrida: el demo no llego a cerrarse en los 20 s de espera.
+- **Puente DX12 bajo Application Verifier (pedido del usuario: todo el tiempo que haga falta):** con el add-on que se entrega, `124932` FAIL (ffx_12), `125617` FAIL (xess_12) y `130301` FAIL (dlss_12): caida `c0000005` en ReShade 6.8, `dxgi.dll+0x1595df`, sin paradas del Verifier. Con una copia solo de prueba que se salta la consulta a la GPU AMD (`87a0abf1`, no se entrega), los seis upscalers del puente arrancan, evaluan y copian la imagen, pero ninguno termina la corrida (una normal llega al fotograma 2368); caen en el mismo punto de ReShade. Cuatro caen en el fotograma 360, al soltar el upscaler temporal del control; dlss_12 y dlssd_12 pasan esa liberacion y caen hacia el 603, evaluando (causa probable, sin demostrar: liberacion diferida de sus objetos): `130950` FAIL (ffx_12), `131635` FAIL (xess_12), `132319` FAIL (fsr21_12), `133003` FAIL (fsr22_12), `133647` FAIL (dlss_12) y `134527` FAIL (dlssd_12).
+- **Causa, corrige la anotada en "Detectores": es un defecto de ReShade 6.8, no la consulta a AMD.** `D3D12DescriptorHeap::Release()` borra su objeto (`delete this`) y despues libera el original; eso dispara `unregister_descriptor_heap`, que lee el objeto ya borrado (codigo publico v6.8.0 y desensamblado; la direccion que falla es su campo 0x20). Pasa al soltar un descriptor heap D3D12 de los tipos que ReShade envuelve (CBV/SRV/UAV y sampler, no RTV ni DSV); la consulta a AMD solo era la primera en hacerlo. Es una lectura de memoria liberada: sin el Verifier no se ha visto fallar. **Queda sin cubrir** bajo el Verifier todo lo posterior al fotograma 360 (o 603) y el desmontaje del puente. La pila solo se leyo en ffx_12, fsr22_12 y dlss_12; en las otras, la misma direccion de caida. `134332` se corto por falta de memoria del PC, sin resultado; `134527` la repite. Evidencia: `..\E1.14e1-notes\close3-2026-12-24\verifier-bridge\`.
+- Mutaciones 320/320, controles 50/50, ninguna colgada. Esquema de eventos correcto salvo `jitter_projection` en `render_vary`, esperado: el demo cambia el tamano a proposito. Lectura mecanica completa de las dos suites: ningun tipo de linea nuevo ni ausente; lo sospechoso ya estaba en la referencia.
+- **No repetido con este binario:** comparacion de calidad y referencia de todas las variantes, Baldur's Gate 3 (hecho con `523c65de`), los FPS y pixeles de Sons Of The Forest (`561a2df5`), `create_fail_once` sin cambio de ajustes (`044224`), y `eval_pause` con las variantes fuera de fsr31, ffx_12 y dlss_12 (`140002` PASS, repetida despues de la pasada). La referencia de fsr31 si se repitio con `e33efa51` (`113521`): los mismos valores salvo diferencias en la sexta cifra, y el mismo FAIL ya explicado en el fotograma 1920.
+
+### Limites
+
+- **Panel:** en los juegos reales se dibuja, informa y cambia el modo en vivo. En Sons Of The Forest el upscaler se eligio en `ReShade.ini` antes de arrancar, no desde el panel. El combo "Mode" sale en blanco si no hay nada configurado (cosmetico).
+- **Sin probar:** descarga real de `_nvngx.dll`, recarga del add-on con NGX ya en uso, carrera R2, cierre del proceso (B2), recuperacion al destruir dispositivo o swapchain (B4), y puente bajo Application Verifier desde el fotograma 360 o 603, con su desmontaje (lo corta un defecto de ReShade 6.8). Del arreglo G1 quedan anotados, sin corregir: carrera al soltar y crear a la vez con la misma direccion de handle; sin reintento tras 3 creaciones fallidas si solo cambia la calidad; y creacion sin calidad con consultas alternas.
+- **Defecto conocido, decision del usuario de dejarlo documentado:** FSR 2.2 en DX11 declara `unorm` unas texturas que su libreria precompilada crea como `R16G16_FLOAT`. Recompilar la libreria queda para el final de la Etapa 1.
+- Lectura de logs: mecanica completa mas manual de lo destacado.
+
+## Previsto: E1.14 y E1.15 (2026-12-21) ⚙️ (sin ejecutar, salvo E1.14-prep, E1.14a, E1.14b1 y E1.14e1)
 
 - **E1.13 (cierre):** ejecutada; ver la seccion "E1.13 - Cierre" (evidencia, criterios y lo que queda pendiente).
-- **E1.14:** todas las variantes de XeSS, DLSS, FSR y FG; una corrida limpia por variante (propuesta por el usuario; detalle de Opus 5.6). Partes: **E1.14-prep** (respaldo de V3 y lector de logs con menos RAM; hecha, ver "E1.14-prep - Cierre"); **E1.14a** (backends nativos DX11; hecha, ver "E1.14a - Backends nativos DX11"); **E1.14b1** (upscalers por DX12; hecha, ver "E1.14b1"); pendientes: **E1.14b2** (FG por DX12), **E1.14c** (puente DX11 a Vulkan, con FG), **E1.14d** (cambio en caliente). Traspaso vigente: T4d, retomado con P4e. **Regla del usuario (2026-12-23):** se prueban todas las variantes de upscalers y FG, y las que fallen se intentan arreglar antes de darlas por imposibles (plan, E1.14). Sus tablas 2 (en frio) y 3 (en caliente) van al final de este archivo; la tabla 1 es la de E1.11b.
+- **E1.14:** todas las variantes de XeSS, DLSS, FSR y FG; una corrida limpia por variante (propuesta por el usuario; detalle de Opus 5.6). Partes: **E1.14-prep** (respaldo de V3 y lector de logs con menos RAM; hecha, ver "E1.14-prep - Cierre"); **E1.14a** (backends nativos DX11; hecha, ver "E1.14a - Backends nativos DX11"); **E1.14b1** (upscalers por DX12; hecha, ver "E1.14b1"); **E1.14e1** (add-on usable; hecha, ver "E1.14e1"); pendientes: **E1.14b2** (FG por DX12), **E1.14c** (puente DX11 a Vulkan, con FG), **E1.14d** (cambio en caliente). Traspaso vigente: T4d, retomado con P4e. **Regla del usuario (2026-12-23):** se prueban todas las variantes de upscalers y FG, y las que fallen se intentan arreglar antes de darlas por imposibles (plan, E1.14). Sus tablas 2 (en frio) y 3 (en caliente) van al final de este archivo; la tabla 1 es la de E1.11b.
   - "Autor de cada píxel" (idea del usuario, aprobada el 2026-12-22; redactada por Opus 5.6): **hecho**, ver la sección "E1.14-prep".
-- **E1.14e** (pedida por el usuario el 2026-12-23; redactada por Opus 5.6; partida el mismo dia: e1, sin FG, va despues de E1.14b1 y cierra 1_A; e2, con FG, va despues de E1.14d; alcance por ensenar al usuario antes de programar)**:** salida visible, panel en ReShade y eleccion de upscaler/FG en el add-on. Detalle: plan, E1.14e.
+- **E1.14e** (pedida por el usuario el 2026-12-23; redactada por Opus 5.6; partida el mismo dia: e1, sin FG, va despues de E1.14b1 y cierra 1_A; e2, con FG, va despues de E1.14d; alcance de e1 aprobado, el de e2 por ensenar al usuario antes de programar)**:** salida visible, panel en ReShade y eleccion de upscaler/FG en el add-on. Detalle: plan, E1.14e.
+- **E1.14e1b** (propuesta del usuario, 2026-12-24; redactada por Opus 5.6; sin aprobar): abrir el menu original de OptiScaler desde un boton en la pestana de ReShade o con la tecla Insert.
 - **E1.15** (propuesta por el usuario; detalle de Opus 5.6; pendiente)**:** puentes x64 por API de juego (DX9, DX10, DX11, DX12, Vulkan) y DX9-DX12 hacia Vulkan. Mide compatibilidad; el rendimiento se compara al final del proyecto (paso 7 "Comparar").
 - Comprobado en este PC, solo por cabecera PE, DLL importada o `config.ini` (sin ejecutar los juegos con el add-on): x64 `bg3.exe` (Vulkan), `bg3_dx11.exe` (D3D11), `re8.exe` y `re9.exe` (DirectX 12). Resident Evil 4 (2005) y el lanzador de Resident Evil 5 son x86: fuera de E1.15. Falta un juego x64 confirmado para DX9 y DX10.
 - Comentarios de `Harness.Assert.Hud.ps1` y `Harness.Assert.GBuffer.ps1` corregidos tras cerrar E1.11c (solo comentarios, sin cambio de logica): su fecha es posterior a las corridas de la ronda 4; E1.13 las repite.

@@ -11,6 +11,10 @@
 #include "AddonCoreInit.h"
 #include "AddonUpscaler.h"
 #include "AddonUpscaleEval.h"
+#include "AddonModuleWatch.h"
+#include "AddonPanel.h"
+#include "inputs/NVNGX_DLSS.h"
+#include "AddonSettings.h"
 #endif
 #endif
 
@@ -119,6 +123,9 @@ static uint64_t _addonDetailPresentStart = 0;
 static bool _addonDetailConfigError = false;
 static bool _addonAllTargetBindings = false;
 static bool _addonShaderBindings = false;
+static bool _addonLogLevelFromIni = false; // OptiScaler.ini names a LogLevel
+static bool _addonUserStart = false;       // started from the settings, without the harness variables (E1.14e1)
+static std::atomic<bool> _addonLogWriteFailed { false };
 static bool _addonResourceLifetimes = false;
 static SRWLOCK _addonResourceLock = SRWLOCK_INIT;
 // E1.13 (C6): live D3D11 swapchains -> device. The add-on upscale feature belongs to the device, so destroying one of several
@@ -280,6 +287,7 @@ static DWORD WINAPI AddonLogWorker(void*)
                 sprintf_s(error, "OptiScaler ReShade log: batch write failed, error=%lu\n", GetLastError());
                 OutputDebugStringA(error);
                 fileErrorReported = true;
+                _addonLogWriteFailed.store(true, std::memory_order_relaxed);
             }
         }
     }
@@ -489,7 +497,10 @@ static bool InitializeAddonLogPath(HMODULE module)
         wchar_t* end = nullptr;
         const long parsed = wcstol(level.c_str(), &end, 10);
         if (end != level.c_str() && *end == L'\0' && parsed >= 0 && parsed <= 4)
+        {
             _addonLogLevel = static_cast<int>(parsed);
+            _addonLogLevelFromIni = true;
+        }
         else
             OutputDebugStringA("OptiScaler ReShade log: invalid LogLevel, using trace\n");
     }
@@ -739,6 +750,10 @@ static void OnAddonInitResource(reshade::api::device* device, const reshade::api
         desc.type != reshade::api::resource_type::texture_2d)
         return;
 
+    // E1.14e1 (D4): the NGX hooks should be in place before the application creates its feature. Nothing to do unless the
+    // evaluation asked for them.
+    if (AddonUpscaleEval::IsEnabled())
+        AddonNgxObserver::TryInstall();
     AddonHudResources::OnInitResource(resource.handle);
     if (_addonResourceLifetimes)
     {
@@ -916,6 +931,8 @@ static void OnAddonBindTargets(reshade::api::command_list* commands, uint32_t co
     if (AddonUpscaleEval::InWindow())
     {
         const uint64_t index = AddonUpscaleEval::CountWindowBind();
+        if (_addonUserStart)
+            return;
         LogAddonDebug("event=addon_upscale_window_bind index=%llu target_count=%u depth_view=0x%llX",
                       static_cast<unsigned long long>(index), count, static_cast<unsigned long long>(depth.handle));
         return;
@@ -1074,6 +1091,13 @@ static void InspectAddonNativeSwapchain(uint64_t nativeHandle, uint32_t reshadeC
 
     for (UINT index = 0; index < desc.BufferCount; ++index)
     {
+        // A discard swapchain exposes buffer 0 only: asking for another one is a DXGI error.
+        if (index > 0 && (desc.SwapEffect == DXGI_SWAP_EFFECT_DISCARD || desc.SwapEffect == DXGI_SWAP_EFFECT_FLIP_DISCARD))
+        {
+            LogAddonEvent("event=native_back_buffer index=%u status=not_queried swap_effect=%u", index,
+                          static_cast<unsigned>(desc.SwapEffect));
+            continue;
+        }
         ID3D11Texture2D* texture = nullptr;
         const HRESULT hr = native->GetBuffer(index, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&texture));
         if (FAILED(hr) || texture == nullptr)
@@ -1251,6 +1275,7 @@ static void OnAddonPresent(reshade::api::command_queue* queue, reshade::api::swa
         return;
 
     const uint64_t frame = _addonPresentCount.fetch_add(1, std::memory_order_relaxed) + 1;
+    AddonUpscaleEval::OnPresent();
     if (queue != nullptr)
         AddonHudResources::OnPresent(queue->get_native(), swapchain->get_current_back_buffer().handle, frame);
     if (queue != nullptr)
@@ -2820,6 +2845,19 @@ DWORD WINAPI getGpuInfo(LPVOID hModuleVoid)
 }
 
 #if defined(OPTISCALER_RESHADE_ADDON)
+// An abandoned bridge keeps the D3D12 device, so ReShade never unloads the add-on and the logger writes no shutdown line:
+// what that line and the evaluation summary would have said is written now.
+static void LogAddonAbandonment(const char* reason)
+{
+    const AddonUpscaleEval::Status status = AddonUpscaleEval::GetStatus();
+    LogAddonEvent("event=addon_upscale_abandon_summary reason=%s evaluates=%llu succeeded=%llu failures=%llu copies=%llu "
+                  "dropped=%llu file_write_failed=%u truncated=%llu",
+                  reason, status.evaluates, status.succeeded, status.failures, status.copies,
+                  static_cast<unsigned long long>(_addonDroppedLogs.load(std::memory_order_relaxed)),
+                  _addonLogWriteFailed.load(std::memory_order_relaxed) ? 1u : 0u,
+                  static_cast<unsigned long long>(_addonLogTruncated.load(std::memory_order_relaxed)));
+}
+
 extern "C" __declspec(dllexport) bool AddonInit(HMODULE hModule, HMODULE reshadeModule)
 {
         ConfigureAddonDetailWindow();
@@ -2853,9 +2891,34 @@ extern "C" __declspec(dllexport) bool AddonInit(HMODULE hModule, HMODULE reshade
         }
 
         LogAddonEvent("event=addon_attach module=%p", static_cast<void*>(hModule));
+        // Registered before the settings are read: they live in ReShade's configuration.
+        if (!reshade::register_addon(hModule, reshadeModule))
+        {
+            LogAddonEvent("event=addon_registration_failed");
+            StopAddonLogger();
+            return false;
+        }
+        _addonRegistered = true;
+        if (AddonPanel::Initialize(reshadeModule, &LogAddonEvent))
+            reshade::register_overlay("OptiScaler", &AddonPanel::Draw);
         AddonNgxObserver::Initialize(&LogAddonEvent, &_addonPresentCount);
         AddonHudResources::Initialize(&LogAddonEvent);
-        AddonCoreInit::Initialize(hModule, &LogAddonEvent);
+        // E1.14e1: without the harness variables, a Mode of observe or visible (ReShade.ini or OPTISCALER_ADDON_MODE)
+        // starts the whole chain.
+        AddonSettings::Load();
+        const AddonSettings::Mode startMode = AddonSettings::StartMode();
+        const bool userStart = !AddonSettings::HarnessVariablesSet() &&
+                               (startMode == AddonSettings::Mode::Observe || startMode == AddonSettings::Mode::Visible);
+        if (userStart)
+            AddonNgxObserver::EnableForUser();
+        // A user's session is not a diagnostic run: unless OptiScaler.ini sets a level or a capture was asked for by its own
+        // variable, only information and above from the add-on, and only warnings and above from the core.
+        _addonUserStart = userStart;
+        const bool quiet = userStart && !_addonLogLevelFromIni;
+        if (quiet && !_addonAllTargetBindings && !_addonShaderBindings && !_addonResourceLifetimes)
+            _addonLogLevel = 2;
+        AddonUpscaler::SetOnAbandon(&LogAddonAbandonment);
+        AddonCoreInit::Initialize(hModule, &LogAddonEvent, userStart, quiet);
         AddonUpscaler::Initialize(&LogAddonEvent);
         AddonUpscaleEval::Initialize(&LogAddonEvent);
         LogAddonEvent(
@@ -2876,16 +2939,6 @@ extern "C" __declspec(dllexport) bool AddonInit(HMODULE hModule, HMODULE reshade
                       _addonResourceLifetimes ? "enabled" : "disabled");
         if (_addonDetailConfigError)
             LogAddonEvent("event=diagnostic_window error=invalid_detail_start");
-        if (!reshade::register_addon(hModule, reshadeModule))
-        {
-            LogAddonEvent("event=addon_registration_failed");
-            AddonUpscaleEval::Shutdown();
-            AddonUpscaler::Shutdown();
-            AddonCoreInit::Shutdown();
-            StopAddonLogger();
-            return false;
-        }
-        _addonRegistered = true;
 
         reshade::register_event<reshade::addon_event::init_device>(OnAddonInitDevice);
         reshade::register_event<reshade::addon_event::destroy_device>(OnAddonDestroyDevice);
@@ -2952,6 +3005,7 @@ extern "C" __declspec(dllexport) void AddonUninit(HMODULE hModule, HMODULE resha
         AddonUpscaleEval::Shutdown();
         AddonUpscaler::Shutdown();
         AddonCoreInit::Shutdown();
+        AddonModuleWatch::Stop();
         LogAddonEvent("event=addon_detach presents=%llu target_bind_callbacks=%llu shader_bind_callbacks=%llu shader_aux_callbacks=%llu",
                       static_cast<unsigned long long>(_addonPresentCount.load(std::memory_order_relaxed)),
                       static_cast<unsigned long long>(_addonBindCount.load(std::memory_order_relaxed)),
@@ -2963,10 +3017,19 @@ extern "C" __declspec(dllexport) void AddonUninit(HMODULE hModule, HMODULE resha
         StopAddonLogger();
 }
 
-BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID)
+BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserved)
 {
     if (ul_reason_for_call == DLL_PROCESS_ATTACH)
         DisableThreadLibraryCalls(hModule);
+    else if (ul_reason_for_call == DLL_PROCESS_DETACH && lpReserved != nullptr)
+    {
+        // The process is ending (not a FreeLibrary, which goes through AddonUninit): static destructors run next, under the
+        // loader lock and after other threads were ended. No feature destructor and no GPU release may run there.
+        State::Instance().isShuttingDown = true;
+        NVNGXDx11AddonAbandonContexts();
+        AddonUpscaleEval::AbandonAtExit();
+        AddonDepthOwner::AbandonAtExit();
+    }
     return TRUE;
 }
 #else

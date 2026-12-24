@@ -27,11 +27,29 @@ by walking up from their own location, so they work from this repo checkout wher
 7. **Mutation tests** for any new assertion: `scripts/Invoke-ReplayMutation.ps1` on a scratch copy (control None must PASS, the
    mutation must FAIL for the right reason).
 8. **Hygiene before reporting**: `scripts/Test-RepoHygiene.ps1 -Changed` (parse, ASCII, CRLF, V1 SHA256).
+   Then `scripts/check_map_table.py --section "<title>" --date <yyyymmdd>`: compares the run tables of that map section with the logs.
+   Exit 0 = MAP_TABLE_OK. Explain each issue; the checkers do not repeat what it checks, only its NOT_CHECKED lines and the prose.
 9. **Update** `STAGE1_RESOURCE_MAP-NATIVE_ADD-ON_X64.md` when evidence changes; never delete run folders or logs; no git commit/push.
+
+## Order of a closing (user, 2026-12-23)
+
+1. Worker: code + short runs, only the affected mutations (`Invoke-MutationSuite.ps1 -Only`). It stops before the freeze.
+2. Main thread reviews the whole diff. A fix counts as closed only if a test provoked its failure; otherwise write "not tested".
+   Then, still before the freeze (approved 2026-12-23):
+   - one cold Sonnet reviewer, read-only, that tries to break the changed code (DLL unloaded, GPU lost, resolution change, out of
+     memory, half-finished shutdown). It gets the code and the list of situations, never our conclusions. Every sub-stage with code changes.
+   - detectors in separate runs: DirectX debug layer and Application Verifier, only for the test program, switched off afterwards.
+     Short (only the changed routes) per sub-stage, complete when 1_A and 1_B close.
+3. Freeze, then ONE pass of closing runs, regression and the full mutation suite. Any later C++/harness edit reopens this step.
+4. Map section, `check_map_table.py`, double-check, commit.
+5. Real games: only at the middle and at the end of each stage or part (1_A, 1_B, Stage 2), never per sub-stage. Collect the
+   problems, fix them with the demo, then run the games again at the end.
+6. When 1_A and 1_B close: remind the user to run `/code-review ultra` (only the user can start it).
 
 ## Sub-stages and lessons (2026-12-21)
 
 - Current order: E1.13 (closed 2026-12-22) -> E1.14-prep (closed 2026-12-23) -> E1.14a (closed 2026-12-23) -> E1.14b1 (DX12 upscalers, closed 2026-12-23) -> E1.14e1 (usable add-on without FG, closes part 1_A) ->
+  (proposed, not approved: E1.14e1b, the original OptiScaler menu opened from the ReShade tab)
   part 1_B: E1.14b2 (DX12 FG), c, d -> E1.14e2 (FG in the panel) -> E1.15 (x64 bridges per game API, last of
   Stage 1) -> Stage 2 (x86; its plan is renewed first in a docs-only session, STAGE2_HANDOFF-NEXT_STEPS.md). Checks and scope: ARCHITECTURE_PLAN.md section 6. DX9/DX10/DX12/Vulkan/FG are allowed only inside E1.14/E1.15.
 - Add-on selectors that Invoke-StageRegression does NOT run (launch them apart, one at a time): -AddonNgxObserveOnly, -AddonHudObserveOnly,

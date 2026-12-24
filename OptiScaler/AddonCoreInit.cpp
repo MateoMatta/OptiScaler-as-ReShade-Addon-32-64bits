@@ -152,15 +152,15 @@ unsigned _hooksAtInit = 0;
 
 namespace AddonCoreInit
 {
-bool Initialize(HMODULE module, LogFn log)
+bool Initialize(HMODULE module, LogFn log, bool requested, bool quiet)
 {
     _log = log;
     _active = false;
     wchar_t value[8] {};
     const DWORD size = GetEnvironmentVariableW(L"OPTISCALER_ADDON_CORE_INIT", value, _countof(value));
-    if (size == 0)
+    if (size == 0 && !requested)
         return false;
-    if (size != 1 || value[0] != L'1')
+    if (size != 0 && (size != 1 || value[0] != L'1'))
     {
         _log("event=core_init config=0 state=0 hooks_installed=0 error=invalid_env");
         return false;
@@ -215,12 +215,15 @@ bool Initialize(HMODULE module, LogFn log)
             config->DebugWait.set_volatile_value(false);
             config->LogAsync.set_volatile_value(false);
             config->LogFileName.set_volatile_value(coreLogPath.wstring());
+            if (quiet)
+                config->LogLevel.set_volatile_value(static_cast<int>(spdlog::level::warn));
             PrepareLogger();
         }
         bool loggerOk = false;
         if (configOk && spdlog::default_logger() != nullptr)
         {
-            spdlog::info("OptiScaler core initialised inside the ReShade add-on (E1.10): config, state and logger only, no hooks");
+            spdlog::log(quiet ? spdlog::level::warn : spdlog::level::info,
+                        "OptiScaler core initialised inside the ReShade add-on (E1.10): config, state and logger only, no hooks");
             spdlog::default_logger()->flush();
             WIN32_FILE_ATTRIBUTE_DATA attributes {};
             loggerOk = GetFileAttributesExW(coreLogPath.c_str(), GetFileExInfoStandard, &attributes) &&

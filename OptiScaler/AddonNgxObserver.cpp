@@ -3,12 +3,16 @@
 #if defined(OPTISCALER_RESHADE_ADDON)
 #include "AddonNgxObserver.h"
 #include "AddonUpscaleEval.h"
+#include "AddonModuleWatch.h"
+#include "AddonUpscaler.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <d3d11.h>
 #include <limits>
+#include <map>
+#include <mutex>
 #include <vector>
 #include <wrl/client.h>
 #include <detours/detours.h>
@@ -109,6 +113,16 @@ std::atomic<uint64_t> _readbackFrames { 0 };
 EvaluateFn _original = nullptr;
 std::atomic<AddonNgxObserver::AfterEvaluateFn> _afterEvaluate { nullptr };
 std::atomic<AddonNgxObserver::BeforeHostShutdownFn> _beforeShutdown { nullptr };
+std::atomic<AddonNgxObserver::ReleasedFn> _released { nullptr };
+std::atomic<bool> _quiet { false };
+std::atomic<AddonNgxObserver::ModuleReloadedFn> _moduleReloaded { nullptr };
+std::mutex _creationMutex;
+std::map<const NVSDK_NGX_Handle*, AddonNgxObserver::Creation> _creations;
+std::mutex _installMutex; // TryInstall is also reached from resource creation, on any thread
+using CreateFn = NVSDK_NGX_Result(NVSDK_CONV*)(ID3D11DeviceContext*, NVSDK_NGX_Feature, NVSDK_NGX_Parameter*, NVSDK_NGX_Handle**);
+using ReleaseFn = NVSDK_NGX_Result(NVSDK_CONV*)(NVSDK_NGX_Handle*);
+CreateFn _originalCreate = nullptr;
+ReleaseFn _originalRelease = nullptr;
 using ShutdownFn = NVSDK_NGX_Result(NVSDK_CONV*)();
 using Shutdown1Fn = NVSDK_NGX_Result(NVSDK_CONV*)(ID3D11Device*);
 ShutdownFn _originalShutdown = nullptr;
@@ -236,6 +250,64 @@ bool DescribeTexture(ID3D11Resource* resource, unsigned& width, unsigned& height
     {
     }
     return false;
+}
+
+NVSDK_NGX_Result NVSDK_CONV hk_Create(ID3D11DeviceContext* context, NVSDK_NGX_Feature feature, NVSDK_NGX_Parameter* params,
+                                      NVSDK_NGX_Handle** handle)
+{
+    // The add-on's own feature goes through the same export: it is not the application's.
+    if (AddonUpscaleEval::InWindow())
+        return _originalCreate(context, feature, params, handle);
+    AddonNgxObserver::Creation creation;
+    creation.feature = static_cast<int>(feature);
+    double value = 0.0;
+    const auto read = [&](const char* key, unsigned& out) {
+        if (ReadScalar(params, key, false, value) && value >= 0)
+            out = static_cast<unsigned>(value);
+    };
+    read(NVSDK_NGX_Parameter_Width, creation.width);
+    read(NVSDK_NGX_Parameter_Height, creation.height);
+    read(NVSDK_NGX_Parameter_OutWidth, creation.outWidth);
+    read(NVSDK_NGX_Parameter_OutHeight, creation.outHeight);
+    if (ReadScalar(params, NVSDK_NGX_Parameter_PerfQualityValue, false, value))
+        creation.quality = static_cast<int>(value);
+    if (ReadScalar(params, NVSDK_NGX_Parameter_DLSS_Feature_Create_Flags, false, value))
+    {
+        creation.flags = static_cast<int>(value);
+        creation.hasFlags = true;
+    }
+    const NVSDK_NGX_Result result = _originalCreate(context, feature, params, handle);
+    if (result == NVSDK_NGX_Result_Success && handle != nullptr && *handle != nullptr)
+    {
+        creation.id = (*handle)->Id;
+        {
+            std::lock_guard lock(_creationMutex);
+            _creations[*handle] = creation;
+        }
+        if (_log != nullptr)
+            _log("event=addon_ngx_create handle_id=%u feature=%d render=%ux%u output=%ux%u quality=%d has_flags=%u flags=0x%X",
+                 creation.id, creation.feature, creation.width, creation.height, creation.outWidth, creation.outHeight,
+                 creation.quality, creation.hasFlags ? 1u : 0u, static_cast<unsigned>(creation.flags));
+    }
+    return result;
+}
+
+NVSDK_NGX_Result NVSDK_CONV hk_Release(NVSDK_NGX_Handle* handle)
+{
+    if (AddonUpscaleEval::InWindow())
+        return _originalRelease(handle);
+    const unsigned id = handle != nullptr ? handle->Id : 0;
+    const NVSDK_NGX_Result result = _originalRelease(handle);
+    bool known = false;
+    {
+        std::lock_guard lock(_creationMutex);
+        known = _creations.erase(handle) != 0;
+    }
+    if (_log != nullptr)
+        _log("event=addon_ngx_release handle_id=%u known=%u", id, known ? 1u : 0u);
+    if (const auto released = _released.load(std::memory_order_relaxed))
+        released(handle);
+    return result;
 }
 
 enum ParamIndex
@@ -481,7 +553,9 @@ NVSDK_NGX_Result NVSDK_CONV hk_Evaluate(ID3D11DeviceContext* context, const NVSD
     if (AddonUpscaleEval::InWindow())
         return _original(context, handle, params, callback);
     uint64_t observedFrame = 0;
-    if (_enabled.load(std::memory_order_relaxed) && _log != nullptr)
+    if (_enabled.load(std::memory_order_relaxed) && _quiet.load(std::memory_order_relaxed))
+        observedFrame = _evalCount.fetch_add(1, std::memory_order_relaxed) + 1;
+    else if (_enabled.load(std::memory_order_relaxed) && _log != nullptr)
     {
         uint64_t color = 0, output = 0, depth = 0, motion = 0;
         const bool ok = ReadResource(params, NVSDK_NGX_Parameter_Color, color) &
@@ -567,7 +641,7 @@ NVSDK_NGX_Result NVSDK_CONV hk_Evaluate(ID3D11DeviceContext* context, const NVSD
     // E1.11b: the consumer runs after the demo's own evaluate; the arguments and the result of the original are untouched.
     if (observedFrame != 0)
         if (const auto after = _afterEvaluate.load(std::memory_order_relaxed))
-            after(context, params, observedFrame, static_cast<int>(originalResult));
+            after(context, handle, params, observedFrame, static_cast<int>(originalResult));
     return originalResult;
 }
 } // namespace
@@ -576,6 +650,17 @@ namespace
 {
 HMODULE _hookedModule = nullptr; // the module that carries the detours, and the name it was found by
 const wchar_t* _hookedName = nullptr;
+unsigned long _hookedUnloads = 0; // AddonModuleWatch::Unloads() at installation
+
+// True when the hooked module is no longer the one that was hooked: its detours are gone with it.
+bool HookedModuleGone()
+{
+    if (_hookedModule == nullptr)
+        return false;
+    if (_wcsicmp(_hookedName, L"_nvngx.dll") == 0 && AddonModuleWatch::Unloads() != _hookedUnloads)
+        return true;
+    return GetModuleHandleW(_hookedName) != _hookedModule;
+}
 } // namespace
 
 namespace AddonNgxObserver
@@ -611,22 +696,82 @@ void SetAfterEvaluate(AfterEvaluateFn callback) { _afterEvaluate.store(callback,
 
 void SetBeforeHostShutdown(BeforeHostShutdownFn callback) { _beforeShutdown.store(callback, std::memory_order_relaxed); }
 
+void TrackFeatures(ReleasedFn released) { _released.store(released, std::memory_order_relaxed); }
+
+bool FindCreation(const NVSDK_NGX_Handle* handle, Creation& creation)
+{
+    std::lock_guard lock(_creationMutex);
+    const auto it = _creations.find(handle);
+    if (it == _creations.end() || handle == nullptr || it->second.id != handle->Id)
+        return false;
+    creation = it->second;
+    return true;
+}
+
+void SetQuiet() { _quiet.store(true, std::memory_order_relaxed); }
+
+void SetModuleReloaded(ModuleReloadedFn callback) { _moduleReloaded.store(callback, std::memory_order_relaxed); }
+
+void EnableForUser()
+{
+    if (_enabled.load(std::memory_order_relaxed))
+        return;
+    SetQuiet();
+    _enabled.store(true, std::memory_order_relaxed);
+    if (_log != nullptr)
+        _log("event=addon_ngx_observe mode=enabled env=settings");
+}
+
 void TryInstall()
 {
     if (!_enabled.load(std::memory_order_relaxed) || _installFailed.load(std::memory_order_relaxed))
         return;
+    std::unique_lock installing(_installMutex, std::try_to_lock);
+    if (!installing.owns_lock())
+        return;
     if (_installed.load(std::memory_order_relaxed))
     {
+        // Test mode, once, after 300 evaluates: the hooks are taken off the still loaded module for real and the module is
+        // then treated as gone (the path after an unload of the host's NGX).
+        static bool faked = false;
+        bool fakeGone = false;
+        if (!faked && AddonUpscaler::TestInject("module_reloaded") && _evalCount.load(std::memory_order_relaxed) >= 300)
+        {
+            faked = fakeGone = true;
+            DetourTransactionBegin();
+            DetourUpdateThread(GetCurrentThread());
+            DetourDetach(&reinterpret_cast<PVOID&>(_original), reinterpret_cast<PVOID>(hk_Evaluate));
+            if (_originalShutdown != nullptr)
+                DetourDetach(&reinterpret_cast<PVOID&>(_originalShutdown), reinterpret_cast<PVOID>(hk_Shutdown));
+            if (_originalShutdown1 != nullptr)
+                DetourDetach(&reinterpret_cast<PVOID&>(_originalShutdown1), reinterpret_cast<PVOID>(hk_Shutdown1));
+            if (_originalCreate != nullptr)
+                DetourDetach(&reinterpret_cast<PVOID&>(_originalCreate), reinterpret_cast<PVOID>(hk_Create));
+            if (_originalRelease != nullptr)
+                DetourDetach(&reinterpret_cast<PVOID&>(_originalRelease), reinterpret_cast<PVOID>(hk_Release));
+            DetourTransactionCommit();
+        }
         // E1.14b: a host that unloads and reloads its NGX takes the detours with it. Say so once and stop: nothing is detached
         // from code that is gone and no stale pointer is used again.
-        if (_hookedModule != nullptr && GetModuleHandleW(_hookedName) != _hookedModule)
+        if (fakeGone || HookedModuleGone())
         {
+            // Hooked again on the next callback unless the add-on was calling into the module; the old trampolines are
+            // forgotten, never detached.
+            const bool adopted = AddonUpscaler::NoteHostNgxReloaded();
             _installed.store(false, std::memory_order_relaxed);
-            _installFailed.store(true, std::memory_order_relaxed);
+            _installFailed.store(adopted, std::memory_order_relaxed);
             _originalShutdown = nullptr;
             _originalShutdown1 = nullptr;
+            _originalCreate = nullptr;
+            _originalRelease = nullptr;
+            {
+                std::lock_guard lock(_creationMutex);
+                _creations.clear();
+            }
             if (_log != nullptr)
-                _log("event=addon_ngx_hook error=module_reloaded module=%ls", _hookedName);
+                _log("event=addon_ngx_hook error=module_reloaded module=%ls reinstall=%u", _hookedName, adopted ? 0u : 1u);
+            if (const auto reloaded = _moduleReloaded.load(std::memory_order_relaxed))
+                reloaded(adopted);
         }
         return;
     }
@@ -670,10 +815,34 @@ void TryInstall()
     _installed.store(true, std::memory_order_relaxed);
     _hookedModule = module;
     _hookedName = moduleName;
+    AddonModuleWatch::Start();
+    _hookedUnloads = AddonModuleWatch::Unloads();
     if (_log != nullptr)
         _log("event=addon_ngx_hook status=installed module=%ls symbol=NVSDK_NGX_D3D11_EvaluateFeature target=0x%llX present=%llu",
              moduleName, static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(target)),
              static_cast<unsigned long long>(_presents ? _presents->load(std::memory_order_relaxed) : 0));
+
+    if (_released.load(std::memory_order_relaxed) != nullptr)
+    {
+        _originalCreate = reinterpret_cast<CreateFn>(GetProcAddress(module, "NVSDK_NGX_D3D11_CreateFeature"));
+        _originalRelease = reinterpret_cast<ReleaseFn>(GetProcAddress(module, "NVSDK_NGX_D3D11_ReleaseFeature"));
+        DetourTransactionBegin();
+        DetourUpdateThread(GetCurrentThread());
+        if (_originalCreate != nullptr)
+            DetourAttach(&reinterpret_cast<PVOID&>(_originalCreate), reinterpret_cast<PVOID>(hk_Create));
+        if (_originalRelease != nullptr)
+            DetourAttach(&reinterpret_cast<PVOID&>(_originalRelease), reinterpret_cast<PVOID>(hk_Release));
+        const LONG trackResult = DetourTransactionCommit();
+        if (trackResult != NO_ERROR)
+        {
+            _originalCreate = nullptr;
+            _originalRelease = nullptr;
+        }
+        if (_log != nullptr)
+            _log("event=addon_ngx_feature_hook status=%s module=%ls create=%u release=%u detour_result=%ld",
+                 trackResult == NO_ERROR && _originalCreate && _originalRelease ? "installed" : "error", moduleName,
+                 _originalCreate != nullptr ? 1u : 0u, _originalRelease != nullptr ? 1u : 0u, static_cast<long>(trackResult));
+    }
 
     if (_beforeShutdown.load(std::memory_order_relaxed) == nullptr)
         return;
@@ -702,8 +871,17 @@ void Shutdown()
     if (!_enabled.load(std::memory_order_relaxed))
         return;
     _afterEvaluate.store(nullptr, std::memory_order_relaxed);
+    _released.store(nullptr, std::memory_order_relaxed);
     const bool wasInstalled = _installed.load(std::memory_order_relaxed);
-    if (wasInstalled)
+    if (wasInstalled && HookedModuleGone())
+    {
+        // Detaching would write into unmapped or foreign code.
+        AddonUpscaler::NoteHostNgxReloaded();
+        _installed.store(false, std::memory_order_relaxed);
+        if (_log != nullptr)
+            _log("event=addon_ngx_hook error=module_reloaded module=%ls", _hookedName);
+    }
+    else if (wasInstalled)
     {
         DetourTransactionBegin();
         DetourUpdateThread(GetCurrentThread());
@@ -712,6 +890,10 @@ void Shutdown()
             DetourDetach(&reinterpret_cast<PVOID&>(_originalShutdown), reinterpret_cast<PVOID>(hk_Shutdown));
         if (_originalShutdown1 != nullptr)
             DetourDetach(&reinterpret_cast<PVOID&>(_originalShutdown1), reinterpret_cast<PVOID>(hk_Shutdown1));
+        if (_originalCreate != nullptr)
+            DetourDetach(&reinterpret_cast<PVOID&>(_originalCreate), reinterpret_cast<PVOID>(hk_Create));
+        if (_originalRelease != nullptr)
+            DetourDetach(&reinterpret_cast<PVOID&>(_originalRelease), reinterpret_cast<PVOID>(hk_Release));
         _beforeShutdown.store(nullptr, std::memory_order_relaxed);
         const LONG result = DetourTransactionCommit();
         if (result == NO_ERROR)

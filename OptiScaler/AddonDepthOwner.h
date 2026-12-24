@@ -46,5 +46,7 @@ void OnPresent(reshade::api::command_queue* queue, reshade::api::swapchain* swap
 
 // Logs the summary line. Safe to call when disabled.
 void Shutdown();
+// Process exit: held objects are forgotten, never released.
+void AbandonAtExit();
 } // namespace AddonDepthOwner
 #endif

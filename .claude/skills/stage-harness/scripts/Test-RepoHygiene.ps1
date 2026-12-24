@@ -66,7 +66,20 @@ if ($Changed) {
         }
     }
 }
-$unique = @($files | Select-Object -Unique)
+# Vendored files keep the author's bytes: their SHA256 is checked instead of ASCII / CRLF.
+$vendored = Join-Path $Root 'external\reshade_imgui_19250'
+$unique = @($files | Select-Object -Unique | Where-Object { -not $_.StartsWith($vendored + '\', [StringComparison]::OrdinalIgnoreCase) })
+if (Test-Path -LiteralPath $vendored) {
+    $listed = @(Get-Content -LiteralPath (Join-Path $vendored 'SOURCE_HASHES.txt') | Where-Object { $_ -match '^[0-9a-f]{64}  \S+$' })
+    if ($listed.Count -ne 3) { Add-Problem $vendored 'vendored_list' "expected 3 hashes, found $($listed.Count)" }
+    foreach ($ln in $listed) {
+        $want, $name = $ln -split '  ', 2
+        $vf = Join-Path $vendored $name
+        if (-not (Test-Path -LiteralPath $vf)) { Add-Problem $vf 'vendored_missing' 'file not found'; continue }
+        $got = (Get-FileHash -LiteralPath $vf -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($got -ne $want) { Add-Problem $vf 'vendored_sha256' "expected $want got $got" }
+    }
+}
 
 foreach ($f in $unique) {
     $bytes = [System.IO.File]::ReadAllBytes($f)

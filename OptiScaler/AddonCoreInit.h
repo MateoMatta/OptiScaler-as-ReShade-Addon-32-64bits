@@ -16,8 +16,9 @@ namespace AddonCoreInit
 // Printf-style event logger of the add-on (LogAddonEvent in dllmain.cpp).
 using LogFn = void (*)(const char* format, ...);
 
-// Reads the environment variable. Returns true when the core was initialised.
-bool Initialize(HMODULE module, LogFn log);
+// Reads the environment variable. Returns true when the core was initialised. requested = the settings ask for it (E1.14e1).
+// quiet = log warnings and above only (settings driven start with no LogLevel in OptiScaler.ini).
+bool Initialize(HMODULE module, LogFn log, bool requested = false, bool quiet = false);
 
 // True while the core init is active (Initialize returned true and Shutdown has not run).
 bool IsActive();

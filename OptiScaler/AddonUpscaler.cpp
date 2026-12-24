@@ -4,6 +4,8 @@
 #include "AddonUpscaler.h"
 #include "AddonCoreInit.h"
 #include "AddonHandleCensus.h"
+#include "AddonModuleWatch.h"
+#include "AddonSettings.h"
 
 #include "State.h"
 #include "Util.h"
@@ -99,6 +101,39 @@ void (*_bridgeLog)(const char* format, ...) = nullptr;
 bool _bridgeActive = false;
 HMODULE _adoptedNgx = nullptr;
 const char* _startFailure = "init_failed";
+unsigned long _adoptedUnloads = 0;   // AddonModuleWatch::Unloads() at adoption
+bool _ngxStale = false;              // the adopted _nvngx.dll is gone: never call into it, never adopt again
+bool _bridgeDead = false;            // the bridge was abandoned: nothing of it is released or restarted
+bool _bridgeUsesNgx = false;         // the running bridge holds an NGX D3D12 instance of the adopted module
+bool _inFinish = false;              // test injection only
+void (*_onAbandon)(const char* reason) = nullptr;
+
+// Every abandonment of the bridge goes through here: whatever stays alive belongs to this module, which is therefore pinned.
+void MarkBridgeDead(const char* reason)
+{
+    if (_bridgeDead)
+        return;
+    _bridgeDead = true;
+    HMODULE self = nullptr;
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
+                       reinterpret_cast<LPCWSTR>(&_onAbandon), &self);
+    if (_onAbandon != nullptr)
+        _onAbandon(reason);
+}
+
+// The adopted module was unloaded (with or without a reload). The NGX entry points are switched off so that no release path,
+// OptiScaler's included, calls into it.
+void DropHostNgx(const char* reason)
+{
+    if (_ngxStale)
+        return;
+    _ngxStale = true;
+    NVNGXProxy::SetDx11Inited(false);
+    NVNGXProxy::SetDx12Inited(false);
+    if (_bridgeLog != nullptr)
+        _bridgeLog("event=addon_upscale_ngx phase=stale reason=%s unloads=%lu calls=disabled", reason,
+                   AddonModuleWatch::Unloads() - _adoptedUnloads);
+}
 
 // System functions a D3D12 bring-up could detour. Compared before the bridge and after a feature exists.
 struct SystemExport
@@ -187,7 +222,20 @@ void CountPatchedExports(HMODULE module, unsigned& checked, unsigned& patched)
 // the shared fences, the queue and the device. The counts returned by Release() are logged.
 void TeardownBridge()
 {
+    const AddonUpscaler::HostNgxScope ngxScope;
     const bool idle = AddonUpscaler::BridgeWaitIdle();
+    // Two cases where the objects of the bridge must stay alive: the GPU may still be using them, or NGX D3D12 holds them and
+    // its module is gone, so it can never be told to let go (releasing the device then crashed inside D3D12Core.dll).
+    const bool ngxOrphaned = _ngxStale && _bridgeUsesNgx;
+    if (!idle || ngxOrphaned)
+    {
+        _bridgeActive = false;
+        const char* reason = !idle ? "wait_idle_failed" : "host_ngx_gone";
+        MarkBridgeDead(reason);
+        if (_bridgeLog != nullptr)
+            _bridgeLog("event=addon_upscale_bridge phase=abandoned reason=%s device=kept restart=disabled", reason);
+        return;
+    }
     const size_t deferred = DeferredRelease::Flush();
     int ngxResult = 0;
     ID3D12Device* device = WithDx12::GetD3D12Device();
@@ -228,6 +276,8 @@ AddonUpscaler::BackendRequest ProbeRequest()
 
 ID3D11Texture2D* _probeTextures[7] = {}; // color, depth, motion, output, diffuse, specular, normals
 
+void ReleaseProbeTextures();
+
 bool CreateProbeTextures(ID3D11DeviceContext* context)
 {
     if (_probeTextures[0] != nullptr)
@@ -249,21 +299,30 @@ bool CreateProbeTextures(ID3D11DeviceContext* context)
         desc.Format = formats[i];
         desc.SampleDesc.Count = 1;
         desc.BindFlags = D3D11_BIND_SHADER_RESOURCE | (i == 3 ? D3D11_BIND_UNORDERED_ACCESS : D3D11_BIND_RENDER_TARGET);
-        ok = SUCCEEDED(device->CreateTexture2D(&desc, nullptr, &_probeTextures[i]));
+        ok = !(i == 3 && AddonUpscaler::TestInject("probe_partial")) &&
+             SUCCEEDED(device->CreateTexture2D(&desc, nullptr, &_probeTextures[i]));
     }
     if (device != nullptr)
         device->Release();
+    if (!ok)
+        ReleaseProbeTextures(); // never a half built set: the next call would take it for complete
     return ok;
 }
 
 void ReleaseProbeTextures()
 {
+    unsigned released = 0;
     for (auto& texture : _probeTextures)
     {
         if (texture != nullptr)
+        {
             texture->Release();
+            ++released;
+        }
         texture = nullptr;
     }
+    if (released != 0 && released != std::size(_probeTextures) && _bridgeLog != nullptr)
+        _bridgeLog("event=addon_upscale_probe_textures result=error released=%u of=%zu", released, std::size(_probeTextures));
 }
 
 bool ProbeEvaluate(ID3D11DeviceContext* context, NVSDK_NGX_Handle* handle, NVSDK_NGX_Parameter* params)
@@ -361,17 +420,19 @@ CycleResult RunCycle(ID3D11DeviceContext* context, unsigned renderW, unsigned re
             out.ok = true;
     }
 
+    const AddonUpscaler::HostNgxScope ngxScope;
     if (handle != nullptr)
     {
         const unsigned handleId = handle->Id;
-        AddonUpscaler::BridgeWaitIdle();
-        NVSDK_NGX_D3D11_ReleaseFeature(handle);
+        if (AddonUpscaler::BridgeWaitIdle())
+            NVSDK_NGX_D3D11_ReleaseFeature(handle);
         // A failed init leaves a backend change request behind (CreateFeature fallback path): this probe never uses it.
         State::Instance().changeBackend.erase(handleId);
         State::Instance().newBackend = Upscaler::Reset;
     }
     State::Instance().currentFeature = nullptr;
-    NVSDK_NGX_D3D11_DestroyParameters(params);
+    if (ngxScope.Usable())
+        NVSDK_NGX_D3D11_DestroyParameters(params);
     return out;
 }
 
@@ -383,13 +444,21 @@ void Finish(ID3D11DeviceContext* context)
 
     // Negative control: output size 0x0 must be reported as an error, not crash.
     const auto finishBackend = ProbeRequest();
+    bool started = true;
     if (finishBackend.bridge && !_bridgeActive)
     {
         Microsoft::WRL::ComPtr<ID3D11Device> finishDevice;
         context->GetDevice(&finishDevice);
-        AddonUpscaler::StartNgxLayer(finishDevice.Get(), finishBackend);
+        _inFinish = true;
+        started = AddonUpscaler::StartNgxLayer(finishDevice.Get(), finishBackend) ==
+                  static_cast<int>(NVSDK_NGX_Result_Success);
+        _inFinish = false;
     }
-    const CycleResult negative = RunCycle(context, kRenderWidth, kRenderHeight, 0, 0);
+    // Without a started layer the control would "pass" for the wrong reason: it is not run.
+    CycleResult negative;
+    negative.reason = "control_not_run_start_failed";
+    if (started)
+        negative = RunCycle(context, kRenderWidth, kRenderHeight, 0, 0);
     const char* name = ProbeRequest().name;
     _log("event=addon_upscale_create result=%s control=zero_output backend=%s out=0x0 reason=%s create_result=%d core_feature_inited=%d",
          negative.ok ? "ok" : "error", name, negative.ok ? "unexpected_ok" : negative.reason, negative.createResult,
@@ -402,7 +471,7 @@ void Finish(ID3D11DeviceContext* context)
     }
     ReleaseProbeTextures();
     const unsigned hooksAfter = AddonCoreInit::HooksChangedSinceBaseline();
-    const bool ok = !_cycleFailed && _fsrCycles == kCycles && negative.ok == false;
+    const bool ok = !_cycleFailed && _fsrCycles == kCycles && started && negative.ok == false;
     if (ok)
     {
         _log("event=addon_upscale_create result=ok backend=%s cycles=%u handles_before=%lu handles_after=%lu hooks_installed=%u "
@@ -419,7 +488,9 @@ void Finish(ID3D11DeviceContext* context)
         _log("event=addon_upscale_create result=error backend=%s cycles=%u handles_before=%lu handles_after=%lu hooks_installed=%u "
              "route=ngx_in_process reason=%s",
              name, _fsrCycles, static_cast<unsigned long>(_handlesBefore), static_cast<unsigned long>(handlesAfter), hooksAfter,
-             _cycleFailed ? "cycle_failed" : (negative.ok ? "negative_control_passed_unexpectedly" : "cycle_count"));
+             _cycleFailed ? "cycle_failed"
+                          : (!started ? "control_not_run"
+                                      : (negative.ok ? "negative_control_passed_unexpectedly" : "cycle_count")));
     }
     _phase = Phase::Done;
 }
@@ -429,13 +500,16 @@ namespace
 {
 AddonUpscaler::BackendRequest ReadRequest()
 {
-    AddonUpscaler::BackendRequest request { Upscaler::FSR22 };
+    // Nothing configured (no variable, no setting): FSR 3.1 on D3D11. The E1.11a create probe stays FSR 2.2 (ProbeRequest).
+    AddonUpscaler::BackendRequest request { Upscaler::FSR31 };
+    request.name = "fsr31";
     wchar_t text[16] {};
-    DWORD size = GetEnvironmentVariableW(L"OPTISCALER_ADDON_UPSCALER", text, _countof(text));
-    if (size != 0)
+    // E1.14e1: environment variable, else the setting of ReShade's config.
+    std::wstring name = AddonSettings::Value(L"OPTISCALER_ADDON_UPSCALER");
+    DWORD size = 0;
+    if (!name.empty())
     {
         request.fromEnv = true;
-        const std::wstring name = size < _countof(text) ? text : L"";
         struct Choice
         {
             const char* name;
@@ -460,19 +534,21 @@ AddonUpscaler::BackendRequest ReadRequest()
                 request.error = nullptr;
             }
     }
-    size = GetEnvironmentVariableW(L"OPTISCALER_ADDON_FFX_INDEX", text, _countof(text));
-    if (size != 0)
+    name = AddonSettings::Value(L"OPTISCALER_ADDON_FFX_INDEX");
+    // A stored FFX index means nothing for another backend (the variable stays strict, as before).
+    if (!name.empty() && (request.upscaler == Upscaler::FFX_on12 ||
+                          AddonSettings::FromEnvironment(L"OPTISCALER_ADDON_FFX_INDEX")))
     {
-        if (size == 1 && text[0] >= L'0' && text[0] <= L'9' && request.upscaler == Upscaler::FFX_on12)
-            request.ffxIndex = text[0] - L'0';
+        if (name.size() == 1 && name[0] >= L'0' && name[0] <= L'9' && request.upscaler == Upscaler::FFX_on12)
+            request.ffxIndex = name[0] - L'0';
         else
             request.error = "invalid_ffx_index";
     }
-    size = GetEnvironmentVariableW(L"OPTISCALER_ADDON_DLSS_PRESET", text, _countof(text));
-    if (size != 0)
+    name = AddonSettings::Value(L"OPTISCALER_ADDON_DLSS_PRESET");
+    if (!name.empty())
     {
-        if (size == 1 && text[0] >= L'A' && text[0] <= L'O')
-            request.preset = static_cast<unsigned>(text[0] - L'A') + 1; // NVSDK_NGX_DLSS_Hint_Render_Preset_A == 1
+        if (name.size() == 1 && name[0] >= L'A' && name[0] <= L'O')
+            request.preset = static_cast<unsigned>(name[0] - L'A') + 1; // NVSDK_NGX_DLSS_Hint_Render_Preset_A == 1
         else
             request.error = "invalid_preset";
     }
@@ -556,8 +632,58 @@ void SetLog(void (*log)(const char* format, ...)) { _bridgeLog = log; }
 
 const char* StartFailure() { return _startFailure; }
 
+bool TestInject(const char* token)
+{
+    static const std::string list = []
+    {
+        char value[128] {};
+        const DWORD size = GetEnvironmentVariableA("OPTISCALER_ADDON_TEST_INJECT", value, sizeof(value));
+        return size != 0 && size < sizeof(value) ? "," + std::string(value) + "," : std::string();
+    }();
+    return !list.empty() && list.find("," + std::string(token) + ",") != std::string::npos;
+}
+
+HostNgxScope::HostNgxScope()
+{
+    if (_adoptedNgx == nullptr)
+        return;
+    HMODULE pin = nullptr;
+    GetModuleHandleExW(0, L"_nvngx.dll", &pin); // counted reference, released by the destructor
+    _pin = pin;
+    if (!_ngxStale)
+    {
+        if (AddonModuleWatch::Unloads() != _adoptedUnloads)
+            DropHostNgx("unloaded");
+        else if (pin != _adoptedNgx)
+            DropHostNgx("replaced");
+        else if (TestInject("ngx_reload"))
+            DropHostNgx("injected");
+    }
+    _usable = !_ngxStale;
+}
+
+HostNgxScope::~HostNgxScope()
+{
+    if (_pin != nullptr)
+        FreeLibrary(static_cast<HMODULE>(_pin));
+}
+
+bool NoteHostNgxReloaded()
+{
+    if (_adoptedNgx == nullptr)
+        return false;
+    DropHostNgx("module_reloaded");
+    return true;
+}
+
+bool BridgeDead() { return _bridgeDead; }
+bool NgxStale() { return _ngxStale; }
+void SetOnAbandon(void (*callback)(const char* reason)) { _onAbandon = callback; }
+
 bool BridgeWaitIdle()
 {
+    if (_bridgeDead)
+        return false;
     if (!_bridgeActive)
         return true;
     ID3D12Device* device = WithDx12::GetD3D12Device();
@@ -570,12 +696,21 @@ bool BridgeWaitIdle()
     if (done != nullptr && SUCCEEDED(device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence))) &&
         SUCCEEDED(queue->Signal(fence, 1)) && SUCCEEDED(fence->SetEventOnCompletion(1, done)))
         idle = WaitForSingleObject(done, 5000) == WAIT_OBJECT_0;
-    if (fence != nullptr)
+    const bool injected = TestInject("wait_idle");
+    // After a failed wait the fence and the event may still be signalled by the queue: they are left alone too.
+    if (idle && fence != nullptr)
         fence->Release();
-    if (done != nullptr)
+    if (idle && done != nullptr)
         CloseHandle(done);
-    if (!idle && _bridgeLog != nullptr)
-        _bridgeLog("event=addon_upscale_bridge phase=wait_idle result=error reason=timeout_or_failure timeout_ms=5000");
+    if (injected)
+        idle = false;
+    if (!idle)
+    {
+        if (_bridgeLog != nullptr)
+            _bridgeLog("event=addon_upscale_bridge phase=wait_idle result=error reason=%s timeout_ms=5000",
+                       injected ? "injected" : "timeout_or_failure");
+        MarkBridgeDead("wait_idle_failed");
+    }
     return idle;
 }
 
@@ -616,13 +751,35 @@ void StopNgxLayer()
     // NGX belongs to the host: with the flag set, NVSDK_NGX_D3D11_Shutdown would call the driver's shutdown.
     if (NVNGXProxy::IsDx11Inited())
         NVNGXProxy::SetDx11Inited(false);
-    NVSDK_NGX_D3D11_Shutdown();
+    if (!_bridgeDead) // the core's shutdown also releases bridge objects
+        NVSDK_NGX_D3D11_Shutdown();
 }
+
+int StartNgxLayerOnce(ID3D11Device* device, const BackendRequest& request);
 
 int StartNgxLayer(ID3D11Device* device, const BackendRequest& request)
 {
-    const Upscaler backend = request.upscaler;
     _startFailure = "init_failed";
+    if (request.bridge && _bridgeDead)
+    {
+        _startFailure = "bridge_abandoned";
+        return static_cast<int>(NVSDK_NGX_Result_FAIL_NotInitialized);
+    }
+    const int result = StartNgxLayerOnce(device, request);
+    if (result != static_cast<int>(NVSDK_NGX_Result_Success))
+    {
+        // A failed start leaves nothing behind.
+        if (_bridgeActive)
+            TeardownBridge();
+        if (NVNGXProxy::IsDx11Inited())
+            NVNGXProxy::SetDx11Inited(false);
+    }
+    return result;
+}
+
+int StartNgxLayerOnce(ID3D11Device* device, const BackendRequest& request)
+{
+    const Upscaler backend = request.upscaler;
     // Pointer resolution only (GetProcAddress); the proxy DllMain that normally runs them is not part of the add-on frontend.
     KernelBaseProxy::Init();
     NtdllProxy::Init();
@@ -634,6 +791,8 @@ int StartNgxLayer(ID3D11Device* device, const BackendRequest& request)
     config->DLSSEnabled.set_volatile_value(ngx);
     config->Dx11Upscaler.set_volatile_value(backend == Upscaler::DLSSD ? Upscaler::FSR22 : backend);
     config->OverlayMenu.set_volatile_value(true);
+    // A game preset may skip the first frames: that returns success without upscaling, which is a failure for the add-on.
+    config->SkipFirstFrames.set_volatile_value(0);
     DLSSDFeatureDx11On12::Selected = backend == Upscaler::DLSSD && request.bridge;
     if (request.ffxIndex >= 0)
         config->FfxUpscalerIndex.set_volatile_value(request.ffxIndex);
@@ -650,6 +809,7 @@ int StartNgxLayer(ID3D11Device* device, const BackendRequest& request)
             config->DisableReactiveMask.set_volatile_value(true);
         SnapshotSystemPrologues();
         _bridgeActive = true;
+        _bridgeUsesNgx = ngx;
     }
 
     wchar_t modulePath[MAX_PATH] {};
@@ -676,6 +836,7 @@ int StartNgxLayer(ID3D11Device* device, const BackendRequest& request)
 
     if (ngx)
     {
+        AddonModuleWatch::Start();
         const HMODULE hostNgx = GetModuleHandleW(L"_nvngx.dll");
         if (hostNgx == nullptr)
         {
@@ -683,11 +844,14 @@ int StartNgxLayer(ID3D11Device* device, const BackendRequest& request)
             return static_cast<int>(NVSDK_NGX_Result_FAIL_NotInitialized);
         }
         // The function pointers are resolved once. A host that unloaded and reloaded its NGX would leave them dangling: refuse.
-        if (_adoptedNgx != nullptr && hostNgx != _adoptedNgx)
+        if (_ngxStale || (_adoptedNgx != nullptr &&
+                          (hostNgx != _adoptedNgx || AddonModuleWatch::Unloads() != _adoptedUnloads)))
         {
             _startFailure = "host_ngx_reloaded";
             return static_cast<int>(NVSDK_NGX_Result_FAIL_NotInitialized);
         }
+        if (_adoptedNgx == nullptr)
+            _adoptedUnloads = AddonModuleWatch::Unloads();
         _adoptedNgx = hostNgx;
         NVNGXProxy::InitNVNGX(hostNgx);
         if (!request.bridge)
@@ -701,6 +865,8 @@ int StartNgxLayer(ID3D11Device* device, const BackendRequest& request)
 
     // The bridge initialises NGX on D3D12 for real, and the runtime only accepts a GUID-like project id there.
     const char* projectId = request.bridge ? "6f1b7c2e-9a43-4d0b-8e57-2c5a1d9b4f60" : "OptiScalerAddon";
+    if (TestInject("start_ngx_fail") || (_inFinish && TestInject("finish_start_fail")))
+        return static_cast<int>(NVSDK_NGX_Result_FAIL_NotInitialized);
     const NVSDK_NGX_Result init = NVNGXDx11InputInit(projectId, NVSDK_NGX_ENGINE_TYPE_CUSTOM, "1.0", dataPath.c_str(),
                                                      device, nullptr, NVSDK_NGX_Version_API);
     if (init != NVSDK_NGX_Result_Success && ngx)
@@ -754,7 +920,7 @@ void OnPresent(uint64_t nativeDevice, uint64_t nativeContext, uint64_t presentCo
              init, UsesHostNgx(probe) ? 1u : 0u, probe.name, _hooksBefore, kRenderWidth, kRenderHeight, kOutWidth, kOutHeight);
         if (init != static_cast<int>(NVSDK_NGX_Result_Success))
         {
-            _log("event=addon_upscale_create result=error backend=fsr22 reason=init_failed init_result=%d", init);
+            _log("event=addon_upscale_create result=error backend=%s reason=init_failed init_result=%d", probe.name, init);
             _phase = Phase::Done;
             return;
         }
@@ -822,12 +988,12 @@ void Shutdown()
         return;
     if (_phase == Phase::Cycling)
     {
-        _log("event=addon_upscale_create result=error backend=fsr22 reason=incomplete cycles=%u", _fsrCycles);
+        _log("event=addon_upscale_create result=error backend=%s reason=incomplete cycles=%u", ProbeRequest().name, _fsrCycles);
         _phase = Phase::Done;
     }
     else if (_phase == Phase::Idle)
     {
-        _log("event=addon_upscale_create result=error backend=fsr22 reason=not_started");
+        _log("event=addon_upscale_create result=error backend=%s reason=not_started", ProbeRequest().name);
         _phase = Phase::Done;
     }
     if (_ngxStarted)
@@ -835,6 +1001,7 @@ void Shutdown()
         StopNgxLayer();
         _ngxStarted = false;
     }
+    ReleaseProbeTextures();
     _enabled = false;
 }
 } // namespace AddonUpscaler

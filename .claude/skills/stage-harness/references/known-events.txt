@@ -1,5 +1,5 @@
 # known-events.txt - allow-list of `event=<name>` tokens for Get-RunSummary.ps1 (unknown-event detection).
-# GENERATED 2026-12-23 20:45 by scripts\Update-KnownEvents.ps1 FROM references\events-schema.json (single source of truth) - do not edit by hand.
+# GENERATED 2026-12-24 12:00 by scripts\Update-KnownEvents.ps1 FROM references\events-schema.json (single source of truth) - do not edit by hand.
 # Sources of the schema: every event=<name> literal in DEMO\ngx_dlss_demo\*.cpp|*.h (TemporalDiagnostics.cpp, DemoMain.cpp, NGXWrapper.cpp, ...),
 #          ROOT\OptiScaler\dllmain.cpp, AddonResourceSnapshot.h, AddonSwapchainEpochs.h + names/fields observed in runs.
 # Update: edit the schema with Update-EventsSchema.ps1 (-FromSources / -FromRuns / -AddEvent), then run Update-KnownEvents.ps1.
@@ -19,18 +19,25 @@ addon_hud_observe
 addon_hud_observe_summary
 addon_hud_resources
 addon_mv_sanity
+addon_ngx_create
 addon_ngx_evaluate
+addon_ngx_feature_hook
 addon_ngx_hook
 addon_ngx_observe
 addon_ngx_observe_summary
 addon_ngx_params
 addon_ngx_readback
 addon_ngx_readback_summary
+addon_ngx_release
 addon_ngx_shutdown_hook
+addon_panel
+addon_panel_draw
+addon_panel_setting
 addon_readback_mode
 addon_registered
 addon_registration_failed
 addon_upscale
+addon_upscale_abandon_summary
 addon_upscale_backend
 addon_upscale_bridge
 addon_upscale_census
@@ -51,13 +58,27 @@ addon_upscale_eval_error
 addon_upscale_eval_mode
 addon_upscale_eval_recreate
 addon_upscale_eval_summary
+addon_upscale_exposure
 addon_upscale_ffx_versions
 addon_upscale_handles
+addon_upscale_host_feature
+addon_upscale_host_takeover
+addon_upscale_idle
+addon_upscale_ngx
+addon_upscale_output
+addon_upscale_pause
+addon_upscale_probe_textures
 addon_upscale_release
+addon_upscale_release_begin
+addon_upscale_revive
 addon_upscale_route
+addon_upscale_rr_check
 addon_upscale_sentinel
 addon_upscale_state
+addon_upscale_test_slow
 addon_upscale_trivial
+addon_upscale_visible
+addon_upscale_visible_state
 addon_upscale_window_bind
 addon_upscale_window_summary
 back_buffer
@@ -75,6 +96,12 @@ combined_srgb
 combined_stencil
 core_init
 core_shutdown
+demo_dlss_output
+demo_reference
+demo_reference_control
+demo_reference_edge
+demo_reference_error
+demo_reference_inputs
 destroy_command_queue
 destroy_device
 destroy_resource
@@ -174,6 +201,7 @@ ngx_dx11_create_flags
 ngx_dx11_eval_contract
 ngx_dx11_evaluate_inputs
 ngx_dx11_evaluate_result
+ngx_dx11_optimal_query
 ngx_param_readback
 nonuniform_normal
 object_id_motion_check
