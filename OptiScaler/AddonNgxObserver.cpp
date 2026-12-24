@@ -572,6 +572,12 @@ NVSDK_NGX_Result NVSDK_CONV hk_Evaluate(ID3D11DeviceContext* context, const NVSD
 }
 } // namespace
 
+namespace
+{
+HMODULE _hookedModule = nullptr; // the module that carries the detours, and the name it was found by
+const wchar_t* _hookedName = nullptr;
+} // namespace
+
 namespace AddonNgxObserver
 {
 bool Initialize(LogFn log, const std::atomic<uint64_t>* presentCounter)
@@ -607,9 +613,23 @@ void SetBeforeHostShutdown(BeforeHostShutdownFn callback) { _beforeShutdown.stor
 
 void TryInstall()
 {
-    if (!_enabled.load(std::memory_order_relaxed) || _installed.load(std::memory_order_relaxed) ||
-        _installFailed.load(std::memory_order_relaxed))
+    if (!_enabled.load(std::memory_order_relaxed) || _installFailed.load(std::memory_order_relaxed))
         return;
+    if (_installed.load(std::memory_order_relaxed))
+    {
+        // E1.14b: a host that unloads and reloads its NGX takes the detours with it. Say so once and stop: nothing is detached
+        // from code that is gone and no stale pointer is used again.
+        if (_hookedModule != nullptr && GetModuleHandleW(_hookedName) != _hookedModule)
+        {
+            _installed.store(false, std::memory_order_relaxed);
+            _installFailed.store(true, std::memory_order_relaxed);
+            _originalShutdown = nullptr;
+            _originalShutdown1 = nullptr;
+            if (_log != nullptr)
+                _log("event=addon_ngx_hook error=module_reloaded module=%ls", _hookedName);
+        }
+        return;
+    }
 
     static const wchar_t* const modules[] = { L"_nvngx.dll", L"nvngx.dll" };
     HMODULE module = nullptr;
@@ -648,6 +668,8 @@ void TryInstall()
         return;
     }
     _installed.store(true, std::memory_order_relaxed);
+    _hookedModule = module;
+    _hookedName = moduleName;
     if (_log != nullptr)
         _log("event=addon_ngx_hook status=installed module=%ls symbol=NVSDK_NGX_D3D11_EvaluateFeature target=0x%llX present=%llu",
              moduleName, static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(target)),

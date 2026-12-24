@@ -24,6 +24,10 @@ void Collect();
 // seeing it, destroying the objects then would be invalid, leaking them is the safe option.
 void DropOwnersExcept(const std::unordered_set<uint64_t>& keep);
 
+// Runs every queued entry now. Only for a caller that has just waited for its GPU work (add-on bridge teardown). Returns how
+// many ran.
+size_t Flush();
+
 // Runs the owner's entries now, for a device that is being destroyed and so is idle
 void ReleaseOwner(uint64_t owner);
 

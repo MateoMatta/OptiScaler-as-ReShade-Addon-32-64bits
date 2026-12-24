@@ -209,6 +209,26 @@ ID3D12Device* WithDx12::RequestD3D12Device(D3D_FEATURE_LEVEL InFeatureLevel)
     return RequestD3D12Device(InFeatureLevel, nullptr);
 }
 
+void WithDx12::Shutdown(unsigned long* outDeviceRefs, unsigned long* outQueueRefs)
+{
+    if (State::Instance().currentD3D12Device == _d3d12Device)
+        State::Instance().currentD3D12Device = nullptr;
+
+    if (State::Instance().currentCommandQueue == _d3d12CommandQueue)
+        State::Instance().currentCommandQueue = nullptr;
+
+    const unsigned long queueRefs = _d3d12CommandQueue != nullptr ? _d3d12CommandQueue->Release() : 0;
+    _d3d12CommandQueue = nullptr;
+    const unsigned long deviceRefs = _d3d12Device != nullptr ? _d3d12Device->Release() : 0;
+    _d3d12Device = nullptr;
+
+    if (outQueueRefs != nullptr)
+        *outQueueRefs = queueRefs;
+
+    if (outDeviceRefs != nullptr)
+        *outDeviceRefs = deviceRefs;
+}
+
 ID3D12Device* WithDx12::GetD3D12Device() { return _d3d12Device; }
 
 ID3D12CommandQueue* WithDx12::GetD3D12CommandQueue() { return _d3d12CommandQueue; }

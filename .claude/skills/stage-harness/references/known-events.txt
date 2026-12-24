@@ -1,5 +1,5 @@
 # known-events.txt - allow-list of `event=<name>` tokens for Get-RunSummary.ps1 (unknown-event detection).
-# GENERATED 2026-12-23 14:11 by scripts\Update-KnownEvents.ps1 FROM references\events-schema.json (single source of truth) - do not edit by hand.
+# GENERATED 2026-12-23 20:45 by scripts\Update-KnownEvents.ps1 FROM references\events-schema.json (single source of truth) - do not edit by hand.
 # Sources of the schema: every event=<name> literal in DEMO\ngx_dlss_demo\*.cpp|*.h (TemporalDiagnostics.cpp, DemoMain.cpp, NGXWrapper.cpp, ...),
 #          ROOT\OptiScaler\dllmain.cpp, AddonResourceSnapshot.h, AddonSwapchainEpochs.h + names/fields observed in runs.
 # Update: edit the schema with Update-EventsSchema.ps1 (-FromSources / -FromRuns / -AddEvent), then run Update-KnownEvents.ps1.
@@ -32,7 +32,9 @@ addon_registered
 addon_registration_failed
 addon_upscale
 addon_upscale_backend
+addon_upscale_bridge
 addon_upscale_census
+addon_upscale_census_file
 addon_upscale_census_gone
 addon_upscale_census_mode
 addon_upscale_census_module
@@ -49,6 +51,7 @@ addon_upscale_eval_error
 addon_upscale_eval_mode
 addon_upscale_eval_recreate
 addon_upscale_eval_summary
+addon_upscale_ffx_versions
 addon_upscale_handles
 addon_upscale_release
 addon_upscale_route

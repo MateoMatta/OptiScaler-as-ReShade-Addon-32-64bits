@@ -136,6 +136,10 @@ class Amdxc64Hooks
 
     inline static bool giveGameAl2Proxy = true;
 
+    // Set by the add-on frontend: listing the FFX versions identifies the GPUs, which would detour the AMD driver (amdxc64)
+    // of an AMD GPU that is only present next to the one in use.
+    inline static bool disabled = false;
+
     static void Init();
     static HRESULT hkAmdExtD3DCreateInterface(IUnknown* pOuter, REFIID riid, void** ppvObject);
 

@@ -345,6 +345,16 @@ void Dx11WithDx12::ResetUpscalerResourceCache(D3D11_UPSCALER_RESOURCE_CACHE_C& c
         ReleaseSyncResources();
 }
 
+void Dx11WithDx12::Shutdown()
+{
+    ReleaseSyncResources();
+    Dx11Device = nullptr;
+    Dx11DeviceContext = nullptr;
+    Dx12Device = nullptr;
+    Dx12CommandQueue = nullptr;
+    CacheGeneration++;
+}
+
 void Dx11WithDx12::Init(ID3D11Device* dx11Device, ID3D11DeviceContext* dx11Context)
 {
     if (!WithDx12::PrepareD3D12ForD3D11(dx11Device, D3D_FEATURE_LEVEL_11_0))

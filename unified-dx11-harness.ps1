@@ -1,6 +1,6 @@
 param(
     [string]$HarnessArgs = "-SceneJitterOnly -SceneCoverageCapture",
-    [ValidateRange(8, 120)][int]$SecondsPerCase = 15,
+    [ValidateRange(8, 400)][int]$SecondsPerCase = 15, # above 120 only for the 100-cycle census of dlss_12 / dlssd_12
     [switch]$SkipOptiBuild,
     [switch]$SkipDemoBuild,
     [switch]$ContinueOnError,

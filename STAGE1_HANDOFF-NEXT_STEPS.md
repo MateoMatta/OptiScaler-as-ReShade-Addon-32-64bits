@@ -4,9 +4,9 @@ Escrito por Opus 5.6. Lee primero `CLAUDE.md`, la memoria (`MEMORY.md`), este ar
 Evidencia y límites de lo cerrado: `STAGE1_RESOURCE_MAP-NATIVE_ADD-ON_X64.md`, sección "E1.13 - Cierre". El traspaso anterior está en git:
 `git log -- STAGE1_HANDOFF-NEXT_STEPS.md`.
 
-## Al volver (sesión `42aee7cd`, 2026-12-23, Opus 5.6): decisiones del usuario; pasos 1 y 2 hechos; siguiente: E1.14b
+## Al volver (sesión `42aee7cd`, 2026-12-23, Opus 5.6): decisiones del usuario; E1.14a y E1.14b1 hechas; siguiente: E1.14e1
 
-- **Estado:** E1.14a cerrada; el commit de cierre es el que contiene esta línea. Al empezar la sesión, los dos repos estaban limpios y sincronizados y sin procesos del harness.
+- **Estado:** E1.14a y E1.14b1 cerradas; el commit de cierre de E1.14b1 es el que contiene esta línea. Al empezar la sesión, los dos repos estaban limpios y sincronizados y sin procesos del harness.
 - **Aprobado, paso 1, descargas:** en `C:\Users\USER\Documents\Optiscaler_as_ReShade_Addon\E1.15-downloads\`, una carpeta por descarga, con URL, versión, SHA256 y firma; nunca al repo.
   - `marselas/Zombie-Direct3D-Samples` (GitHub, original, 2018, unos 230 MB, sin licencia indicada). Sustituye a `cnsuhao`, que es una copia de 2016. 28 proyectos DX9, 32 DX10 y 26 DX11; 87 de 88 revisados y los 87 tienen configuración x64. Trae librerías D3DX x64 en `lib\x64`: quizá no haga falta el DirectX SDK de 2010. Sin compilar.
   - NVIDIA SDK 10.5 (`https://developer.nvidia.com/w/SDK/10.5/direct3d/samples.html`, 29 zip DX10): los más pertinentes, a elección del modelo (`ScreenSpaceAO`, entre otros). x64 sin confirmar.
@@ -16,9 +16,13 @@ Evidencia y límites de lo cerrado: `STAGE1_RESOURCE_MAP-NATIVE_ADD-ON_X64.md`, 
   - Arrancan en x64, responden y cierran con código 0: `ShadowMap` (carga `d3d9.dll`), `BasicHLSL10`, `CubeMapGS` y `ShadowVolume10` (cargan `d3d10.dll`). `SoftParticles` (DX10) se cae con 0xC0000005 en su propio exe; causa sin investigar. Probados sin ReShade ni add-on.
   - NVIDIA SDK 10.5: `SoftParticles`, `HDRRendering` y `SolidWireframe` traen exes x86. Los proyectos (VS2005) de `SoftParticles` y `SolidWireframe` tienen x64, sin compilar; `HDRRendering`, solo Win32. `ScreenSpaceAO` no se puede descargar: el servidor redirige sobre sí mismo.
 - **Paso 2, resultado (2026-12-23):** funcionan FSR 2.2.1, FSR 3.1.2 y DLSS 310.9.16. XeSS nativo exige hardware Intel. `dlssd` se cae en la DLL de NVIDIA, también sin el add-on: bloqueado. Detalle, corridas y límites: mapa, "E1.14a".
-- **Pendiente del usuario:** perfil temporal de NVIDIA solo para `ngx_dlss_demo.exe`, para probar los presets de DLSS. Hasta entonces, no decir que un preset está probado (afecta a E1.14d).
-- **Para E1.14b, primero:** capturar excepciones en `OnHostNgxShutdown` y revisar la recarga de `_nvngx.dll` (límites de la E1.14a en el mapa).
-- **Para E1.14b:** `xess_12` y Ray Reconstruction por DX12. El SDK de NGX 310.9.16 y el programa mínimo están en `..\E1.14-downloads\ngx-dx11-minimal-test`.
+- **Perfil de NVIDIA para pruebas (aprobado por el usuario, 2026-12-23; se conserva):** solo para `ngx_dlss_demo.exe` y `optiscaler_rr_test.exe`, con las sustituciones de DLSS y Ray Reconstruction desactivadas; el perfil global no se toca. Herramienta y uso: `app-archive\nvidia-test-profile`. Copia previa de los ajustes, fuera del repo: `..\nvidia-settings-backup-2026-12-23.nvdrs`. Las corridas de E1.14a son anteriores al perfil. Con él, los presets de DLSS ya cambian la imagen (mapa, "E1.14b1").
+- **DLL de repuesto del usuario:** memoria `borrowed-vendor-dlls` (copiar, no mover; las no firmadas de esa carpeta, autorizadas por el usuario el 2026-12-23: anotar SHA256 y no mezclar su resultado con el de las DLL oficiales).
+- **Aprobado por el usuario (2026-12-23):** la Etapa 1 se divide en 1_A (mínimo entregable DX11) y 1_B (extensión con ReShade). Orden vigente: E1.14b1 → E1.14e1 (alcance y prueba en Baldur's Gate 3 aprobados; ver el plan, E1.14e) → cierre de 1_A y rama `1B_Add-on_x64_DX9-DX12_Vulkan` → E1.14b2, c, d, E1.14e2, E1.15. Detalle: `ARCHITECTURE_PLAN.md`, "División de la Etapa 1".
+- **Para E1.14e1, primero:** los cuatro límites del puente y de NGX (mapa, "E1.14b1").
+- **Aprobado, por hacer:** criterio de imagen con referencia de supermuestreo, dando los resultados con los dos criterios (cuatro variantes fallan solo en el fotograma 1920).
+- **Baldur's Gate 3:** el usuario dejó una partida lista; se reanuda con "Continuar". Está en modo ventana y se puede cambiar.
+- **Ray Reconstruction:** `dlssd` nativo bloqueado, `dlssd_12` funciona. El SDK de NGX 310.9.16 y el programa mínimo están en `..\E1.14-downloads\ngx-dx11-minimal-test`.
 - **Aprobado, paso 2:** E1.14a, con P4d. Fable-mode v6.6: workers y verificadores Sonnet, Opus donde lo dicte la skill, nunca Haiku.
 - **Herramientas MCP:** el usuario desactiva `claude-artifacts`, `Claude Docs` y `context7` en `/mcp` (0 usos en 107 historiales).
 
@@ -115,9 +119,9 @@ Binarios finales de E1.14-prep: `OptiScaler.addon64` SHA256 `e9e95f0543f568d2...
 | Sub-etapa | Estado |
 |---|---|
 | E1.14-prep | cerrada el 2026-12-23 |
-| E1.14a, b, c, d (todos los upscalers y FG) | E1.14a cerrada; siguiente: E1.14b |
-| E1.14e (add-on utilizable: salida visible, panel, elección de upscaler/FG; pedida por el usuario el 2026-12-23) | orden decidido por el usuario el 2026-12-23: después de E1.14d; falta detallar el alcance |
-| E1.15 (puentes x64 DX9/DX10/DX11/DX12/Vulkan; última de la Etapa 1) | después de E1.14e |
+| E1.14a, b, c, d (todos los upscalers y FG) | E1.14a y b1 cerradas; b2, c y d van después de E1.14e1 |
+| E1.14e (add-on utilizable: salida visible, panel, elección de upscaler/FG; pedida por el usuario el 2026-12-23) | partida: e1 (sin FG) después de E1.14b1, e2 (FG) después de E1.14d; falta detallar el alcance |
+| E1.15 (puentes x64 DX9/DX10/DX11/DX12/Vulkan; última de la Etapa 1) | después de E1.14e2 |
 | Etapa 2 (x86) | la planificación se renueva antes, en una sesión con Fable (`STAGE2_HANDOFF-NEXT_STEPS.md`, T6); el código no empieza antes de cerrar E1.15, salvo que el usuario decida otra cosa en esa sesión; ahí se decide también qué pasa con E1.14 y E1.15 |
 
 ## Orden de E1.14-prep (historia: cerrada el 2026-12-23)

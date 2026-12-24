@@ -144,6 +144,13 @@ class FfxApiProxy
 
     inline static bool _skipDestroyCalls = false;
 
+  public:
+    // E1.14b: the ReShade add-on sets this before it loads the FFX DLLs, so the FSR 4 detours / vtable patches are not put
+    // into them (the add-on installs no hook it does not need). The proxy frontend never sets it.
+    inline static bool skipFsr4Hooks = false;
+
+  private:
+
     static bool IsLoader(const std::wstring& filePath)
     {
         auto size = std::filesystem::file_size(filePath);
@@ -379,8 +386,11 @@ class FfxApiProxy
 
             if (!main_dx12.isLoader)
             {
-                FSR4Presets::Hook(main_dx12.dll);
-                FSR4Models::Hook(main_dx12.dll);
+                if (!skipFsr4Hooks)
+                {
+                    FSR4Presets::Hook(main_dx12.dll);
+                    FSR4Models::Hook(main_dx12.dll);
+                }
             }
         }
 
@@ -527,8 +537,11 @@ class FfxApiProxy
 
         if (upscaling_dx12.dll != nullptr)
         {
-            FSR4Presets::Hook(upscaling_dx12.dll);
-            FSR4Models::Hook(upscaling_dx12.dll);
+            if (!skipFsr4Hooks)
+            {
+                FSR4Presets::Hook(upscaling_dx12.dll);
+                FSR4Models::Hook(upscaling_dx12.dll);
+            }
 
             wchar_t modulePath[MAX_PATH];
             DWORD len = GetModuleFileNameW(upscaling_dx12.dll, modulePath, MAX_PATH);

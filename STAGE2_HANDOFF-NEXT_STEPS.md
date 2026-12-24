@@ -24,6 +24,8 @@ La sesión termina cuando existe todo lo de la sección 7 y una sesión de Opus/
 
 **Enfoque nuevo: sin ReShade.** El usuario quiere actuar antes, durante o justo después del renderizado, donde están color, profundidad, jitter y MV, y no después de la presentación. Espera menos milisegundos por frame.
 
+**Frontera con la Etapa 1 (decidida por el usuario, 2026-12-23):** todo lo que usa ReShade en x64, puentes incluidos, es Etapa 1 (1_A y 1_B); la Etapa 2 empieza donde ReShade ya no hace falta. Detalle: `ARCHITECTURE_PLAN.md`, "División de la Etapa 1".
+
 **Meta final:** que juegos DX9 a DX12, x86 o x64, con o sin upscaling y frame generation propios, puedan usar upscaling, frame generation, Reflex, Reflex 2 y similares. Lo que el juego no ofrezca (MV, jitter, etc.) hay que generarlo con lo aprendido y lo que se investigue.
 
 ### Formas a evaluar

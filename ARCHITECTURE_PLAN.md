@@ -276,13 +276,15 @@ Tamaños: S ≈ un worker corto; M ≈ un worker completo; L ≈ partir en dos s
 | E1.13 | Cierre: suite completa, `MAPA` actualizado, lista de traspaso a la Etapa 2 | S | E1.1-E1.12 | cerrada (ver `git log`, mensaje "E1.13") | T3b aplicado |
 | E1.14-prep | Respaldo de V3, lector de logs con menos RAM y "autor de cada píxel" | S | E1.13 | cerrada el 2026-12-23 | T4c aplicado |
 | E1.14a | Todas las variantes con backend nativo DX11 | M | E1.14-prep | cerrada 2026-12-23 (XeSS y Ray Reconstruction no pueden en DX11 aquí; presets sin comprobar) | `MAPA`, "E1.14a" |
-| E1.14b | Puente DX11→DX12: upscalers DX12 y FG DX12 | L | E1.14a | pendiente | — |
-| E1.14c | Puente DX11→Vulkan: upscalers y FG Vulkan | L | E1.14a | pendiente | — |
-| E1.14d | Cambio de variante en caliente | S | E1.14a-c | pendiente | — |
-| E1.14e | Add-on utilizable: salida visible, panel en ReShade y elección de upscaler/FG | L (partir) | E1.14a-d | **propuesta** (2026-12-23) | — |
-| E1.15 | Puentes x64 por API de juego (DX9, DX10, DX11, DX12, Vulkan) y DX9-DX12→Vulkan. **Última de la Etapa 1** | L (partir) | E1.14d | pendiente | — |
+| E1.14b1 | **1_A.** Puente DX11→DX12: upscalers DX12 | L | E1.14a | cerrada 2026-12-23 (7 variantes funcionan; 4 no superan el criterio de imagen en un fotograma) | `MAPA`, "E1.14b1" |
+| E1.14e1 | **1_A, la cierra.** Add-on utilizable: salida visible, panel en ReShade y elección de upscaler, sin frame generation | L (partir) | E1.14b1 | pendiente; alcance aprobado (2026-12-23) | — |
+| E1.14b2 | **1_B.** Frame generation por DX12 | L | E1.14e1 | pendiente | — |
+| E1.14c | **1_B.** Puente DX11→Vulkan: upscalers y FG Vulkan | L | E1.14a | pendiente | — |
+| E1.14d | **1_B.** Cambio de variante en caliente | S | E1.14a-c | pendiente | — |
+| E1.14e2 | **1_B.** Frame generation en el add-on utilizable y en su panel | M | E1.14b2, c, d, e1 | pendiente | — |
+| E1.15 | **1_B.** Puentes x64 por API de juego (DX9, DX10, DX11, DX12, Vulkan) y DX9-DX12→Vulkan. **Última de la Etapa 1** | L (partir) | E1.14e2 | pendiente | — |
 
-**Estado (2026-12-23):** E1.1-E1.13 cerradas el 2026-12-22 (evidencia y límites en `MAPA`). E1.14-prep y E1.14a cerradas el 2026-12-23; siguen E1.14b-e y E1.15. Los commits de cada sub-etapa están en `git log` de cada repo.
+**Estado (2026-12-23):** E1.1-E1.13 cerradas el 2026-12-22 (evidencia y límites en `MAPA`). E1.14-prep, E1.14a y E1.14b1 cerradas el 2026-12-23; orden: E1.14e1 (cierra 1_A) → E1.14b2 → E1.14c → E1.14d → E1.14e2 → E1.15 (cierra 1_B). Los commits de cada sub-etapa están en `git log` de cada repo.
 
 ### E1.1 — Harness que no se cuelga en silencio y staging ligero
 
@@ -496,13 +498,22 @@ Vulkan (E1.14c) tiene su propia lista: `fsr21`, `fsr22`, `ffx`, `xess`, `fsr21_1
 - **Resultado:** tres tablas al final de `MAPA`: (1) FSR 2.2 frente a escalados triviales (ya existe, E1.11b); (2) cambios en frío, resultado oficial; (3) cambios en caliente. Las tablas 2 y 3 comparten las columnas de calidad (diferencia con DLSS, mejor escalado trivial, ventaja, backend real). La 3 añade: variante anterior, tiempo del cambio, diferencia con su propia fila en frío, handles y VRAM de más, y si se colgó. Lo que necesita otra DLL se marca "solo en frío".
 - **Descargas:** autorizadas, solo de fuentes oficiales; una carpeta nueva por descarga fuera del repo; URL, versión, SHA256 y firma Authenticode; los binarios de terceros nunca se suben al repo. Si algo solo está en una fuente dudosa o pide crear una cuenta: no descargarlo y avisar al usuario.
 
-### E1.14e — Add-on utilizable: salida visible, panel y elección de upscaler/FG (**propuesta**, 2026-12-23)
+### E1.14e — Add-on utilizable: salida visible, panel y elección de upscaler/FG (2026-12-23)
 
-Pedida por el usuario; redactada por Opus 5.6. Sin aprobar y sin código.
+Pedida por el usuario; redactada por Opus 5.6. Posición aprobada el 2026-12-23: **E1.14e1** (partes 1 a 3) después de E1.14b1 y **E1.14e2** (parte 4, FG) después de E1.14d. Sin código. Alcance de e1 aprobado; el de e2 se enseña al usuario antes de programar.
 
 - **Hoy:** el add-on evalúa FSR 2.2 en una textura propia que no se presenta, no registra overlay y desactiva el menú (`AddonUpscaler.cpp:217`).
 - **Partes:** (1) escribir el resultado en la salida que usa el juego, con vuelta a la original si falla; (2) panel propio con `reshade::register_overlay`; (3) elegir upscaler desde ese panel; (4) FG.
 - **Riesgo principal:** la FG del proxy sustituye el swapchain al crearlo (`Dx11wDx12SC`). No está comprobado que un add-on, que ReShade carga después, pueda hacer lo mismo. Hay que resolver esa duda antes de prometer la parte 4.
+- **Alcance de E1.14e1 (propuesto por Opus 5.6 y **aprobado por el usuario**, 2026-12-23):**
+  1. Imagen visible: tras el DLSS del juego, copiar el resultado del add-on en la salida del juego; si algo falla, se queda la imagen original. Modos: apagado, solo observar (como hoy) y visible.
+  2. Uso sin harness: hoy la evaluación se activa solo con variables de entorno. Guardar los ajustes en la configuración de ReShade.
+  3. Juegos reales: hoy se exige que los flags de creación estén en los parámetros de cada evaluación (`create_flags_missing`), como hace el demo. Tomarlos de la creación de DLSS del juego.
+  4. Panel en ReShade: backend pedido y real, resoluciones, estado y último error; elegir upscaler, versión de FSR y preset de DLSS. `reshade_overlay.hpp` exige ImGui 19250 y OptiScaler trae 19196: cabecera aparte, solo para el panel.
+  5. Cambio de upscaler: al reiniciar el juego. En caliente queda para E1.14d.
+  - **Comprobación:** la salida presentada coincide con la del backend elegido; un control con la copia apagada debe fallar; con un fallo provocado queda la imagen original; suite sin regresión con el add-on en "observar"; y un juego real DX11 x64 con DLSS, sin conexión.
+  - **Juego real:** Baldur's Gate 3 (`bg3_dx11.exe`), con gráficos mínimos o medios (usuario). El usuario autoriza configurar y modificar lo necesario en las carpetas de juegos de Steam. Reglas: copia previa de lo que se cambie, lista de cambios, restaurar al terminar, sin conexión y nunca juegos con anti-cheat.
+  - **Fuera:** frame generation, HDR, juegos sin DLSS propio, x86 y el menú completo de OptiScaler.
 - **Referencia:** prueba manual del 2026-12-23 con el **proxy** (no el add-on), ReShade cargado como `ReShade64.dll` y el demo DX11. Panel con `Insert`, cambio DLSS a XeSS (Dx12) en vivo, FSR-FG 2x y XeFG 2x activos. Fue una comprobación visual y de log, sin harness: no es evidencia de cierre.
 
 ### E1.15 — Puentes x64 por API de juego (última sub-etapa de la Etapa 1)
@@ -532,6 +543,21 @@ Aprobada por el usuario (2026-12-21). **Solo x64**; x86 queda en la Etapa 2. Mid
 
 ---
 
+### División de la Etapa 1 en 1_A y 1_B (**aprobada por el usuario**, 2026-12-23)
+
+Idea del usuario; reparto y nombres redactados por Opus 5.6.
+
+- **Frontera entre etapas:** la Etapa 1 es OptiScaler como add-on **con ReShade** en juegos x64; la Etapa 2, puentes **sin ReShade**. Usar un puente no convierte un trabajo en Etapa 2.
+
+| Parte | Objetivo | Sub-etapas |
+|---|---|---|
+| 1_A | Mínimo entregable: add-on x64 utilizable en juegos DX11 | E1.1 a E1.14a, E1.14b1 y E1.14e1 (salida visible, panel, elegir upscaler) |
+| 1_B | Extensión, también con ReShade: frame generation, Vulkan y juegos DX9, DX10, DX12 y Vulkan | E1.14b2, c, d, E1.14e2, E1.15 |
+
+- **Orden aprobado:** E1.14e1 se adelanta a E1.14b2. Sustituye al orden anterior del mismo día (E1.14e después de E1.14d).
+- **Ramas:** 1_A se queda en `1_Add-on_nativo_x64`; 1_B abre `1B_Add-on_x64_DX9-DX12_Vulkan` en los dos repos al cerrar 1_A. Los números E1.x no cambian, porque los citan logs, mapa y commits.
+
+---
 ## 7. Recomendaciones y DECISIONES DEL USUARIO
 
 ### 7.1 Herramientas y proceso
@@ -764,7 +790,8 @@ Cada etapa trabaja en una rama con el **mismo nombre** en la app y en el demo.
 
 | Etapa | Rama en los dos repos | Estado |
 |---|---|---|
-| 1 | `1_Add-on_nativo_x64` | activa; en el demo se creó desde `main` el 2026-12-22 |
+| 1 | `1_Add-on_nativo_x64` | activa (1_A); en el demo se creó desde `main` el 2026-12-22 |
+| 1_B | `1B_Add-on_x64_DX9-DX12_Vulkan` | por crear, al cerrar 1_A |
 | 2 | `2_Puente_IPC_x86-x64` | la crea la sesión de Fable |
 
 El `main` del demo queda en `31f9cf0`. Al abrir una etapa se cambia el nombre de la rama en los README (I a III), `.gitmodules` y `CLAUDE.md`.
@@ -853,7 +880,11 @@ Cada cambio dice **quién lo propuso** (usuario o modelo con versión) y **quié
 - 2026-12-23 (pedido por el usuario, redactado por Opus 5.6): añadida E1.14e como **propuesta** (salida visible, panel y elección de upscaler/FG en el propio add-on). Falta que el usuario apruebe el alcance y la posición.
 - 2026-12-23 (decidido por el usuario): E1.14e va después de E1.14d. Pausa a mitad de E1.14-prep: traspaso T4b.
 - 2026-12-23 (pedido por el usuario, redactado por Opus 5.6): en E1.14a-d, probar todas las variantes de upscalers y FG e intentar arreglar las que fallen antes de darlas por imposibles.
+- 2026-12-23 (Opus 5.6): E1.14b se divide en b1 (upscalers por DX12, en marcha) y b2 (frame generation). Perfil de NVIDIA solo para las pruebas, aprobado por el usuario.
 - 2026-12-23 (Opus 5.6): E1.14a cerrada. Funcionan FSR 2.2.1, FSR 3.1.2 y DLSS 310.9.16. XeSS DX11 exige hardware Intel. Ray Reconstruction en DX11 se cae en la DLL de NVIDIA, también sin el add-on: queda bloqueada, con interruptor para volver a probarla. Ambas se prueban por DX12 en E1.14b. Los presets de DLSS se piden, pero no cambian la imagen; causa probable, sin comprobar: el perfil global del driver.
 - 2026-12-23 (usuario; redactado por Opus 5.6): E1.14a empieza en una sesión nueva (T4d). Lista de Steam revisada para E1.15.
 - 2026-12-23 (usuario; redactado por Opus 5.6): tabla "Dónde leer" en todos los traspasos; ejemplos DX9/DX10 de `marselas` y NVIDIA SDK 10.5 aprobados para descargar en `E1.15-downloads`.
 - 2026-12-23 (Opus 5.6): descargas hechas y comprobadas. Un ejemplo DX9 y tres DX10 de `marselas` funcionan en x64; los exes de NVIDIA son x86. Detalle: `STAGE1_HANDOFF-NEXT_STEPS.md`, "Al volver".
+- 2026-12-23 (usuario; redactado por Opus 5.6): **propuesta** de dividir la Etapa 1 en 1_A (mínimo entregable DX11 x64) y 1_B (extensión con ReShade). Sección 6, "División de la Etapa 1".
+- 2026-12-23 (aprobado por el usuario; redactado por Opus 5.6): división 1_A / 1_B y orden nuevo. E1.14e se parte en e1 (sin FG, cierra 1_A) y e2 (FG, 1_B).
+- 2026-12-23 (Opus 5.6): E1.14b1 cerrada. **Aprobado por el usuario el mismo día:** medir la calidad contra una referencia con supermuestreo, en un paso aparte y enseñando los resultados con los dos criterios, porque compararla con el DLSS del demo no es justo para otros algoritmos.

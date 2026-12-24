@@ -274,11 +274,14 @@ protection against bans are not guaranteed.
 | E1.1 - E1.11c, E1.12 | Harness, probes, add-on observation, core init, native FSR 2.2 to an add-on-owned texture, D3D11 state isolation | closed |
 | E1.13 | Stage closing: full suite, all selectors, lifecycle with the evaluation active, every log line read by script | closed |
 | E1.14-prep | Harness V3 archived, log reader with less RAM, "which draw wrote each pixel" tool | closed |
-| E1.14 (a-d) | Test every XeSS / DLSS / FSR and frame-generation variant, with DX11->DX12 and DX11->Vulkan bridges | planned |
-| E1.14e | Usable add-on: visible output, ReShade panel, upscaler / frame-generation choice | proposed |
-| E1.15 | Last sub-stage: x64 bridges so DX9, DX10, DX11, DX12 and Vulkan games work with the add-on, plus DX9-DX12 to Vulkan | planned |
+| E1.14a | Part 1_A: native DX11 upscalers in the add-on | closed |
+| E1.14b1 | Part 1_A: DX12 upscalers through the DX11->DX12 bridge | closed (4 variants still fail one image check) |
+| E1.14e1 | Part 1_A, closes it: usable add-on (visible output, ReShade panel, upscaler choice) | planned |
+| E1.14b2, c, d | Part 1_B: DX12 frame generation, DX11->Vulkan bridge, hot switching | planned |
+| E1.14e2 | Part 1_B: frame generation in the usable add-on | planned |
+| E1.15 | Part 1_B, last sub-stage: x64 bridges so DX9, DX10, DX11, DX12 and Vulkan games work with the add-on, plus DX9-DX12 to Vulkan | planned |
 
-x86 games are Stage 2; two bridge implementations without ReShade, planned first in a docs-only session: `STAGE2_HANDOFF-NEXT_STEPS.md`. "Planned" means nothing of it has been run. Plan: `ARCHITECTURE_PLAN.md` (section 6). Evidence and limits:
+Part 1_A is the minimum deliverable (x64 add-on for DX11 games); part 1_B extends it, still with ReShade. x86 games are Stage 2; two bridge implementations without ReShade, planned first in a docs-only session: `STAGE2_HANDOFF-NEXT_STEPS.md`. "Planned" means nothing of it has been run. Plan: `ARCHITECTURE_PLAN.md` (section 6). Evidence and limits:
 `STAGE1_RESOURCE_MAP-NATIVE_ADD-ON_X64.md`. Next steps: `STAGE1_HANDOFF-NEXT_STEPS.md`. Session chain, handoff prompts and the list of
 documents to update when a sub-stage is added: `ARCHITECTURE_PLAN.md` (section 9).
 

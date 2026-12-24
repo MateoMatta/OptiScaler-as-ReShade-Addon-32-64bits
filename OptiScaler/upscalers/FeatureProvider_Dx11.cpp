@@ -9,6 +9,7 @@
 #include "upscalers/dlss/DLSSFeature_Dx11.h"
 #include "upscalers/dlss/DLSSFeature_Dx11On12.h"
 #include "upscalers/dlssd/DLSSDFeature_Dx11.h"
+#include "upscalers/dlssd/DLSSDFeature_Dx11On12.h"
 #include "upscalers/fsr2/FSR2Feature_Dx11.h"
 #include "upscalers/fsr2/FSR2Feature_Dx11On12.h"
 #include "upscalers/fsr2_212/FSR2Feature_Dx11On12_212.h"
@@ -89,6 +90,12 @@ bool FeatureProvider_Dx11::GetFeature(Upscaler upscaler, UINT handleId, NVSDK_NG
         }
 
     case Upscaler::DLSSD:
+        if (DLSSDFeatureDx11On12::Selected && primaryGpu.dlssCapable && state.NVNGX_DLSSD_Path.has_value())
+        {
+            *feature = std::make_unique<DLSSDFeatureDx11On12>(handleId, parameters);
+            break;
+        }
+
         if (primaryGpu.dlssCapable && state.NVNGX_DLSSD_Path.has_value())
         {
             *feature = std::make_unique<DLSSDFeatureDx11>(handleId, parameters);

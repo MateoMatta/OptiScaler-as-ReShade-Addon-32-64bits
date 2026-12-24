@@ -8,6 +8,7 @@
 #include "AddonUpscaler.h"
 
 #include "State.h"
+#include "Config.h"
 
 #include <algorithm>
 #include <chrono>
@@ -121,10 +122,9 @@ uint64_t _windows = 0, _windowBinds = 0;
 constexpr uint64_t kInjectFrame = 240;
 
 // backend= of every line comes from the live object, never from the request.
-std::string BackendName(const IFeature* feature)
-{
-    return feature != nullptr ? UpscalerToCode(feature->GetUpscalerType()) : std::string("none");
-}
+std::string BackendName(IFeature* feature) { return AddonUpscaler::BackendName(feature); }
+
+bool IsRequested(IFeature* feature) { return BackendName(feature) == AddonUpscaler::Request().name; }
 
 const char* MismatchReason(Upscaler requested)
 {
@@ -247,6 +247,7 @@ void ReleaseFeatureObject(Feature& f)
     if (f.handle != nullptr)
     {
         const unsigned id = f.handle->Id;
+        AddonUpscaler::BridgeWaitIdle();
         NVSDK_NGX_D3D11_ReleaseFeature(f.handle); // sleeps 500 ms in the core
         State::Instance().changeBackend.erase(id);
         State::Instance().newBackend = Upscaler::Reset;
@@ -261,7 +262,7 @@ IFeature* Resolve(const Feature& f) { return f.handle != nullptr ? NVNGXDx11Addo
 // DLSS render preset hints found in our block after the creation (what was handed to NGX, not what the model reports).
 std::string PresetInBlock(Upscaler upscaler)
 {
-    if (upscaler != Upscaler::DLSS && upscaler != Upscaler::DLSSD)
+    if (upscaler != Upscaler::DLSS && upscaler != Upscaler::DLSS_on12 && upscaler != Upscaler::DLSSD)
         return "none";
     static const char* const keys[] = { NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_DLAA,
                                         NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_UltraQuality,
@@ -293,9 +294,28 @@ void LogBackend(const Feature& f, const char* failure, uint64_t frame)
     const feature_version version = feature != nullptr ? feature->Version() : feature_version {};
     const std::string module = feature != nullptr ? AddonUpscaler::BackendModule(feature->GetUpscalerType()) : "none";
     _log("event=addon_upscale_backend frame=%llu requested=%s actual=%s version=%u.%u.%u preset=%s module=%s result=%s",
-         static_cast<unsigned long long>(frame), UpscalerToCode(f.requested).c_str(), BackendName(feature).c_str(), version.major,
+         static_cast<unsigned long long>(frame), AddonUpscaler::Request().name, BackendName(feature).c_str(), version.major,
          version.minor, version.patch, feature != nullptr ? PresetInBlock(feature->GetUpscalerType()).c_str() : "none", module.c_str(),
          failure == nullptr ? "ok" : failure);
+}
+
+// The versions the loaded FFX DLL offers on this device, once per process (ffx_12 only).
+void LogFfxVersions()
+{
+    static bool logged = false;
+    const auto& versions = State::Instance().ffxUpscalerVersionsDx12;
+    if (logged || AddonUpscaler::Request().upscaler != Upscaler::FFX_on12 || versions.names.empty())
+        return;
+    logged = true;
+    std::string names;
+    for (const char* name : versions.names)
+    {
+        std::string text = name != nullptr ? name : "null";
+        std::replace(text.begin(), text.end(), ' ', '_');
+        names += (names.empty() ? "" : ",") + text;
+    }
+    _log("event=addon_upscale_ffx_versions count=%zu names=%s requested_index=%d used_index=%d", versions.names.size(),
+         names.c_str(), AddonUpscaler::Request().ffxIndex, Config::Instance()->FfxUpscalerIndex.value_or_default());
 }
 
 // Creates one feature of the requested backend + its add-on-owned output. CreateFeature returns Success even when the backend
@@ -329,8 +349,12 @@ const char* CreateFeatureObject(ID3D11DeviceContext* context, ID3D11Device* devi
     IFeature* feature = Resolve(f);
     if (feature == nullptr || !feature->IsInited())
         return "feature_not_inited";
-    if (feature->GetUpscalerType() != f.requested)
+    if (!IsRequested(feature))
         return MismatchReason(f.requested);
+    // An index past the DLL's list is silently replaced by 0 inside the backend: that is not the version that was asked for.
+    const int ffxIndex = AddonUpscaler::Request().ffxIndex;
+    if (ffxIndex >= 0 && Config::Instance()->FfxUpscalerIndex.value_or_default() != ffxIndex)
+        return "ffx_index_out_of_range";
     if (feature->DisplayWidth() != outW || feature->DisplayHeight() != outH || feature->RenderWidth() != renderW ||
         feature->RenderHeight() != renderH)
         return "size_mismatch";
@@ -413,7 +437,7 @@ Outcome Evaluate(ID3D11DeviceContext* context, Feature& f, const Inputs& in)
         out.reason = "backend_failed";
     else if (state.changeBackend[id])
         out.reason = "backend_change_requested";
-    else if (after != nullptr && after->GetUpscalerType() != f.requested)
+    else if (after != nullptr && !IsRequested(after))
         out.reason = MismatchReason(f.requested);
     else if (after == nullptr || after != before || !after->IsInited())
         out.reason = "feature_lost";
@@ -884,10 +908,10 @@ bool EnsureMainFeature(ID3D11DeviceContext* context, ID3D11Device* device, NVSDK
             _handlesBefore = HandleCount();
         if (!_ngxStarted)
         {
-            const int init = AddonUpscaler::StartNgxLayer(device, AddonUpscaler::Request().upscaler);
+            const int init = AddonUpscaler::StartNgxLayer(device, AddonUpscaler::Request());
             if (init != static_cast<int>(NVSDK_NGX_Result_Success))
             {
-                fail("init", "init_failed");
+                fail("init", AddonUpscaler::StartFailure());
                 return;
             }
             _ngxStarted = true;
@@ -908,6 +932,7 @@ bool EnsureMainFeature(ID3D11DeviceContext* context, ID3D11Device* device, NVSDK
         const char* failure = CreateFeatureObject(context, device, in.renderW, in.renderH, outW, outH, gameDesc.Format, _createFlags,
                                                   static_cast<int>(quality), _main);
         LogBackend(_main, failure, frame);
+        LogFfxVersions();
         if (failure != nullptr)
         {
             ReleaseFeatureObject(_main);
@@ -923,6 +948,7 @@ bool EnsureMainFeature(ID3D11DeviceContext* context, ID3D11Device* device, NVSDK
              _main.outH, _main.format, static_cast<unsigned>(_createFlags), _flagsSource, feature->IsHdr() ? 1u : 0u, feature->DepthInverted() ? 1u : 0u,
              feature->AutoExposure() ? 1u : 0u, feature->LowResMV() ? 1u : 0u, feature->JitteredMV() ? 1u : 0u,
              in.exposure != nullptr ? 1u : 0u, static_cast<unsigned long>(_handlesBefore));
+        AddonUpscaler::LogBridgeReady(device, frame);
         created = true;
     });
     return isolated && created;
@@ -1221,8 +1247,10 @@ void Process(ID3D11DeviceContext* context, NVSDK_NGX_Parameter* game, uint64_t f
         return;
     }
     // NVIDIA DLSS-RR 310.9.16 on D3D11 crashes the process in the first evaluate (160_E658700.bin+0xc4ff2), also in a minimal
-    // official-SDK program without this add-on. Refused before any NGX call unless forced (to retest newer NVIDIA versions).
-    if (AddonUpscaler::Request().upscaler == Upscaler::DLSSD && !AddonUpscaler::Request().dlssdDx11Force)
+    // official-SDK program without this add-on. Also with the driver override off, 310.9.1 and 310.9.16 (nvngx_dlssd.dll+0xc0ea2).
+    // Refused before any NGX call unless forced (to retest newer NVIDIA versions). dlssd_12 (D3D12 bridge) is not affected.
+    if (AddonUpscaler::Request().upscaler == Upscaler::DLSSD && !AddonUpscaler::Request().bridge &&
+        !AddonUpscaler::Request().dlssdDx11Force)
     {
         ++_failures;
         Error("inputs", "dlssd_dx11_blocked", frame);
@@ -1315,8 +1343,17 @@ void OnAfterEvaluate(ID3D11DeviceContext* context, NVSDK_NGX_Parameter* game, ui
 // first. A host that initialises NGX again gets a new feature on its next evaluate.
 void OnHostNgxShutdown()
 {
-    if (_ngxStarted)
-        Release("host_ngx_shutdown");
+    // Called from inside the host's NGX shutdown: no exception may unwind into it.
+    try
+    {
+        if (_ngxStarted)
+            Release("host_ngx_shutdown");
+    }
+    catch (...)
+    {
+        _enabled = false;
+        Error("release", "exception", _evaluates);
+    }
 }
 } // namespace
 
@@ -1360,8 +1397,8 @@ bool Initialize(LogFn log)
                                                                       : 0;
     _enabled = true;
     AddonNgxObserver::SetAfterEvaluate(&OnAfterEvaluate);
-    const Upscaler backend = AddonUpscaler::Request().upscaler;
-    if (backend == Upscaler::DLSS || backend == Upscaler::DLSSD)
+    AddonUpscaler::SetLog(log);
+    if (AddonUpscaler::UsesHostNgx(AddonUpscaler::Request()))
         AddonNgxObserver::SetBeforeHostShutdown(&OnHostNgxShutdown);
     _log("event=addon_upscale_eval_mode mode=enabled env=OPTISCALER_ADDON_UPSCALE_EVAL sample_frames=120,240,480,960,1920 "
          "control_frame=360 output=addon_owned presented=0 state_restore=%s sentinel=%u inject=%s mapping=x_over_1_plus_x",

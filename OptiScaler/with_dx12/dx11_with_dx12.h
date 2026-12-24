@@ -179,6 +179,9 @@ class Dx11WithDx12
     static ID3D12Device* GetD3D12Device();
     static ID3D12CommandQueue* GetD3D12CommandQueue();
 
+    // Releases the shared fences and forgets every device (add-on bridge teardown; feature caches must be released before).
+    static void Shutdown();
+
     static void Init(ID3D11Device* dx11Device, ID3D11DeviceContext* dx11Context);
     static void Init(ID3D11Device* dx11Device, ID3D11DeviceContext* dx11Context, ID3D12Device* dx12Device,
                      ID3D12CommandQueue* dx12CommandQueue);

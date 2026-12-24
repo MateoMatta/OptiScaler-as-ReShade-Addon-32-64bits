@@ -43,6 +43,12 @@ class IFeature_Dx11wDx12 : public virtual IFeature_Dx11
     // Per feature, sharing it between features makes them recreate each other's in-flight resources
     Dx11WithDx12::D3D11_UPSCALER_RESOURCE_CACHE_C ResourceCache = {};
 
+    // Inputs beyond color / MV / depth / output / exposure / reactive (the DLSS-RR guides). Prepare shares them before the
+    // bridge signals D3D11 -> D3D12, Set puts the D3D12 resources in the block, Restore puts the D3D11 pointers back.
+    virtual bool PrepareExtraInputs(const NVSDK_NGX_Parameter* InParameters) { return true; }
+    virtual void SetExtraInputs(NVSDK_NGX_Parameter* InParameters) {}
+    virtual void RestoreExtraInputs(NVSDK_NGX_Parameter* InParameters) {}
+
     bool CreateD3D12Objects();
     bool ProcessDx11Textures(const NVSDK_NGX_Parameter* InParameters);
     bool CopyBackOutput(const D3D11_BOX* InView, UINT InDstX, UINT InDstY);

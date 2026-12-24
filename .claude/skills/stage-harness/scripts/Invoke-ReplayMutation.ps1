@@ -107,6 +107,20 @@ function Edit-HostBinds($lines, $kind, [int]$present) {
 
 # E1.11c census mutations: add k(cycle) driver threads (Thread, Semaphore, Timer and owner) or k(cycle) ALPC ports.
 function Edit-CensusGrowth($lines, [string]$spec) {
+    # E1.14b: type:<Name>=<delta>@<cycle> changes the count of one handle type (and the total) from that cycle on.
+    if ($spec -match '^type:([A-Za-z]+)=(-?\d+)@(\d+)$') {
+        $name = $Matches[1]; $delta = [int]$Matches[2]; $from = [int]$Matches[3]; $done = 0
+        for ($i = 0; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -notmatch '\bevent=addon_upscale_census cycle=(\d+) handles=(\d+) ' -or [int]$Matches[1] -lt $from) { continue }
+            $handles = [int]$Matches[2]
+            if ($lines[$i] -notmatch "(?<=types=(\S*,)?)\b${name}:(\d+)") { throw "census line without type $name" }
+            $count = [int]$Matches[2]
+            $lines[$i] = ([regex]"\b${name}:$count\b").Replace($lines[$i], "${name}:$($count + $delta)", 1) -replace " handles=$handles ", " handles=$($handles + $delta) "
+            $done++
+        }
+        if (-not $done) { throw "no census line from cycle $from" }
+        return
+    }
     if ($spec -notmatch '^(?:driver:every=(\d+)|driver:step=(\d+)@(\d+)|driver:two=(\d+),(\d+)|alpc:sawtooth)$') { throw "unknown CensusGrowth spec '$spec'" }
     $every = [int]$Matches[1]; $stepSize = [int]$Matches[2]; $stepAt = [int]$Matches[3]; $twoA = [int]$Matches[4]; $twoB = [int]$Matches[5]; $alpc = $spec -eq 'alpc:sawtooth'
     $lastAdded = 0; $seen = 0

@@ -481,6 +481,12 @@ bool IFeature_Dx11wDx12::Evaluate(ID3D11DeviceContext* InDeviceContext, NVSDK_NG
             }
         }
 
+        if (!PrepareExtraInputs(InParameters))
+        {
+            LOG_ERROR("Can't share the extra Dx11 inputs!");
+            break;
+        }
+
         if (!ProcessDx11Textures(InParameters))
         {
             LOG_ERROR("Can't process Dx11 textures!");
@@ -527,10 +533,14 @@ bool IFeature_Dx11wDx12::Evaluate(ID3D11DeviceContext* InDeviceContext, NVSDK_NG
         InParameters->Set("FSR.reactive", (void*) nullptr);
         InParameters->Set("FSR.transparencyAndComposition", (void*) nullptr);
 
+        SetExtraInputs(InParameters);
+
         LOG_DEBUG("Dispatch!!");
         dx12EvalResult = dx12Feature->Evaluate(cmdList, InParameters);
 
     } while (false);
+
+    RestoreExtraInputs(InParameters);
 
     if (hasRestoreParamColor)
         InParameters->Set(NVSDK_NGX_Parameter_Color, (void*) restoreParamColor);

@@ -211,6 +211,31 @@ std::string TypeCounts(const std::map<HANDLE, ULONG>& handles)
     }
     return text;
 }
+// What each File handle pointed to when it was last seen: a handle that is gone can no longer be asked.
+std::map<HANDLE, std::string> _fileNames;
+
+// Only disk files are asked for their path: a name query on a synchronous pipe or device can block for ever.
+std::string FileTarget(HANDLE value)
+{
+    const DWORD type = GetFileType(value);
+    if (type != FILE_TYPE_DISK)
+        return type == FILE_TYPE_PIPE ? "pipe" : (type == FILE_TYPE_CHAR ? "device" : "unknown");
+    wchar_t path[1024] {};
+    const DWORD length = GetFinalPathNameByHandleW(value, path, 1024, FILE_NAME_NORMALIZED);
+    if (length == 0 || length >= 1024)
+        return "disk";
+    std::string text;
+    for (DWORD i = 0; i < length; ++i)
+        text += path[i] > 32 && path[i] < 127 ? static_cast<char>(path[i]) : '_';
+    return text;
+}
+
+void RememberFiles(const std::map<HANDLE, ULONG>& handles)
+{
+    for (const auto& [value, type] : handles)
+        if (TypeName(type, value) == "File")
+            _fileNames[value] = FileTarget(value);
+}
 } // namespace
 
 namespace AddonHandleCensus
@@ -245,6 +270,7 @@ void Start(LogFn log)
     ThreadOwners(_handles);
     _threads = Threads();
     _modules = Modules();
+    RememberFiles(_handles);
     _log("event=addon_upscale_census_start result=ok snapshots=50 handles_before=%lu handles_after=%lu",
          before, after);
 }
@@ -288,7 +314,11 @@ void Sample(unsigned cycle)
         std::replace(name.begin(), name.end(), ' ', '_');
         _log("event=addon_upscale_census_gone cycle=%u handle=0x%llX type=%s", cycle,
              static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(value)), name.c_str());
+        if (name == "File")
+            _log("event=addon_upscale_census_file cycle=%u handle=0x%llX target=%s", cycle,
+                 static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(value)), _fileNames[value].c_str());
     }
+    RememberFiles(handles);
     for (DWORD id : threads)
         if (_threads.count(id) == 0)
             _log("event=addon_upscale_census_thread cycle=%u tid=%lu start=%s", cycle, id, ThreadStart(id).c_str());

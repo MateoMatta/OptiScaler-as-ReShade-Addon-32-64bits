@@ -155,7 +155,7 @@ struct AmdExtD3DFactory : public IAmdExtD3DFactory
 
 void Amdxc64Hooks::Init()
 {
-    if (o_AmdExtD3DCreateInterface != nullptr)
+    if (disabled || o_AmdExtD3DCreateInterface != nullptr)
         return;
 
     LOG_DEBUG("");

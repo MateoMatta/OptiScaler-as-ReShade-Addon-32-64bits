@@ -40,6 +40,10 @@ class WithDx12
     static void SetD3D12Objects(ID3D12Device* InDevice, ID3D12CommandQueue* InCommandQueue,
                                 D3D12_COMMAND_LIST_TYPE InCommandListType = D3D12_COMMAND_LIST_TYPE_DIRECT);
 
+    // Releases the device and queue and forgets them (add-on bridge teardown: the add-on is their only owner). The counts that
+    // Release() returned show whether something else still holds them.
+    static void Shutdown(unsigned long* outDeviceRefs, unsigned long* outQueueRefs);
+
     static ID3D12Device* GetD3D12Device();
     static ID3D12CommandQueue* GetD3D12CommandQueue();
     static D3D12_COMMAND_LIST_TYPE GetD3D12CommandListType();

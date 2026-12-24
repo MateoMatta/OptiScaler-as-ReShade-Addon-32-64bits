@@ -87,6 +87,30 @@ void DeferredRelease::ReleaseOwner(uint64_t owner)
         LOG_DEBUG("Released {} deferred objects of a destroyed device", released);
 }
 
+size_t DeferredRelease::Flush()
+{
+    size_t released = 0;
+
+    // Destroying an entry can enqueue new ones
+    while (true)
+    {
+        std::vector<Entry> ready;
+
+        {
+            std::lock_guard lock(mutex);
+            ready.swap(entries);
+        }
+
+        if (ready.empty())
+            return released;
+
+        for (auto& entry : ready)
+            entry.destroy();
+
+        released += ready.size();
+    }
+}
+
 static void ReleaseReady(bool present)
 {
     if (State::Instance().isShuttingDown)
