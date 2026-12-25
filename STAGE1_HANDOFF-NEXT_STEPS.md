@@ -16,6 +16,15 @@ Evidencia y límites de lo cerrado: `STAGE1_RESOURCE_MAP-NATIVE_ADD-ON_X64.md`, 
 3. Comprobación de imagen más estricta: el umbral 0,03 dejaría pasar un menú dibujado a medias.
 4. Revisión del diff por el hilo principal, congelar, pasada de cierre (FG, visible, eval, regresión, suite activa, mutaciones, golden, esquema, higiene, lectura de logs), double-check, sección del mapa, commit y push en los dos repos.
 
+**Resultado del revisor en frío (terminado, 2026-12-25): FAIL.** Informe completo en `..\E1.14e1b-notes\breaker\REPORT.md`. Por arreglar, provocando antes cada fallo:
+- **F1 (crítico, 2 de 2):** abrir el menú antes de que DLSS haya funcionado cierra el juego (0xC0000005). Según el revisor, `KernelBaseProxy` no está iniciado cuando el menú consulta la gráfica. Afecta de lleno a E1.14f (juegos sin DLSS). Añadir un caso del harness sin DLSS.
+- **F2 (alto):** cambiar de pestaña con "Press any key..." pendiente deja Insert sin cerrar y una tecla posterior pasa a ser la del menú.
+- **F3 (medio):** Save Settings escribe en el `.ini` valores que el usuario no eligió (`Dx11Upscaler` auto -> fsr31, entre otros).
+- **F4 a F7 (bajos):** sin aviso si el `.ini` es de solo lectura; tabla de `nvngx_dlssd` incorrecta; dos textos cortados en Status; rueda del ratón antes de comprobar el foco (F7, sin provocar).
+- **T10 confirmado:** medio menú pasa la prueba de imagen; umbrales nuevos por zonas en el informe.
+- **PASS:** T1, T2, T3, T4 (DLSS-G y FSR-FG; XeFG solo por una corrida anterior), T6, T7, T9, T11 (no lo causa esta sub-etapa). **UNVERIFIABLE:** T5, descarga en caliente. Sin probar: Proxy, Application Verifier, HDR/MSAA, juegos reales y FG x4.
+- **Corrección:** el "14/14" del menú suma dos corridas: `run-20261225-052605` dio 12 PASS y 2 FAIL, y `-053200` repitió los fallidos. La pasada de cierre debe dar todo PASS en una sola corrida.
+
 **Encargo del revisor (resumen):** T1 pérdida de foco y Alt+Tab; T2 Alt+Enter; T3 redimensionar arrastrando; T4 FG de DLSS y FSR con el menú; T5 descarga y recarga; T6 3 minutos abriendo y cerrando; T7 cursor; T8 Save Settings; T9 capturas de las ocho pestañas; T10 umbral del harness; T11 cuelgue tras `recreate_msaa` y fallo de "second".
 
 **Binarios en revisión:** add-on b27 `64623790552e4228213e3f7ffe011177064ccbf329589b34ce40448fd0cedede`; demo `345c8a66d406de33e13eaa51e18a6119495aee253afff18a3d08622d147eb5dd`; `dxgi.dll` corregida `550d9cfb...`.
