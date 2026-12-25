@@ -277,7 +277,7 @@ Tamaños: S ≈ un worker corto; M ≈ un worker completo; L ≈ partir en dos s
 | E1.14-prep | Respaldo de V3, lector de logs con menos RAM y "autor de cada píxel" | S | E1.13 | cerrada el 2026-12-23 | T4c aplicado |
 | E1.14a | Todas las variantes con backend nativo DX11 | M | E1.14-prep | cerrada 2026-12-23 (XeSS y Ray Reconstruction no pueden en DX11 aquí; presets sin comprobar) | `MAPA`, "E1.14a" |
 | E1.14b1 | **1_A.** Puente DX11→DX12: upscalers DX12 | L | E1.14a | cerrada 2026-12-23 (7 variantes funcionan; 4 no superan el criterio de imagen en un fotograma) | `MAPA`, "E1.14b1" |
-| E1.14e1 | **1_A, la cierra.** Add-on utilizable: salida visible, panel en ReShade y elección de upscaler, sin frame generation | L (partir) | E1.14b1 | hecha (2026-12-24): harness, dos juegos reales y panel; commits app `041c517f` y demo `b1b7261` | `MAPA`, "E1.14e1" |
+| E1.14e1 | **1_A, la cierra.** Add-on utilizable: salida visible, panel en ReShade y elección de upscaler, sin frame generation | L (partir) | E1.14b1 | cerrada (2026-12-24), y con ella 1_A: harness, dos juegos reales y panel; commits app `041c517f` y demo `b1b7261` | `MAPA`, "E1.14e1" |
 | E1.14b2 | **1_B.** Frame generation por DX12 | L | E1.14e1 | pendiente | — |
 | E1.14c | **1_B.** Puente DX11→Vulkan: upscalers y FG Vulkan | L | E1.14a | pendiente | — |
 | E1.14d | **1_B.** Cambio de variante en caliente | S | E1.14a-c | pendiente | — |
@@ -796,8 +796,8 @@ Cada etapa trabaja en una rama con el **mismo nombre** en la app y en el demo.
 
 | Etapa | Rama en los dos repos | Estado |
 |---|---|---|
-| 1 | `1_Add-on_nativo_x64` | activa (1_A); en el demo se creó desde `main` el 2026-12-22 |
-| 1_B | `1B_Add-on_x64_DX9-DX12_Vulkan` | por crear, al cerrar 1_A; se cierra con la ReShade 6.8.0 corregida |
+| 1 | `1_Add-on_nativo_x64` | 1_A cerrada el 2026-12-24; en el demo se creó desde `main` el 2026-12-22 |
+| 1_B | `1B_Add-on_x64_DX9-DX12_Vulkan` | creada el 2026-12-24 desde el cierre de 1_A; se cierra con la ReShade 6.8.0 corregida |
 | 1_C | `1C_ReShade_6.9.1` (nombre propuesto por Opus 5.6) | por crear desde 1_B, tras su último push |
 | 2 | `2_Puente_IPC_x86-x64` | la crea la sesión de Fable |
 
@@ -900,3 +900,4 @@ Cada cambio dice **quién lo propuso** (usuario o modelo con versión) y **quié
 - 2026-12-23 (propuesto por Opus 5.6, aprobado por el usuario con un cambio suyo): provocar el fallo de cada arreglo; revisor en frío que intenta romper el código antes de congelar, en cada sub-etapa con código; detectores de DirectX y Windows, cortos por sub-etapa y completos al cerrar 1_A y 1_B; `/code-review ultra` en esos dos cierres. Cambio del usuario: juegos reales solo a mitad y al final de cada etapa o parte. Sustituye a la prueba de Baldur's Gate 3 por sub-etapa.
 - 2026-12-24 (pedido del usuario; redactado por Opus 5.6): **plan B hecho**, ReShade 6.8.0 corregido y en uso en el demo (`app-archive\Opcion B - correccion Reshade`; resultados: mapa, "ReShade 6.8.0 corregido"). **Plan A** = parte nueva 1_C, después de 1_B y antes de recompilar FSR 2.2: `STAGE1_PLAN_1C-RESHADE_6.9.1.md`. Sin ejecutar; hay que recordárselo al usuario.
 - 2026-12-24 (decisión del usuario; redactado por Opus 5.6): la `dxgi.dll` corregida se sube al repo del demo y 1_B se cierra con ella y un último push. Después, rama propia para 1_C en los dos repos, con la ReShade oficial 6.9.1, pruebas, cierre y push en esa rama.
+- 2026-12-24 (decisión del usuario; redactado por Opus 5.6): **1_A cerrada.** Se prescinde de `/code-review ultra` (rechazado dos veces por tamaño; el usuario confía en las pruebas propias), también en los cierres siguientes. Skill personal `matta-prove-it-loop` creada. Regla reafirmada: cada parte se trabaja solo en su rama, se termina al 100% y se sube a GitHub: 1_A, 1_B y 1_C.

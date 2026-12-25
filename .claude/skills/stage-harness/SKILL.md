@@ -44,7 +44,7 @@ by walking up from their own location, so they work from this repo checkout wher
 4. Map section, `check_map_table.py`, double-check, commit.
 5. Real games: only at the middle and at the end of each stage or part (1_A, 1_B, Stage 2), never per sub-stage. Collect the
    problems, fix them with the demo, then run the games again at the end.
-6. When 1_A and 1_B close: remind the user to run `/code-review ultra` (only the user can start it).
+6. `/code-review ultra` is not part of a closing (user, 2026-12-24: the diff exceeds its size limit; the project's own tests are trusted).
 
 ## Sub-stages and lessons (2026-12-21)
 
