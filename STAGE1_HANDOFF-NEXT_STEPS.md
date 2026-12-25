@@ -4,6 +4,36 @@ Escrito por Opus 5.6. Lee primero `CLAUDE.md`, la memoria (`MEMORY.md`), este ar
 Evidencia y límites de lo cerrado: `STAGE1_RESOURCE_MAP-NATIVE_ADD-ON_X64.md`, sección "E1.13 - Cierre". El traspaso anterior está en git:
 `git log -- STAGE1_HANDOFF-NEXT_STEPS.md`.
 
+## Traspaso T4f (2026-12-25, sesión `1b19b2e7`, Opus 5.6): lo vigente, leer primero
+
+**Dónde estamos:** parte 1_B, rama `1B_Add-on_x64_DX9-DX12_Vulkan` en los dos repos. E1.14b2 cerrada (app `747b80b4`, demo `956fe05`). E1.14e1b (menú original) construida y en revisión, **sin commit de código**. No usar `git checkout`, `restore`, `clean` ni `stash pop`: el código solo está en los árboles de trabajo.
+
+**Orden aprobado por el usuario:** cerrar E1.14e1b → E1.14f1 a f3 (upscaling en juegos sin DLSS, lo principal) → E1.14e2 → E1.14f4 (NativeFG) → E1.14c1 y c2 → E1.14d → E1.14f5 → E1.15 → último push de 1_B con la `dxgi.dll` corregida → recordar 1_C.
+
+**Para cerrar E1.14e1b:**
+1. Leer el informe del revisor en frío, `..\E1.14e1b-notes\breaker\REPORT.md`. Si está a medias, terminar lo que falte (T1 a T11, en ese archivo o en el encargo resumido abajo).
+2. Ronda de arreglos (worker Sonnet), cada fallo provocado antes. **Lo primero: modo de prueba para cambiar x2 → x4 → x2 en caliente** (`BRIEF.md`, G1 a G5), con el menú abierto y cerrado y un cambio de tamaño en medio. Con la DLL oficial, XeFG llega solo a x2 en NVIDIA; FSR-FG, se espera x2.
+3. Comprobación de imagen más estricta: el umbral 0,03 dejaría pasar un menú dibujado a medias.
+4. Revisión del diff por el hilo principal, congelar, pasada de cierre (FG, visible, eval, regresión, suite activa, mutaciones, golden, esquema, higiene, lectura de logs), double-check, sección del mapa, commit y push en los dos repos.
+
+**Encargo del revisor (resumen):** T1 pérdida de foco y Alt+Tab; T2 Alt+Enter; T3 redimensionar arrastrando; T4 FG de DLSS y FSR con el menú; T5 descarga y recarga; T6 3 minutos abriendo y cerrando; T7 cursor; T8 Save Settings; T9 capturas de las ocho pestañas; T10 umbral del harness; T11 cuelgue tras `recreate_msaa` y fallo de "second".
+
+**Binarios en revisión:** add-on b27 `64623790552e4228213e3f7ffe011177064ccbf329589b34ce40448fd0cedede`; demo `345c8a66d406de33e13eaa51e18a6119495aee253afff18a3d08622d147eb5dd`; `dxgi.dll` corregida `550d9cfb...`.
+
+**Decisiones del usuario de esta sesión:** un solo panel a la vez (Insert, Home y botón); nombre "OptiScaler as ReShade Add-on" y botón en la pestaña y en Add-ons; un punto verde tiene que ser cierto; FG siempre x2 → x4 → x2 en caliente; su prueba en juegos, con mando, queda para la última sub-etapa; mientras, Claude prueba con el demo, Baldur's Gate 3 y How to Fish; motion vectors y jitter propios solo en E1.14f.
+
+**E1.14c1 (Vulkan) en pausa:** copia en `..\E1.14c-notes\parked-2026-12-25` y `git stash` en los dos repos; quedan los puntos V1 a V9 de `..\E1.14c-notes\BRIEF.md`. Al recuperarlo hay que fusionar `dllmain.cpp`, `AddonPanel.cpp` y la lista de upscalers, que ahora está en `AddonSettings.h`.
+
+| Dónde leer | Datos |
+|---|---|
+| `..\E1.14e1b-notes\BRIEF.md` | Encargo del menú y todos los añadidos (un panel, Detected, Home, nombre, G1-G5, P1-P6, M1-M4) |
+| `..\E1.14e1b-notes\stages.md` y `options.md` | Corridas hechas y prueba de cada opción del menú |
+| `..\E1.14e1b-notes\breaker\REPORT.md` | Informe del revisor en frío |
+| Mapa, "E1.14e1b" y "E1.14b2 - Cierre" | Resultados y límites del menú y de la FG DX12 |
+| Plan, "E1.14f" | Partes f1 a f5, latencia, XeFG por encima de x2, nombres del menú |
+| `..\E1.14f-notes\BRIEF.md` | Borrador del encargo, lo leído de DLSS5-AIO y de los proyectos de XeFG |
+| Plan, sección 9 | Traspasos y prompts; el vigente es P4f |
+
 ## Al volver (sesión `42aee7cd`, 2026-12-23, Opus 5.6): decisiones del usuario; 1_A y E1.14b2 cerradas; siguiente: E1.14c
 
 - **Estado:** E1.14a y E1.14b1 cerradas; el commit de cierre de E1.14b1 es el que contiene esta línea. Al empezar la sesión, los dos repos estaban limpios y sincronizados y sin procesos del harness.
@@ -220,23 +250,28 @@ Sesión "Etapa 1 (E1.14 y E1.15)". Lee CLAUDE.md, tu memoria, STAGE1_HANDOFF-NEX
 **Prompt para empezar E1.14f (P4f, vigente):**
 
 ```text
-Sub-etapa E1.14f (juegos DX11 x64 sin DLSS, FSR ni XeSS propios). Lee CLAUDE.md, tu memoria, STAGE1_HANDOFF-NEXT_STEPS.md, la sección "E1.14f" de ARCHITECTURE_PLAN.md y ..\E1.14f-notes\BRIEF.md. Usa fable-mode v6.6 (workers y verificadores Sonnet, nunca Haiku), la skill stage-harness y el ciclo madurado (matta-prove-it-loop). Trabaja solo en la rama 1B_Add-on_x64_DX9-DX12_Vulkan. Empieza solo si E1.14e1b está cerrada; si no, ciérrala antes.
+Sub-etapa E1.14f y E1.14e2 (juegos DX11 x64 sin DLSS, FSR ni XeSS propios). Lee CLAUDE.md, tu memoria, STAGE1_HANDOFF-NEXT_STEPS.md, empezando por "Traspaso T4f", la sección "E1.14f" de ARCHITECTURE_PLAN.md y ..\E1.14f-notes\BRIEF.md. Usa fable-mode v6.6 (workers y verificadores Sonnet, nunca Haiku), la skill stage-harness y el ciclo madurado (matta-prove-it-loop). Trabaja solo en la rama 1B_Add-on_x64_DX9-DX12_Vulkan. E1.14e1b (menú original) no está cerrada: ciérrala primero siguiendo "Traspaso T4f" y ..\E1.14e1b-notes\breaker\REPORT.md, y sigue. Te dejo la pantalla.
 
 Objetivo: que OptiScaler as ReShade Add-on dé upscaling (lo principal) y frame generation (lo secundario) en juegos que no traen ninguno, con menos molestias que DLSS5-AIO: sin ratón desplazado, sin obligar al modo ventana, sin imagen negra al cambiar de resolución y con la menor latencia añadida posible.
 
-Orden: f1, f2, f3; después E1.14e2; después f4. Aquí haz f1, f2 y f3:
-1. f1: el juego dibuja a menos resolución y el add-on presenta a la del monitor en la misma ventana del juego, con un escalador espacial. Prueba pantalla completa, sin bordes y ventana.
-2. f2: localiza la profundidad y los motion vectors del juego; si no hay motion vectors, créalos con NVIDIA Optical Flow. Mide el error contra los verdaderos del demo.
-3. f3: FSR 3.1, DLSS y XeSS con esos datos y jitter propio por viewport. Si el jitter no se puede aplicar bien, dilo y mide sin él.
-Menú: lista "Upscaler Input" (Auto, Game, NativeSR), con el aviso de "selecciona DLSS en el juego" solo en Game.
+Haz estas partes en orden, una cada vez:
+1. f1, escalado básico: el juego dibuja a menos resolución y el add-on presenta a la del monitor en la misma ventana del juego, con un escalador espacial. Prueba pantalla completa, sin bordes y ventana.
+2. f2, datos propios: localiza la profundidad y los motion vectors del juego; si no hay motion vectors, créalos con NVIDIA Optical Flow. Mide el error contra los verdaderos del demo.
+3. f3, NativeSR: FSR 3.1, DLSS y XeSS con esos datos y jitter propio por viewport. Si el jitter no se puede aplicar bien, dilo y mide sin él.
+4. Latencia de NativeSR: investiga primero y desarrolla lo que se demuestre útil. Empieza por una cola máxima de 1 fotograma; después NVIDIA Reflex activado por el add-on, con la espera justo después del Present, reutilizando low_latency\ de OptiScaler; y un límite de FPS automático algo por debajo del máximo de la gráfica. Una sola tecnología activa a la vez; si el juego ya usa Reflex, no lo dupliques. Mide cada idea por separado, con la gráfica al límite y sin estarlo. Anti-Lag 2 queda preparado y marcado como no probado.
+5. E1.14e2, selector en el menú: FG Input, FG Output y multiplicador, primero en juegos DX11 con DLSS. Enséñame el alcance antes de programar.
+6. f4, NativeFG: FSR-FG, DLSS-G y XeFG con los datos de f2, y secuencia x2 -> x4 -> x2 en caliente. Con XeFG usa XeLL (lo exige) y con DLSS-G usa Reflex.
+   XeFG por encima de x2 en NVIDIA: yo ya lo probé de x2 a x6 en Resident Evil Requiem. Prueba dlssg-to-xefg (FakeMichau, GPL-3.0) y, como alternativa, el parche en memoria de OptiScalerDp4aUnlock (Coldwood1026). Quédate con el que funcione mejor y prueba x2, x3, x4, x5 y x6. No modifiques la DLL de Intel en disco ni la subas al repo.
+
+Menú: lista "Upscaler Input" con "Auto (recommended)", "Game upscaler (DLSS enabled in game)" y "NativeSR (generated by OptiScaler)"; en el .ini, Auto, Game y NativeSR. El aviso de "selecciona DLSS en el juego" sale solo con Game.
 
 Reglas de cierre:
 - Compara siempre con el escalado que ya hace el juego o Windows, con el escalador espacial de f1 y con la resolución nativa. Si f3 no supera a f1, dilo y para.
-- Mide FPS, tiempo de GPU, latencia, memoria e imagen. V-sync desactivada. Ningún arreglo se cierra sin provocar antes su fallo.
+- Mide FPS, tiempo de GPU, latencia, memoria e imagen. En FG, cuenta fotogramas realmente distintos, no solo los FPS mostrados. V-sync desactivada. Ningún arreglo se cierra sin provocar antes su fallo.
 - Los cuatro problemas de DLSS5-AIO son casos de prueba con PASS, FAIL o UNVERIFIABLE.
 - Con la entrada en Game, el comportamiento actual no cambia.
-- Prueba primero en el demo, con su DLSS apagado, y después en How to Fish; copia de seguridad antes y restaurar al terminar.
-- Código de DLSS5-AIO (Apache 2.0): solo si hace falta, con atribución y anotando qué se tomó. Nada de Launchpad (propietario).
+- Prueba primero en el demo, con su DLSS apagado, y después en How to Fish; Baldur's Gate 3 para el punto 5. Copia de seguridad antes y restaurar al terminar. Mi prueba con mando queda para la última sub-etapa.
+- Código de terceros: respeta su licencia, con atribución y anotando qué se tomó. Descargas solo del repositorio oficial de cada proyecto, con versión, SHA256 y firma. Nada de Launchpad (propietario).
 
-Enséñame capturas y números al terminar f1 y al terminar f3, y espera mi visto bueno antes de seguir. Al cerrar cada parte: double-check, documentos sincronizados, commit y push en los dos repos.
+Enséñame capturas y números al terminar f1, f3 y f4, y espera mi visto bueno antes de seguir. Al cerrar cada parte: double-check, documentos sincronizados, commit y push en los dos repos.
 ```
