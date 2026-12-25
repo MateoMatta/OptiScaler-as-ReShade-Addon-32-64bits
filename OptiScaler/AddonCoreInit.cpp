@@ -7,6 +7,13 @@
 #include "Util.h"
 #include "Logger.h"
 
+#include <proxies/Dxgi_Proxy.h>
+#include <proxies/Kernel32_Proxy.h>
+#include <proxies/KernelBase_Proxy.h>
+#include <proxies/Ntdll_Proxy.h>
+
+#include <mutex>
+
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
@@ -261,6 +268,17 @@ bool Initialize(HMODULE module, LogFn log, bool requested, bool quiet)
 }
 
 bool IsActive() { return _active; }
+
+void InitProxies()
+{
+    static std::once_flag once;
+    std::call_once(once, [] {
+        KernelBaseProxy::Init();
+        NtdllProxy::Init();
+        Kernel32Proxy::Init();
+        DxgiProxy::Init();
+    });
+}
 
 unsigned HooksChangedSinceBaseline()
 {

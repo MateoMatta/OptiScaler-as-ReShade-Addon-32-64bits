@@ -20,6 +20,11 @@ using LogFn = void (*)(const char* format, ...);
 // quiet = log warnings and above only (settings driven start with no LogLevel in OptiScaler.ini).
 bool Initialize(HMODULE module, LogFn log, bool requested = false, bool quiet = false);
 
+// Resolves the pointers of the KernelBase, Ntdll, Kernel32 and Dxgi proxies (the proxy build does it in its DllMain). Safe to
+// call from any thread at any time: the first caller does it and the others wait, because the Init functions themselves mark
+// themselves done before their pointers are set. Needed before the upscaler, frame generation or the menu use them.
+void InitProxies();
+
 // True while the core init is active (Initialize returned true and Shutdown has not run).
 bool IsActive();
 

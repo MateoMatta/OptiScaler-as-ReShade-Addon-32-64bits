@@ -63,7 +63,8 @@ no arranca (aserciones nuevas bajo `if ($evalInputs.Count)`); el harness no tien
 - `unified-dx11-harness.ps1`: hijo con `-NoProfile -NonInteractive -InputFormat None`, stdin desde archivo vacio, `WaitForExit` con
   `-TimeoutMinutes` (90 por defecto) / `-TimeoutSeconds`; al vencer escribe `harness-hang-<sello>.txt` (arbol de procesos + `harness-phase.log`)
   y mata solo el arbol del hijo (exit 124). MSBuild `/nr:false`; busqueda del addon solo en `x64\Release`; staging sin los 8 exes historicos
-  (siguen en `bin`) y DLL > 1 MB por enlace duro.
+  (siguen en `bin`) y DLL > 1 MB por enlace duro. Desde el 2026-12-25 los enlaces (tambien el add-on) salen de `harness-runs\_store`,
+  con copia maestra nueva al llegar a los 1024 enlaces de NTFS; los logs del run se enlazan y comprimen al final (`optimize_runs.py`).
 - V2: latidos en `results\harness-phase.log` (`v2_start`, `case_start`, `summary`).
 - Evidencia: `run-20261221-013546` (PASS, `logger_shutdown ... truncated=0`); control `run-20261221-013606` (`-TimeoutSeconds 1` →
   volcado con powershell hijo + `ngx_dlss_demo.exe`, exit 124, sin procesos huerfanos); 30 ejecuciones seguidas `-HudOnly -FastExit`
@@ -891,13 +892,82 @@ Propuesto y aprobado por el usuario (menu original, un solo panel, tecla de ReSh
 - NO provocado: MSAA, segunda ventana/runtime, HDR real, perdida de foco (Alt+Tab), gamepad, M3, juego real. Sin probar: opciones FSR 3.x de ffx_12, camara cerca/lejos, FSR input values, MAS/depth-adaptive, Open Wiki.
 - Limites: la tira lateral dice "FSR (2.00)" con 3.1.2; celdas cortadas en Status; Ctrl+clic en un deslizador acepta valores fuera de rango (igual que el original).
 
-## Previsto: E1.14 y E1.15 (2026-12-21) ⚙️ (sin ejecutar, salvo E1.14-prep, E1.14a, E1.14b1, E1.14e1 y E1.14b2)
+### E1.14e1b - Ronda de arreglos A (2026-12-25, worker Sonnet 5.6) (antes del congelado; sin double-check)
+
+Sustituye lo de arriba donde choque. Binario: add-on `5be044a5...b835` (b34), demo `0bf8eee2...d856`. Detalle por fallo: `..\E1.14e1b-notes\fixA-REPORT.md`.
+
+- F1-F7 de la revision en frio: provocados en b27 y corregidos (abrir el menu antes de DLSS; tecla pendiente; Save escribe solo lo cambiado; aviso de .ini de solo lectura; texto de nvngx_dlssd; textos cortados; rueda sin foco).
+- `-AddonMenuOnly` (17 casos): 17/17 en una sola corrida, `run-20261225-093952`, con capas de DirectX. Visible: `run-20261225-094631` PASS. Replay: 4 copias limpias PASS, 24 mutaciones FAIL. Logs: lectura mecanica completa + manual de lo destacado.
+- El umbral unico 0.03 ya no existe: cuatro zonas; medio menu falla.
+- Proxy compila. Su codigo ya no difiere solo en comentarios: el cuerpo de `Config::SaveIni` pasa a `FillIni` (misma escritura).
+- Visto y no corregido: `IFeature.cpp` llama a `Config::SaveXeFG()` sin que se pulse Save (FG Upscaler) y reescribe el .ini (viene de E1.14b2).
+
+### E1.14e1b - Ronda de arreglos B (2026-12-25, worker Sonnet 5.6) (antes del congelado; sin double-check)
+
+Binario: add-on `e94cfb05...2058` (b36), demo `0bf8eee2...d856`. Detalle: `..\E1.14e1b-notes\fixB-REPORT.md`.
+
+- Save: un .ini ilegible ya no se reescribe y la escritura es atomica; el .ini no cambia sin pulsar Save (`menu-save`).
+- Multiplicador en caliente (x2/x4/x2, 5 veces, un proceso): DLSS-G ofrece hasta x6 (5 generados) y mide 2.00 / 4.00; XeFG (en NVIDIA) y FSR-FG ofrecen solo un fotograma: `ONLY_X2`, x4 sin probar en ellos.
+- `-AddonFrameGenOnly` 6 PASS + 2 ONLY_X2 (`run-20261225-103032`); `-AddonMenuOnly` 18/18 (`run-20261225-102330`); Visible PASS (`run-20261225-104106`).
+- ⚙️ **Abierto:** sin `SaveXeFG()`, cada arranque crea XeFG con DepthInverted=true (valor por defecto) antes de conocer las banderas del juego (el demo no es invertido); antes quedaban bien desde el segundo arranque porque se escribian en el .ini. Decidir como recordarlas.
+
+- Ronda C (2026-12-25, worker Sonnet 5.6; add-on `48385e61...f26b`, b37; `..\E1.14e1b-notes\fixC-REPORT.md`): cierra el punto abierto anterior: las tres banderas de XeFG se guardan en ReShade.ini y se aplican en el arranque siguiente (`fg-xefg-restart`, `run-20261225-104929`); Save sin cambios ya no escribe el .ini. Calidad de imagen con la bandera equivocada: no medida. Sin congelar ni suites completas.
+
+### E1.14e1b - Ronda de arreglos D (2026-12-25, worker Sonnet 5.6) (antes del congelado; sin double-check)
+
+Binario: add-on `7fb54e22...89ba` (b40), demo sin recompilar. Detalle: `..\E1.14e1b-notes\fixD-REPORT.md`.
+
+- ✅✅ Provocado en b37 y pasa en b40: tecla de ReShade = modificador + tecla del menu (`menu-ctrlkey`, se decide al pulsar); overlay de ReShade abierto al cambiar tamano / pantalla completa (`menu-reset`, ya no se abren los dos); aviso "read-only" solo con el atributo, si no "cannot write (Windows error N)" (`menu-save`).
+- ✅✅ Con `InputProcessing` 0 o 1 de ReShade el juego recibe la entrada (comprobado con 1: llega la tecla con el menu abierto). El API de add-on no permite forzarlo: aviso en el pie del menu (`menu-inputproc`). Limite, no arreglado.
+- ✅✅ `menu-mouse`: clic en casilla, Save, rueda, Close y ningun boton/rueda/movimiento al juego con el menu abierto. Limite: la posicion del puntero la pone el token `menu_mouse` (ReShade la toma del cursor real, no del mensaje); el boton "Open OptiScaler menu" y la conversion de posicion real no tienen prueba automatica; probados a mano con raton real (ver el cierre).
+- ✅✅ `_store`: un maestro alterado ya no se enlaza (`STORE_MASTER_BAD`). `fg-live-dlssg` falla si DLSS-G ofrece menos de x4.
+- ⚙️ Sin prueba: un segundo runtime no D3D11 en la misma ventana (arreglo de `_lastToggle` solo por codigo) y la perdida del dispositivo con el menu abierto (D3D11 no tiene `RemoveDevice`; solo un TDR del driver, no hecho).
+
+## E1.14e1b - Cierre (2026-12-25, sesion `4027c7a9`, Opus 5.6 + workers Sonnet 5.6) ✅✅ (en el demo, con los limites listados)
+
+**Resultado:** el menu original de OptiScaler se abre dentro del add-on con Insert o con el boton de la pestana de ReShade, en programas con DLSS y sin DLSS. En la ventana del demo nunca quedaron dos paneles abiertos y, con el ajuste normal de ReShade (`InputProcessing=2`), no le llego ningun mensaje de raton ni teclado con el menu abierto. F1-F7 del revisor en frio: provocados y corregidos (F5 y F6 comprobados con capturas). De lo hallado despues: provocado y corregido lo de las rondas B-D, salvo lo corregido solo en codigo (M3 y segundo runtime no D3D11), lo que el add-on no puede arreglar (`InputProcessing` 0 o 1) y el primer arranque de XeFG; todo ello en los limites.
+
+Congelado: 32 archivos sin cambios al terminar (`FREEZE_INTACT`). Binarios: add-on `7fb54e22...89ba` (b40), Proxy `dcd1f8f8...d6fd` (compila; no ejecutado), demo `0bf8eee2...d856`. Pasada unica de 12:01 a 13:24; salida en `..\E1.14e1b-notes\close\results.txt`.
+
+| Prueba | Corrida | Resultado |
+|---|---|---|
+| Menu, con capas de DirectX | `run-20261225-120118` | PASS 22/22 en una sola corrida, 0 errores de capas |
+| FG con PresentMon | `run-20261225-121044` | 7 PASS + 2 `ONLY_X2` (XeFG y FSR-FG en caliente), 0 fallos |
+| FG sin PresentMon | `run-20261225-121916` | 1 PASS (`fg-xefg-restart`) + 8 `PASS_LOG_ONLY` (solo logs, no cuentan como PASS) |
+| FG con capas de DirectX | `run-20261225-122630` | 7 PASS + 2 `ONLY_X2`, 0 errores de capas |
+| Imagen visible, 8 variantes y defecto | `run-20261225-123503` a `-124054` | PASS 9/9 |
+| Reinicio de NGX, hilo de cierre, pausa | `run-20261225-124150`, `-124242`, `-124334` | PASS |
+| Evaluacion fsr31, dlss, ffx_12, dlss_12 | `run-20261225-124417` a `-124630` | PASS 4/4 |
+| Observadores, nucleo, ciclo de vida, creaciones | `run-20261225-124729`, `-124750`, `-124810`, `-124830`, `-125155` | PASS |
+| Regresion con vista inversa | `regression-20261225-125401.md` | 10 pasos sin fallos; suite `run-20261225-125628` PASS 18/18 (`shader-bindings` encendido) |
+| Suite con el add-on activo | `run-20261225-130213` | PASS 18/18 |
+| Fallos provocados de E1.14b2, otra vez | `..\E1.14e1b-notes\close\go-*.txt` | salida 0, ganchos 0 y cierre del log sin perdidas en los cuatro modos; `M2-hold` da `dispatch_failed=1`, igual que en E1.14b2 (sin explicar) |
+| Mutaciones | `mutations.log` | 179/179 mueren, controles 19/19. Las del menu, repetidas sobre las corridas de cierre con el harness congelado (`close\menu-mutations.log`): 74/74 mueren, 17/17 copias limpias pasan |
+
+- Multiplicador en caliente, 11 fases con el menu abierto y cerrado: DLSS-G x2 = 2.00 y x4 = 3.99-4.01 (unos 225 -> 450 / 805-900 FPS); XeFG (DLL oficial, en NVIDIA) y FSR-FG solo ofrecen x2.
+- Golden `strict_diff=0` en ciclo y suite; esquema de eventos correcto en las 36 corridas; higiene: solo los 6 bytes no ASCII que `menu_common.cpp` ya traia.
+- **Lectura de logs:** mecanica completa mas manual de lo destacado, cada corrida contra una buena del mismo caso. Lo nuevo son los casos y lineas de las rondas C y D, identificadores de ventana y valores de tiempo. En las 32 corridas que ya existian solo cambian las tres lineas con el nombre del add-on y, en tres, un valor de tiempo de frame.
+- `menu-exit` es el unico log sin `logger_shutdown`: el programa sale con `ExitProcess` y Windows no descarga el add-on (previsto por el caso).
+- Raton real (manual, b40): los dos botones "Open OptiScaler menu" abren el menu (`..\E1.14e1b-notes\runs\20261225-115916-D-btn-b40`); un clic real marca una casilla y Close cierra (`20261225-120009-D-mouse-b40`).
+
+**Limites de E1.14e1b:**
+- Con `InputProcessing` 0 o 1 en ReShade el juego recibe la entrada con el menu abierto; el add-on solo puede avisar (0 no se ejecuto). Un boton del raton pulsado al abrir deja pasar la entrada hasta soltarlo (a proposito). El mando no se bloquea: ReShade no lo hace (leido en su codigo, no ejecutado). Solo se probaron mensajes de ventana; lectura directa del teclado o raw input, no.
+- Sin prueba: perdida de la GPU con el menu abierto (haria falta un reinicio del driver), segundo runtime no D3D11 en la misma ventana, dos ventanas presentando en hilos distintos, escribir en un cuadro de texto, posicion de la lupa (M3), MSAA, HDR real, mando y descarga en caliente del add-on.
+- Application Verifier: 0 entradas en 27 procesos, pero a esa velocidad solo 6 de 22 casos completaron sus comprobaciones; con espera larga, 5/5. `menu-reset` nunca paso con el.
+- El primer arranque de XeFG en cada juego puede usar la bandera de profundidad equivocada; se corrige en el siguiente. Un cambio de banderas del juego se aplica al crear otra swapchain. Calidad de imagen en ese caso: no medida.
+- DLSS-G: x3, x5 y x6 sin probar; tampoco cambiar el multiplicador con la ventana sin foco.
+- Guardar: sin probar con un `OptiScaler.ini` enlazado ni con dos programas guardando a la vez (no hay bloqueo entre ellos).
+- Dudas del revisor en frio, solo leidas: el menu no tiene bloqueo entre hilos; un `.ini` mayor que la memoria libre dejaria un archivo abierto; un valor que cambie el propio menu se guardaria como cambio del usuario.
+- Opciones sin probar: FSR 3.x de ffx_12, camara cerca/lejos, FSR input values, MAS/depth-adaptive, Open Wiki; solo leidas en el codigo: modelo de XeSS, presets de DLSS y Apply, Generic App Id y casillas de init_flags; pestana Quirks oculta. Ctrl+clic en un deslizador acepta valores fuera de rango (igual que el original) y la tira lateral dice "FSR (2.00)" con 3.1.2.
+- Ningun juego real: toca a mitad y al final de 1_B.
+
+## Previsto: E1.14 y E1.15 (2026-12-21) ⚙️ (sin ejecutar, salvo E1.14-prep, E1.14a, E1.14b1, E1.14e1, E1.14b2 y E1.14e1b)
 
 - **E1.13 (cierre):** ejecutada; ver la seccion "E1.13 - Cierre" (evidencia, criterios y lo que queda pendiente).
 - **E1.14:** todas las variantes de XeSS, DLSS, FSR y FG; una corrida limpia por variante (propuesta por el usuario; detalle de Opus 5.6). Partes: **E1.14-prep** (respaldo de V3 y lector de logs con menos RAM; hecha, ver "E1.14-prep - Cierre"); **E1.14a** (backends nativos DX11; hecha, ver "E1.14a - Backends nativos DX11"); **E1.14b1** (upscalers por DX12; hecha, ver "E1.14b1"); **E1.14e1** (add-on usable; hecha, ver "E1.14e1"); **E1.14b2** (FG por DX12; hecha, ver "E1.14b2 - Cierre"); pendientes: **E1.14c** (puente DX11 a Vulkan, con FG), **E1.14d** (cambio en caliente). Traspaso vigente: T4d, retomado con P4e. **Regla del usuario (2026-12-23):** se prueban todas las variantes de upscalers y FG, y las que fallen se intentan arreglar antes de darlas por imposibles (plan, E1.14). Sus tablas 2 (en frio) y 3 (en caliente) van al final de este archivo; la tabla 1 es la de E1.11b.
   - "Autor de cada píxel" (idea del usuario, aprobada el 2026-12-22; redactada por Opus 5.6): **hecho**, ver la sección "E1.14-prep".
-- **E1.14e** (pedida por el usuario el 2026-12-23; redactada por Opus 5.6; partida el mismo dia: e1, sin FG, va despues de E1.14b1 y cierra 1_A; e2, con FG, va despues de E1.14d; alcance de e1 aprobado, el de e2 por ensenar al usuario antes de programar)**:** salida visible, panel en ReShade y eleccion de upscaler/FG en el add-on. Detalle: plan, E1.14e.
-- **E1.14e1b** (propuesta del usuario, 2026-12-24; redactada por Opus 5.6; aprobada por el usuario el 2026-12-25, en 1_B, adelantada a E1.14c por el usuario; en marcha): abrir el menu original de OptiScaler desde un boton en la pestana de ReShade o con la tecla Insert.
+- **E1.14e** (pedida por el usuario el 2026-12-23; redactada por Opus 5.6; partida el mismo dia: e1, sin FG, va despues de E1.14b1 y cierra 1_A; e2, con FG, va despues de E1.14f1-f3 desde el 2026-12-25; alcance de e1 aprobado, el de e2 por ensenar al usuario antes de programar)**:** salida visible, panel en ReShade y eleccion de upscaler/FG en el add-on. Detalle: plan, E1.14e.
+- **E1.14e1b** (propuesta del usuario, 2026-12-24; redactada por Opus 5.6; aprobada por el usuario el 2026-12-25, en 1_B, adelantada a E1.14c por el usuario; cerrada el mismo dia, ver "E1.14e1b - Cierre"): abrir el menu original de OptiScaler desde un boton en la pestana de ReShade o con la tecla Insert.
 - **E1.15** (propuesta por el usuario; detalle de Opus 5.6; pendiente)**:** puentes x64 por API de juego (DX9, DX10, DX11, DX12, Vulkan) y DX9-DX12 hacia Vulkan. Mide compatibilidad; el rendimiento se compara al final del proyecto (paso 7 "Comparar").
 - Comprobado en este PC, solo por cabecera PE, DLL importada o `config.ini` (sin ejecutar los juegos con el add-on): x64 `bg3.exe` (Vulkan), `bg3_dx11.exe` (D3D11), `re8.exe` y `re9.exe` (DirectX 12). Resident Evil 4 (2005) y el lanzador de Resident Evil 5 son x86: fuera de E1.15. Falta un juego x64 confirmado para DX9 y DX10.
 - Comentarios de `Harness.Assert.Hud.ps1` y `Harness.Assert.GBuffer.ps1` corregidos tras cerrar E1.11c (solo comentarios, sin cambio de logica): su fecha es posterior a las corridas de la ronda 4; E1.13 las repite.

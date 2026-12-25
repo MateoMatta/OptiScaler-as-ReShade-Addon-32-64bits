@@ -1,6 +1,11 @@
 #include "pch.h"
 #include "menu_common.h"
 #include "PresentRateMeter.h"
+#if defined(OPTISCALER_RESHADE_ADDON)
+#include <AddonMenu.h>
+#include <AddonUpscaler.h>
+#include <stdexcept>
+#endif
 #include <inputs/FG/XeFG_Inputs_Dx12.h>
 
 #include "input/input_system.h"
@@ -195,6 +200,25 @@ static float lastMenuScale = 0.0f;
 static CustomOptional<uint32_t> comboPreset { 0 };
 static int lastKey = 0;
 static bool capturingKey = false;
+#if defined(OPTISCALER_RESHADE_ADDON)
+// The choice of a key ("Press any key...") lives only while its box is on screen.
+static const void* addonCaptureBox = nullptr; // the box waiting for a key
+static bool addonCaptureDrawn = false;        // it was visible in this frame
+static bool addonCaptureAsked = false;        // declared test mode: start it as if its button had been clicked
+static const char* addonCaptureEvent = nullptr; // what happened to it, for the add-on's log
+static const char* addonShownTab = "";
+
+static bool AddonDropCapture(const char* event)
+{
+    if (addonCaptureBox == nullptr)
+        return false;
+    addonCaptureBox = nullptr;
+    capturingKey = false;
+    lastKey = 0;
+    addonCaptureEvent = event;
+    return true;
+}
+#endif
 static int selectedMenuTab = 0;
 static const char* requestedMenuTab = nullptr; // Label of a tab to switch to on the next frame
 
@@ -763,6 +787,9 @@ void MenuCommon::RenderCard(RenderMenuContext& ctx, void (*render)(RenderMenuCon
 
 void MenuCommon::UpdateManualInput(HWND targetHwnd)
 {
+#if defined(OPTISCALER_RESHADE_ADDON)
+    return; // AddonMenu.cpp reads the input; OptiInput detours user32 and is never initialised in the add-on
+#endif
     OptiInput::BeginFrame(targetHwnd);
 
     const auto config = Config::Instance();
@@ -925,12 +952,32 @@ class Keybind
 
     void Render(CustomOptional<int>& configKey)
     {
+#if defined(OPTISCALER_RESHADE_ADDON)
+        if (waitingForKey && addonCaptureBox != this)
+            waitingForKey = false; // dropped while the box was not on screen
+#endif
         ImGui::PushID(id);
-        if (ImGui::Button(name.c_str()))
+        bool clicked = ImGui::Button(name.c_str());
+#if defined(OPTISCALER_RESHADE_ADDON)
+        if (addonCaptureAsked && name == "Menu" && !waitingForKey)
+        {
+            ImGui::SetScrollHereY();
+            if (ImGui::IsItemVisible())
+            {
+                addonCaptureAsked = false;
+                clicked = true;
+            }
+        }
+#endif
+        if (clicked)
         {
             waitingForKey = true;
             capturingKey = true;
             lastKey = 0;
+#if defined(OPTISCALER_RESHADE_ADDON)
+            addonCaptureBox = this;
+            addonCaptureEvent = "started";
+#endif
         }
         ImGui::PopID();
 
@@ -938,6 +985,9 @@ class Keybind
         {
             ImGui::SameLine();
             ImGui::Text("Press any key...");
+#if defined(OPTISCALER_RESHADE_ADDON)
+            addonCaptureDrawn = ImGui::IsItemVisible();
+#endif
 
             if (lastKey == 0 || lastKey == VK_LBUTTON || lastKey == VK_RBUTTON || lastKey == VK_MBUTTON)
                 return;
@@ -946,6 +996,9 @@ class Keybind
             {
                 waitingForKey = false;
                 capturingKey = false;
+#if defined(OPTISCALER_RESHADE_ADDON)
+                AddonDropCapture("cancelled reason=escape");
+#endif
                 return;
             }
 
@@ -955,6 +1008,9 @@ class Keybind
             configKey = lastKey;
             waitingForKey = false;
             capturingKey = false;
+#if defined(OPTISCALER_RESHADE_ADDON)
+            AddonDropCapture("assigned");
+#endif
             return;
         }
 
@@ -2492,7 +2548,9 @@ void MenuCommon::HandleMenuShortcuts(RenderMenuContext& ctx)
                 io.ClearInputKeys();
                 io.ClearInputMouse();
 
+#if !defined(OPTISCALER_RESHADE_ADDON)
                 OptiInput::ResetMenuInputTransientState();
+#endif
 
                 ApplyThemeStyle();
 
@@ -2618,6 +2676,11 @@ void MenuCommon::BeginMenuFrameIfNeeded(RenderMenuContext& ctx)
     auto& newFrame = ctx.newFrame;
 
     // New frame check
+#if defined(OPTISCALER_RESHADE_ADDON)
+    // No splash, toasts or FPS overlay in the add-on: a frame only for the open menu.
+    if (_isVisible)
+    {
+#else
     if ((!config->DisableSplash.value_or_default() && now > splashStart && now < splashLimit) ||
         config->ShowFps.value_or_default() || _isVisible || ImGui::notifications.size() > 0)
     {
@@ -2632,6 +2695,7 @@ void MenuCommon::BeginMenuFrameIfNeeded(RenderMenuContext& ctx)
         }
 
         OptiInput::FeedImGui(_isVisible);
+#endif
 
         MenuHdrCheck(io);
         UpdateOverlayFont();
@@ -3690,6 +3754,17 @@ void MenuCommon::RenderUpscalerStateMessage(RenderMenuContext& ctx)
     auto& menuResScale = ctx.menuResScale;
     auto& primaryGpu = *ctx.primaryGpu;
 
+#if defined(OPTISCALER_RESHADE_ADDON)
+    ScopedCard card;
+    AddonMenu::DrawUpscalerStatus();
+    if (currentFeature == nullptr || !currentFeature->IsInited())
+    {
+        AddonMenu::DrawUpscalerChoice();
+        AddonMenu::DrawNotice("The other settings appear while the add-on is upscaling the game's DLSS frames.");
+    }
+    return;
+#endif
+
     // No active upscaler message
     if (currentFeature == nullptr || !currentFeature->IsInited())
     {
@@ -3806,6 +3881,10 @@ void MenuCommon::RenderActiveUpscalerSettings(RenderMenuContext& ctx)
     }
     else
     {
+#if defined(OPTISCALER_RESHADE_ADDON)
+        AddonMenu::DrawUpscalerChoice(); // next start, and only names the add-on accepts (hot switching is E1.14d)
+        if (false)
+#endif
         switch (state.api)
         {
         case DX11:
@@ -3823,7 +3902,9 @@ void MenuCommon::RenderActiveUpscalerSettings(RenderMenuContext& ctx)
 
     ImGui::PopItemWidth();
 
-    ImGui::SameLine();
+#if !defined(OPTISCALER_RESHADE_ADDON)
+    ImGui::SameLine(); // the add-on's choice ends with a line of text of its own
+#endif
     ImGui::TextDisabled("%dx%d -> %dx%d (%.2fx)", currentFeature->RenderWidth(), currentFeature->RenderHeight(),
                         currentFeature->TargetWidth(), currentFeature->TargetHeight(),
                         (float) currentFeature->TargetWidth() / (float) currentFeature->RenderWidth());
@@ -3882,8 +3963,15 @@ void MenuCommon::RenderActiveUpscalerSettings(RenderMenuContext& ctx)
             ScopedIndent indent {};
             ImGui::Spacing();
 
+#if defined(OPTISCALER_RESHADE_ADDON)
+            ImGui::BeginDisabled();
+            AddonMenu::DrawNotice("Texture sharing is fixed in the add-on.");
+            ImGui::EndDisabled();
+            if (bool dontUseNTShared = false; false)
+#else
             if (bool dontUseNTShared = config->DontUseNTShared.value_or_default();
                 ImGui::Checkbox("Don't Use NTShared", &dontUseNTShared))
+#endif
                 config->DontUseNTShared = dontUseNTShared;
 
             ImGui::Spacing();
@@ -3947,6 +4035,9 @@ void MenuCommon::RenderActiveUpscalerSettings(RenderMenuContext& ctx)
             }
             ShowTooltip("Likely doesn't do much");
 
+#if defined(OPTISCALER_RESHADE_ADDON)
+            ImGui::BeginDisabled(); // writes files from inside the game
+#endif
             if (bool dbg = state.xessDebug; ImGui::Checkbox("Dump (Shift+Del)", &dbg))
                 state.xessDebug = dbg;
 
@@ -3965,6 +4056,9 @@ void MenuCommon::RenderActiveUpscalerSettings(RenderMenuContext& ctx)
             }
 
             ImGui::PopItemWidth();
+#if defined(OPTISCALER_RESHADE_ADDON)
+            ImGui::EndDisabled();
+#endif
 
             ImGui::Spacing();
             ImGui::Spacing();
@@ -3999,6 +4093,9 @@ void MenuCommon::RenderActiveUpscalerSettings(RenderMenuContext& ctx)
                 ffxIndex >= 0 && ffxIndex < versions->names.size() ? StrFmt("FSR %s", versions->names[ffxIndex]) : "";
 
             ImGui::PushItemWidth(150.0f * menuResScale);
+#if defined(OPTISCALER_RESHADE_ADDON)
+            ImGui::BeginDisabled(); // the version is the ReShade tab's "FFX version index"
+#endif
 
             if (ImGui::BeginCombo("FFX Upscaler", currentName.c_str()))
             {
@@ -4016,9 +4113,15 @@ void MenuCommon::RenderActiveUpscalerSettings(RenderMenuContext& ctx)
                 ImGui::EndCombo();
             }
 
+#if defined(OPTISCALER_RESHADE_ADDON)
+            ImGui::EndDisabled();
+            ImGui::PopItemWidth();
+            ShowTooltip("Choose the version with \"FFX version index\" in the ReShade tab (next start)");
+#else
             ImGui::PopItemWidth();
 
             ShowTooltip("List of upscalers reported by FFX SDK");
+#endif
         }
 
         auto majorFsrVersion = currentFeature->Version().major;
@@ -7386,8 +7489,12 @@ void MenuCommon::RenderActiveImageSettings(RenderMenuContext& ctx)
     // SHARPNESS -----------------------------
     SectionTitle("Sharpness");
 
-    if (bool overrideSharpness = config->OverrideSharpness.value_or_default();
-        ImGui::Checkbox("Override", &overrideSharpness))
+    bool overrideSharpness = config->OverrideSharpness.value_or_default();
+    const bool overrideToggled = ImGui::Checkbox("Override", &overrideSharpness);
+#if defined(OPTISCALER_RESHADE_ADDON)
+    AddonMenu::TestRect("override_sharpness");
+#endif
+    if (overrideToggled)
     {
         config->OverrideSharpness = overrideSharpness;
 
@@ -8315,6 +8422,9 @@ void MenuCommon::RenderLoggingSettings(RenderMenuContext& ctx)
     else
         spdlog::default_logger()->set_level(spdlog::level::off);
 
+#if defined(OPTISCALER_RESHADE_ADDON)
+    ImGui::BeginDisabled(); // the add-on chooses the core's log file
+#endif
     if (bool toFile = config->LogToFile.value_or_default(); ImGui::Checkbox("To File", &toFile))
     {
         config->LogToFile = toFile;
@@ -8334,6 +8444,9 @@ void MenuCommon::RenderLoggingSettings(RenderMenuContext& ctx)
         config->LogSingleFile = SingleFile;
         PrepareLogger();
     }
+#if defined(OPTISCALER_RESHADE_ADDON)
+    ImGui::EndDisabled();
+#endif
 
     const char* logLevels[] = { "Trace", "Debug", "Information", "Warning", "Error" };
     const char* selectedLevel = logLevels[std::clamp(config->LogLevel.value_or_default(), 0, 4)];
@@ -8464,6 +8577,9 @@ void MenuCommon::RenderThemeSettings(RenderMenuContext& ctx)
 
         if (_bgBlurTexture != ImTextureID_Invalid)
         {
+#if defined(OPTISCALER_RESHADE_ADDON)
+            ImGui::BeginDisabled(); // no blurred copy of the game image is made in the add-on
+#endif
             ConfigCheckbox("Background Blur", config->MenuBlur,
                            "Blur the game behind the menu\nOnly visible when Background Alpha is below 1");
 
@@ -8474,6 +8590,9 @@ void MenuCommon::RenderThemeSettings(RenderMenuContext& ctx)
                 config->MenuBlurStrength = blurStrength;
 
             ImGui::EndDisabled();
+#if defined(OPTISCALER_RESHADE_ADDON)
+            ImGui::EndDisabled();
+#endif
         }
 
         ImGui::Spacing();
@@ -9466,6 +9585,11 @@ void MenuCommon::RenderKeybindSettings(RenderMenuContext& ctx)
         static auto fgEnable = Keybind("Frame Generation", 13);
 
         menu.Render(config->ShortcutKey);
+#if defined(OPTISCALER_RESHADE_ADDON)
+        AddonMenu::DrawKeyConflict(config->ShortcutKey.value_or_default());
+        AddonMenu::DrawNotice("The other shortcuts are not available in the add-on.");
+        return;
+#endif
         fpsOverlay.Render(config->FpsShortcutKey);
         fpsOverlayCycle.Render(config->FpsCycleShortcutKey);
         fgEnable.Render(config->FGShortcutKey);
@@ -9562,6 +9686,138 @@ static void StatusFlag(const char* label, bool on, bool warnWhenOn = false)
 }
 
 // Which libraries and GPU features were found. Used by the Status tab and when no upscaler is available
+#if defined(OPTISCALER_RESHADE_ADDON)
+// E1.14e1b: the proxy's flags say what it found beside the game or has loaded. The add-on loads from the game's folder and
+// from its own OptiScaler folder, so its card says what is there for it (green = the file is available; the hover text says
+// whether it is loaded now). Nothing is loaded just to draw this.
+struct AddonFile
+{
+    bool available = false;
+    bool loaded = false;
+    bool fromDriver = false; // what is loaded now is the driver's own copy
+};
+
+static AddonFile AddonFind(std::initializer_list<const wchar_t*> names, const wchar_t* subfolder = L"")
+{
+    const std::filesystem::path folders[] = { Util::ExePath().parent_path(),
+                                              Util::DllPath().parent_path() / L"OptiScaler" / subfolder };
+    AddonFile result;
+    for (const wchar_t* name : names)
+    {
+        if (const HMODULE module = GetModuleHandleW(name))
+        {
+            result.loaded = true;
+            wchar_t path[MAX_PATH * 2] {};
+            if (GetModuleFileNameW(module, path, static_cast<DWORD>(std::size(path))) > 0)
+            {
+                std::wstring lower = path;
+                std::transform(lower.begin(), lower.end(), lower.begin(), ::towlower);
+                result.fromDriver = result.fromDriver || lower.find(L"\\driverstore\\") != std::wstring::npos ||
+                                    lower.find(L"\\nvidia\\ngx\\") != std::wstring::npos;
+            }
+        }
+        std::error_code error;
+        for (const auto& folder : folders)
+            result.available = result.available || std::filesystem::exists(folder / name, error);
+    }
+    result.available = result.available || result.loaded;
+    return result;
+}
+
+// The NGX core the driver installs.
+static bool AddonDriverNgx()
+{
+    wchar_t folder[MAX_PATH] {};
+    DWORD size = sizeof(folder);
+    if (RegGetValueW(HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Services\\nvlddkm\\NGXCore", L"NGXPath", RRF_RT_REG_SZ,
+                     nullptr, folder, &size) != ERROR_SUCCESS)
+        return false;
+    std::error_code error;
+    return std::filesystem::exists(std::filesystem::path(folder) / L"_nvngx.dll", error);
+}
+
+static void AddonDetectedCard(const GpuInformation& gpu)
+{
+    struct Entry
+    {
+        const char* label;
+        bool on;
+        std::string why;
+    };
+    static std::vector<Entry> entries;
+    static ULONGLONG when = 0;
+    if (entries.empty() || GetTickCount64() - when >= 1000) // files are looked at once a second, not every frame
+    {
+        when = GetTickCount64();
+        entries.clear();
+        const auto file = [&](const char* label, AddonFile found, const char* missing, const char* note = "")
+        {
+            std::string why = !found.available ? std::string("Not found: ") + missing
+                              : found.fromDriver ? "Available, loaded now from the driver."
+                              : found.loaded     ? "Available, loaded now."
+                                                 : "Available, not loaded.";
+            entries.push_back({ label, found.available, why + note });
+        };
+        AddonFile ngx = AddonFind({ L"_nvngx.dll", L"nvngx.dll" });
+        ngx.available = ngx.available || AddonDriverNgx();
+        file("nvngx.dll", ngx, "the driver's _nvngx.dll");
+        file("nvngx_dlss", AddonFind({ L"nvngx_dlss.dll" }), "nvngx_dlss.dll");
+        file("nvngx_dlssd", AddonFind({ L"nvngx_dlssd.dll" }), "nvngx_dlssd.dll");
+        // The proxy can present a nvngx_dlss.dll of its own in place of a missing nvngx.dll (through its hooks).
+        file("nvngx replacement", AddonFind({ L"nvngx_dlss.dll" }), "nvngx_dlss.dll",
+             "\nA nvngx_dlss.dll that could stand in for nvngx.dll. The add-on installs no hooks, so it does not need it.");
+        file("libxess", AddonFind({ L"libxess.dll" }), "libxess.dll");
+        entries.push_back({ "FSR hooks", false, "The add-on installs no hooks." });
+        file("FFX 3.1", AddonFind({ L"amd_fidelityfx_loader_dx12.dll", L"amd_fidelityfx_dx12.dll" }),
+             "amd_fidelityfx_loader_dx12.dll");
+        file("FFX SR", AddonFind({ L"amd_fidelityfx_upscaler_dx12.dll" }), "amd_fidelityfx_upscaler_dx12.dll");
+        file("FFX FG", AddonFind({ L"amd_fidelityfx_framegeneration_dx12.dll" }),
+             "amd_fidelityfx_framegeneration_dx12.dll");
+        const char* paused = "\nThe add-on's DirectX 11 to Vulkan route is paused: nothing uses it yet.";
+        file("FFX Vk", AddonFind({ L"amd_fidelityfx_loader_vk.dll", L"amd_fidelityfx_vk.dll" }),
+             "amd_fidelityfx_loader_vk.dll", paused);
+        file("FFX Vk SR", AddonFind({ L"amd_fidelityfx_upscaler_vk.dll" }), "amd_fidelityfx_upscaler_vk.dll", paused);
+        file("FFX Vk FG", AddonFind({ L"amd_fidelityfx_framegeneration_vk.dll" }), "amd_fidelityfx_framegeneration_vk.dll",
+             paused);
+        entries.push_back({ "OptiPatcher", false, "A separate plugin that patches games; the add-on does not use it." });
+        entries.push_back({ "Linux", false, "Does not apply: this is Windows." });
+        // The proxy's own flag also needs DLSS to be enabled, which the add-on only is while DLSS is its upscaler.
+        const bool rtx = gpu.vendorId == VendorId::Nvidia && gpu.nvidiaArchInfo.architecture_id >= NV_GPU_ARCHITECTURE_TU100;
+        entries.push_back({ "DLSS capable GPU", rtx, rtx ? "NVIDIA RTX or later." : "Needs an NVIDIA RTX GPU." });
+        const bool fsr4 = gpu.fsr4Support != FSR4Support::None;
+        entries.push_back({ "FSR4 capable GPU", fsr4, fsr4 ? "Detected." : "FSR 4 is not detected on this GPU." });
+    }
+    if (ImGui::BeginTable("statusDetected", 4, ImGuiTableFlags_SizingStretchProp))
+    {
+        for (const Entry& entry : entries)
+        {
+            StatusFlag(entry.label, entry.on);
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                ImGui::SetTooltip("%s", entry.why.c_str());
+        }
+        ImGui::EndTable();
+    }
+}
+
+// Which files each frame generator needs, on the Frame Gen tab (choosing one is not possible there yet).
+static void AddonFrameGenFiles()
+{
+    const auto line = [](const char* name, std::initializer_list<const wchar_t*> files, const wchar_t* subfolder = L"")
+    {
+        std::string missing;
+        for (const wchar_t* file : files)
+            if (!AddonFind({ file }, subfolder).available)
+                missing += (missing.empty() ? "" : ", ") + std::filesystem::path(file).string();
+        ImGui::TextWrapped("%s: %s%s", name, missing.empty() ? "files available" : "not found: ", missing.c_str());
+    };
+    line("FSR-FG", { L"amd_fidelityfx_framegeneration_dx12.dll", L"amd_fidelityfx_loader_dx12.dll" });
+    line("XeFG", { L"libxess_fg.dll", L"libxell.dll" });
+    line("DLSS-G", { L"sl.interposer.dll", L"sl.common.dll", L"sl.dlss_g.dll", L"sl.pcl.dll", L"sl.reflex.dll",
+                     L"nvngx_dlssg.dll" },
+         L"streamline");
+}
+#endif
+
 void MenuCommon::RenderDetectedInfo(RenderMenuContext& ctx)
 {
     auto& state = ctx.state;
@@ -9571,6 +9827,11 @@ void MenuCommon::RenderDetectedInfo(RenderMenuContext& ctx)
         return;
 
     ScopedCard card { "Detected" };
+
+#if defined(OPTISCALER_RESHADE_ADDON)
+    AddonDetectedCard(primaryGpu);
+    return;
+#endif
 
     if (ImGui::BeginTable("statusDetected", 4, ImGuiTableFlags_SizingStretchProp))
     {
@@ -9780,7 +10041,11 @@ void MenuCommon::RenderStatusInfo(RenderMenuContext& ctx)
     RenderDetectedInfo(ctx);
 
     // HOOKS AND CONFIG -----------------------------
+#if defined(OPTISCALER_RESHADE_ADDON)
+    if (false) // its card would list the settings as hooks; the reason is shown instead (AddonGate)
+#else
     if (ScopedCard::Shows("status_hooks"))
+#endif
     {
         ScopedCard card { "Hooks" };
 
@@ -9831,7 +10096,12 @@ void MenuCommon::RenderStatusInfo(RenderMenuContext& ctx)
     {
         ScopedCard card { "Init Flags" };
 
+#if defined(OPTISCALER_RESHADE_ADDON)
+        // Columns as wide as their longest label: equal ones cut "Sharp. override" and "Display res. MV".
+        if (ImGui::BeginTable("statusInit", 4, ImGuiTableFlags_SizingStretchProp))
+#else
         if (ImGui::BeginTable("statusInit", 4, ImGuiTableFlags_SizingStretchSame))
+#endif
         {
             flag("Auto exposure", currentFeature->AutoExposure());
             flag("Depth inverted", currentFeature->DepthInverted());
@@ -9940,8 +10210,29 @@ const MenuCommon::MenuBox* MenuCommon::GetMenuBoxes(size_t& count)
 }
 
 // Draws a single box, even when it's one of many drawn by the same function
+#if defined(OPTISCALER_RESHADE_ADDON)
+static const char* AddonGateReason(const char* id);
+
+// Tabs in which nothing works in the add-on: one reason instead of the boxes.
+static const char* AddonTabNotice(const char* tab)
+{
+    if (strcmp(tab, "Frame Gen") == 0)
+        return "Frame generation: status only. Choosing it here comes with a later version of the add-on.";
+    if (strcmp(tab, "Latency") == 0)
+        return "FPS limit, low latency and V-Sync: not available. They need hooks the add-on does not install.";
+    if (strcmp(tab, "Textures") == 0)
+        return "Mipmap bias and anisotropic filtering: not available. They need sampler hooks the add-on does not install.";
+    return nullptr;
+}
+#endif
+
 void MenuCommon::RenderMenuBox(RenderMenuContext& ctx, const MenuBox& box)
 {
+#if defined(OPTISCALER_RESHADE_ADDON)
+    // The Custom tab leaves out what cannot work: its reason is shown in the box's own tab.
+    if (AddonTabNotice(box.tab) != nullptr || AddonGateReason(box.id) != nullptr)
+        return;
+#endif
     if (box.draw != nullptr)
     {
         box.draw(ctx);
@@ -10178,6 +10469,10 @@ void MenuCommon::RenderMainMenuTabs(RenderMenuContext& ctx)
         }
     }
 
+#if defined(OPTISCALER_RESHADE_ADDON)
+    addonShownTab = selectedMenuTab < builtinTabCount ? tabs[selectedMenuTab].label : "";
+#endif
+
     const auto& style = ImGui::GetStyle();
 
     // Space kept free below for the frametime graph and the buttons
@@ -10236,6 +10531,9 @@ void MenuCommon::RenderMainMenuTabs(RenderMenuContext& ctx)
                 ImVec2(rectMin.x + 6.0f * menuResScale, rectMin.y + (tabHeight - ImGui::GetTextLineHeight()) * 0.5f),
                 ImGui::GetColorU32(ImGuiCol_Text), label);
             drawList->PopClipRect();
+#if defined(OPTISCALER_RESHADE_ADDON)
+            AddonMenu::TestRect(label);
+#endif
         }
 
         // OptiPatcher status only visible when used
@@ -10307,6 +10605,9 @@ void MenuCommon::RenderMainMenuTabs(RenderMenuContext& ctx)
 
         ImGui::TextDisabled("Spoof");
         ImGui::SameLine(0.0f, 8.0f * menuResScale);
+#if defined(OPTISCALER_RESHADE_ADDON)
+        ImGui::TextDisabled("No"); // the add-on spoofs nothing, whatever the ini says
+#else
         if (vkSpoofing && vkExtSpoofing)
             ImGui::TextColored(StatusOk(), "VLK + Ext");
         else if (vkSpoofing)
@@ -10317,6 +10618,7 @@ void MenuCommon::RenderMainMenuTabs(RenderMenuContext& ctx)
             ImGui::TextColored(StatusOk(), "DXGI");
         else
             ImGui::TextDisabled("No");
+#endif
 
         if (optiPatcher)
         {
@@ -10340,6 +10642,9 @@ void MenuCommon::RenderMainMenuTabs(RenderMenuContext& ctx)
         ImGui::BeginChild("##MenuTabBody", ImVec2(0.0f, 0.0f));
 
         PluginApi::DrawTab(selectedMenuTab - builtinTabCount, menuResScale, toneMapColor);
+#if defined(OPTISCALER_RESHADE_ADDON)
+        AddonMenu::TestScroll();
+#endif
 
         ImGui::EndChild();
         ImGui::PopID();
@@ -10359,10 +10664,35 @@ void MenuCommon::RenderMainMenuTabs(RenderMenuContext& ctx)
         const MenuBox* boxes = GetMenuBoxes(boxCount);
         DrawFn lastSource = nullptr;
 
+#if defined(OPTISCALER_RESHADE_ADDON)
+        if (const char* notice = AddonTabNotice(tab.label))
+        {
+            {
+                ScopedCard card;
+                AddonMenu::DrawNotice(notice);
+            }
+            if (strcmp(tab.label, "Frame Gen") == 0)
+            {
+                ScopedCard card;
+                SectionTitle("Status");
+                if (auto fg = state.CurrentFG(); state.activeFgOutput != FGOutput::NoFG && fg != nullptr)
+                    ImGui::Text("%s: %s", fg->Name(), fg->IsGenerating() ? "generating" : "not generating");
+                else
+                    ImGui::Text("Off");
+                AddonFrameGenFiles();
+            }
+            boxCount = 0;
+        }
+#endif
+
         for (size_t i = 0; i < boxCount; i++)
         {
             if (strcmp(boxes[i].tab, tab.label) != 0)
                 continue;
+#if defined(OPTISCALER_RESHADE_ADDON)
+            if (AddonGate(boxes[i].id))
+                continue;
+#endif
 
             // A function with several boxes is drawn once for all of them
             if (boxes[i].draw == nullptr)
@@ -10378,6 +10708,9 @@ void MenuCommon::RenderMainMenuTabs(RenderMenuContext& ctx)
             lastSource = boxes[i].source;
         }
 
+#if defined(OPTISCALER_RESHADE_ADDON)
+        AddonMenu::TestScroll();
+#endif
         ImGui::EndChild();
         ImGui::PopID();
     }
@@ -10459,7 +10792,9 @@ void MenuCommon::RenderMainMenuFooter(RenderMenuContext& ctx)
     // The indent is needed because the cursor goes back to the left edge after every item
     ImGui::SetCursorPosY(startPos.y);
     ImGui::Indent(graphWidth + spacing);
-    RenderUpscalerTimeGraph(ctx);
+#if !defined(OPTISCALER_RESHADE_ADDON)
+    RenderUpscalerTimeGraph(ctx); // no GPU time reaches State in the add-on
+#endif
     ImGui::Unindent(graphWidth + spacing);
 
     ImGui::PopItemWidth();
@@ -10540,6 +10875,10 @@ void MenuCommon::RenderMainMenuBottomBar(RenderMenuContext& ctx)
         pIO->Platform_OpenInShellFn(ctx, "https://github.com/optiscaler/OptiScaler/wiki");
     }
     ShowTooltip("Compatibility list, known issues and FG options explained");
+#if defined(OPTISCALER_RESHADE_ADDON)
+    AddonMenu::DrawKeyHint();
+    AddonMenu::DrawRestartHint();
+#endif
 
     ImGui::SameLine();
 
@@ -10553,12 +10892,26 @@ void MenuCommon::RenderMainMenuBottomBar(RenderMenuContext& ctx)
     float avail = ImGui::GetContentRegionAvail().x;
     ImGui::SetCursorPosX(ImGui::GetCursorPosX() + avail - rightButtonsWidth);
 
+#if defined(OPTISCALER_RESHADE_ADDON)
+    const bool saveClicked = ImGui::Button(saveLabel);
+    AddonMenu::TestRect("save");
+    if (saveClicked || AddonMenu::TakeTestSave())
+        AddonMenu::SaveSettings();
+    ShowTooltip("Writes what you changed in this menu to OptiScaler.ini next to the add-on, the file it reads at the next\n"
+                "start. Everything else in the file stays as it is.\n"
+                "The upscaler choice is kept in ReShade's configuration, not here.");
+#else
     if (ImGui::Button(saveLabel))
         config->SaveIni();
+#endif
 
     ImGui::SameLine(0.0f, 6.0f);
 
-    if (ImGui::Button(closeLabel))
+    const bool closeClicked = ImGui::Button(closeLabel);
+#if defined(OPTISCALER_RESHADE_ADDON)
+    AddonMenu::TestRect("close");
+#endif
+    if (closeClicked)
     {
         _isVisible = false;
         hasGamepad = (io.BackendFlags | ImGuiBackendFlags_HasGamepad) > 0;
@@ -11006,7 +11359,9 @@ bool MenuCommon::RenderMenu()
     // 2) Prepare one-shot notifications and start a new ImGui frame only when needed.
     UpdateVersionAndStartupNotifications(ctx);
     BeginMenuFrameIfNeeded(ctx);
+#if !defined(OPTISCALER_RESHADE_ADDON)
     OptiInput::EndFrame(_isVisible);
+#endif
 
     // 3) Draw lightweight overlay windows first, preserving the original order.
     ctx.menuResScale = MenuResolutionScale(ctx.io);
@@ -11029,10 +11384,14 @@ bool MenuCommon::RenderMenu()
         CopyMemory(style.Colors, styleold.Colors, sizeof(style.Colors)); // Restore colors
     }
 
+#if defined(OPTISCALER_RESHADE_ADDON)
+    UpdateFrameTimeAverages(ctx);
+#else
     RenderSplashWindow(ctx);
     RenderNotifications(ctx);
     UpdateFrameTimeAverages(ctx);
     RenderPerformanceOverlay(ctx);
+#endif
 
     // 4) Draw the full settings menu last so popups and child windows keep their existing behavior.
     RenderMainMenuWindow(ctx);
@@ -11046,7 +11405,9 @@ bool MenuCommon::RenderMenu()
 void MenuCommon::Init(HWND InHwnd, bool isUWP)
 {
     // Reset shutdown flag in case of re-init
+#if !defined(OPTISCALER_RESHADE_ADDON)
     State::Instance().isShuttingDown = false;
+#endif
 
     HWND oldHandle = nullptr;
 
@@ -11065,7 +11426,9 @@ void MenuCommon::Init(HWND InHwnd, bool isUWP)
     LOG_DEBUG("Handle: {0:X}", (size_t) _handle);
 
     // In case d3d12 wasn't yet used up to this point, try to update GPU info late here
-    IdentifyGpu::updateD3d12Capabilities();
+#if !defined(OPTISCALER_RESHADE_ADDON)
+    IdentifyGpu::updateD3d12Capabilities(); // the add-on creates no D3D12 device for its menu
+#endif
 
     // Setup Dear ImGui context
     IMGUI_CHECKVERSION();
@@ -11086,6 +11449,7 @@ void MenuCommon::Init(HWND InHwnd, bool isUWP)
 
     io.IniFilename = io.LogFilename = nullptr;
 
+#if !defined(OPTISCALER_RESHADE_ADDON)
     bool initResult = false;
 
     if (io.BackendPlatformUserData == nullptr)
@@ -11102,6 +11466,7 @@ void MenuCommon::Init(HWND InHwnd, bool isUWP)
             LOG_DEBUG("ImGui_ImplUwp_Init result: {0}", initResult);
         }
     }
+#endif
 
     if (io.Fonts->Fonts.empty() && Config::Instance()->UseHQFont.value_or_default())
     {
@@ -11138,7 +11503,9 @@ void MenuCommon::Init(HWND InHwnd, bool isUWP)
     LOG_DEBUG("HWND: {:X}, IsWindow: {}, HWND PID: {}, Current PID: {}, HWND TID: {}, Current TID: {}",
               (ULONG64) _handle, IsWindow(_handle), hwndPid, GetCurrentProcessId(), hwndTid, GetCurrentThreadId());
 
+#if !defined(OPTISCALER_RESHADE_ADDON)
     OptiInput::Initialize(_handle, isUWP);
+#endif
 
     ApplyThemeStyle();
     _isInited = true;
@@ -11164,10 +11531,12 @@ void MenuCommon::Shutdown()
     //    _oWndProc = nullptr;
     //}
 
+#if !defined(OPTISCALER_RESHADE_ADDON)
     if (!_isUWP)
         ImGui_ImplWin32_Shutdown();
     else
         ImGui_ImplUwp_Shutdown();
+#endif
 
     ImGui::DestroyContext();
 
@@ -11180,6 +11549,126 @@ void MenuCommon::Shutdown()
     _isInited = false;
     _isVisible = false;
 }
+
+#if defined(OPTISCALER_RESHADE_ADDON)
+void MenuCommon::AddonInit(HWND window)
+{
+    if (_isInited)
+        return;
+    State& state = State::Instance();
+    // The proxy's DllMain fills these; the menu takes from both ends without looking.
+    if (state.frameTimes.empty())
+        state.frameTimes.assign(300, 0.0);
+    if (state.upscaleTimes.empty())
+        state.upscaleTimes.assign(300, 0.0);
+    if (state.gameExe.empty())
+        state.gameExe = Util::ExePath().filename().string();
+    Init(window, false);
+}
+
+void MenuCommon::AddonSetVisible(bool visible)
+{
+    if (!_isInited)
+        return;
+    if (!visible)
+    {
+        HideMenu();
+        addonCaptureAsked = false;
+        AddonDropCapture("cancelled reason=menu_closed");
+        capturingKey = false;
+        return;
+    }
+    ImGuiIO& io = ImGui::GetIO();
+    io.ClearEventsQueue();
+    io.ClearInputKeys();
+    io.ClearInputMouse();
+    _isVisible = true;
+    lastKey = 0;
+    lastTime = 0.0;
+    ApplyThemeStyle();
+    lastMenuScale = 0.0f; // the style was reset: scale it again
+    refreshRate = Util::GetActiveRefreshRate(_handle);
+    Config* config = Config::Instance();
+    comboPreset = config->RenderPresetForAll.value_or_default();
+    io.WantCaptureKeyboard = true;
+    io.WantCaptureMouse = true;
+}
+
+void MenuCommon::AddonKeyReleased(int vk)
+{
+    if (!capturingKey || !AddonMenu::IsReShadeKey(vk)) // ReShade's key cannot be chosen; the box says why
+        lastKey = vk;
+}
+
+bool MenuCommon::AddonCapturingKey() { return capturingKey; }
+
+void MenuCommon::AddonEndFrame()
+{
+    if (!addonCaptureDrawn)
+        AddonDropCapture("cancelled reason=not_drawn");
+    addonCaptureDrawn = false;
+    lastKey = 0; // a key released now is never taken by a choice that starts later
+}
+
+void MenuCommon::AddonCancelCapture(const char* event) { AddonDropCapture(event); }
+
+const char* MenuCommon::AddonTakeCaptureEvent()
+{
+    const char* event = addonCaptureEvent;
+    addonCaptureEvent = nullptr;
+    return event;
+}
+
+void MenuCommon::AddonRequestTab(const char* label) { requestedMenuTab = label; }
+
+const char* MenuCommon::AddonShownTab() { return addonShownTab; }
+
+void MenuCommon::AddonRequestCapture() { addonCaptureAsked = true; }
+
+// The options of the proxy build that cannot work, or could break something, inside the ReShade add-on (E1.14e1b).
+// The evidence per box is in the sub-stage's options table.
+static const char* AddonGateReason(const char* id)
+{
+    struct Gate
+    {
+        const char* id;
+        const char* reason;
+    };
+    static constexpr Gate gates[] = {
+        { "upscale_ratio", "Upscale ratio override: not available. The game chooses its render size itself." },
+        { "output_scaling", "Output scaling: not available from this menu. It needs the upscaler rebuilt while the game "
+                            "runs, which the add-on does not do." },
+        { "fps_overlay", "FPS overlay: the add-on draws nothing while this menu is closed." },
+        { "upscaler_inputs", "Upscaler inputs: not available. The add-on follows the game's DLSS calls, without input hooks." },
+        { "spoofing", "Spoofing: disabled. It needs hooks the add-on does not install." },
+        { "plugins", "Startup options: disabled. The add-on loads no plugins and hooks no overlays." },
+        { "shaders_limits", "Shader and DRS limit options: disabled in the add-on." },
+        { "barriers", "Resource barriers: disabled in the add-on." },
+        { "root_signatures", "Root signatures: disabled in the add-on." },
+        { "status_hooks", "Hooks: the add-on installs none of the proxy's hooks, whatever the settings say." },
+    };
+    // Declared test mode: an exception in the middle of a tab.
+    static const bool fail = AddonUpscaler::TestInject("menu_throw");
+    static int calls = 0;
+    if (fail && ++calls == 600)
+        throw std::runtime_error("menu_throw");
+    for (const Gate& gate : gates)
+        if (strcmp(gate.id, id) == 0)
+            return gate.reason;
+    return nullptr;
+}
+
+bool MenuCommon::AddonGate(const char* id)
+{
+    const char* reason = AddonGateReason(id);
+    if (reason == nullptr)
+        return false;
+    ScopedCard card;
+    AddonMenu::DrawNotice(reason);
+    return true;
+}
+
+#endif
 
 void MenuCommon::HideMenu()
 {

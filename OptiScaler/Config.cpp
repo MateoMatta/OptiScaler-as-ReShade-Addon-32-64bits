@@ -1,6 +1,9 @@
 #include "pch.h"
 
 #include "Config.h"
+#if defined(OPTISCALER_RESHADE_ADDON)
+#include "AddonUpscaler.h"
+#endif
 
 #include "Util.h"
 
@@ -8,6 +11,10 @@
 #include <misc/IdentifyGpu.h>
 
 #include <SimpleIni.h>
+#if defined(OPTISCALER_RESHADE_ADDON)
+#include <fstream>
+#include <vector>
+#endif
 
 static CSimpleIniA ini;
 
@@ -1346,6 +1353,189 @@ bool Config::SaveIni()
 {
     std::lock_guard<std::recursive_mutex> lock(iniMutex);
 
+    FillIni(ini);
+
+    auto pathWStr = absoluteFileName.wstring();
+
+    LOG_INFO("Trying to save ini to: {0}", wstring_to_string(pathWStr));
+
+    return ini.SaveFile(absoluteFileName.wstring().c_str()) >= 0;
+}
+
+#if defined(OPTISCALER_RESHADE_ADDON)
+Config::AddonIniMap Config::AddonIniValues()
+{
+    std::lock_guard<std::recursive_mutex> lock(iniMutex);
+
+    CSimpleIniA scratch;
+    FillIni(scratch);
+    AddonIniMap values;
+    CSimpleIniA::TNamesDepend sections;
+    scratch.GetAllSections(sections);
+    for (const auto& section : sections)
+    {
+        CSimpleIniA::TNamesDepend keys;
+        scratch.GetAllKeys(section.pItem, keys);
+        for (const auto& key : keys)
+            values[{ section.pItem, key.pItem }] = scratch.GetValue(section.pItem, key.pItem, "");
+    }
+    return values;
+}
+
+unsigned long Config::AddonSaveIni(const AddonIniMap& changes)
+{
+    std::lock_guard<std::recursive_mutex> lock(iniMutex);
+
+    std::wstring target = absoluteFileName.wstring();
+    std::vector<std::string> lines; // each with its line ending
+    std::string original;           // what the file holds; empty when there is none
+    {
+        // A file that is there but cannot be read is left alone: writing only the changed keys would destroy it.
+        const HANDLE file = CreateFileW(target.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                        nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        std::string text;
+        if (file == INVALID_HANDLE_VALUE)
+        {
+            if (const DWORD error = GetLastError(); error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND)
+                return error;
+        }
+        else
+        {
+            DWORD error = 0;
+            char chunk[16384];
+            for (DWORD read = 1; read != 0;)
+            {
+                if (!ReadFile(file, chunk, sizeof(chunk), &read, nullptr))
+                {
+                    error = GetLastError();
+                    break;
+                }
+                text.append(chunk, read);
+            }
+            // A linked configuration stays a link: the file it leads to is replaced.
+            wchar_t real[1024] {};
+            const DWORD length = GetFinalPathNameByHandleW(file, real, _countof(real), FILE_NAME_NORMALIZED);
+            if (length != 0 && length < _countof(real))
+                target = real;
+            CloseHandle(file);
+            if (error != 0)
+                return error;
+        }
+        original = text;
+        for (size_t at = 0; at < text.size();)
+        {
+            const size_t end = text.find('\n', at);
+            const size_t next = end == std::string::npos ? text.size() : end + 1;
+            lines.push_back(text.substr(at, next - at));
+            at = next;
+        }
+    }
+    const std::string bom = "\xEF\xBB\xBF";
+    const std::string eol = !lines.empty() && lines.front().find("\r\n") == std::string::npos ? "\n" : "\r\n";
+    const auto trim = [](const std::string& value)
+    {
+        const size_t from = value.find_first_not_of(" \t\r\n");
+        if (from == std::string::npos)
+            return std::string();
+        return value.substr(from, value.find_last_not_of(" \t\r\n") - from + 1);
+    };
+    const auto same = [](const std::string& a, const std::string& b) { return _stricmp(a.c_str(), b.c_str()) == 0; };
+
+    for (const auto& [name, value] : changes)
+    {
+        const auto& [section, key] = name;
+        std::string current;
+        bool found = false;
+        size_t insertAt = std::string::npos; // behind the last written line of the section
+        for (size_t i = 0; i < lines.size(); ++i)
+        {
+            std::string line = lines[i];
+            if (i == 0 && line.compare(0, bom.size(), bom) == 0)
+                line.erase(0, bom.size());
+            const std::string content = trim(line);
+            if (!content.empty() && content.front() == '[')
+            {
+                const size_t close = content.find(']');
+                current = close == std::string::npos ? std::string() : trim(content.substr(1, close - 1));
+                if (same(current, section))
+                    insertAt = i + 1;
+                continue;
+            }
+            if (!same(current, section) || content.empty() || content.front() == ';' || content.front() == '#')
+                continue;
+            insertAt = i + 1;
+            const size_t equals = lines[i].find('=');
+            if (equals == std::string::npos || !same(trim(lines[i].substr(0, equals)), key))
+                continue;
+            found = true;
+            size_t from = equals + 1;
+            while (from < lines[i].size() && (lines[i][from] == ' ' || lines[i][from] == '\t'))
+                ++from;
+            const size_t end = lines[i].find_first_of("\r\n", equals);
+            lines[i] = lines[i].substr(0, from) + value + (end == std::string::npos ? std::string() : lines[i].substr(end));
+        }
+        if (found || value == "auto") // a missing key already means auto
+            continue;
+        const auto terminate = [&](size_t i)
+        {
+            if (lines[i].empty() || lines[i].back() != '\n')
+                lines[i] += eol;
+        };
+        if (insertAt == std::string::npos)
+        {
+            if (!lines.empty())
+                terminate(lines.size() - 1);
+            lines.push_back("[" + section + "]" + eol);
+            insertAt = lines.size();
+        }
+        else
+            terminate(insertAt - 1);
+        lines.insert(lines.begin() + insertAt, key + "=" + value + eol);
+    }
+
+    std::string text;
+    for (const std::string& line : lines)
+        text += line;
+    // Written beside the file and put in its place in one step: a write that fails leaves the old file whole.
+    const DWORD attributes = GetFileAttributesW(target.c_str());
+    if (attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_READONLY) != 0)
+        return ERROR_FILE_READ_ONLY; // the user's choice, kept
+    if (text == original)
+        return 0; // nothing to change: the file is neither written again nor created
+    const std::wstring temporary = target + L"." + std::to_wstring(GetCurrentProcessId()) + L".tmp";
+    const HANDLE file = CreateFileW(temporary.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL,
+                                    nullptr);
+    if (file == INVALID_HANDLE_VALUE)
+        return GetLastError();
+    DWORD written = 0;
+    DWORD error = 0;
+    // Declared test mode: the write stops halfway, as with a full disk or a program that dies there.
+    const bool cut = AddonUpscaler::TestInject("ini_write_fail");
+    const DWORD size = static_cast<DWORD>(cut ? text.size() / 2 : text.size());
+    if (!WriteFile(file, text.data(), size, &written, nullptr) || written != size || !FlushFileBuffers(file))
+        error = GetLastError();
+    else if (cut)
+        error = ERROR_DISK_FULL;
+    CloseHandle(file);
+    if (error == 0 && !MoveFileExW(temporary.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+    {
+        error = GetLastError();
+        if (error == ERROR_ACCESS_DENIED)
+            error = ERROR_SHARING_VIOLATION; // not read-only (checked above): another program holds the file
+    }
+    if (error != 0)
+        DeleteFileW(temporary.c_str());
+    if (error == 0)
+    {
+        for (const auto& [name, value] : changes) // the object in memory holds what the file holds
+            ini.SetValue(name.first.c_str(), name.second.c_str(), value.c_str());
+    }
+    return error;
+}
+#endif
+
+template <class Ini> void Config::FillIni(Ini& ini)
+{
     // Upscalers
     {
         // A custom name is saved in place of the upscaler it runs as
@@ -2140,11 +2330,6 @@ bool Config::SaveIni()
         ini.Delete("Nukems", "MakeDepthCopy", true);
     }
 
-    auto pathWStr = absoluteFileName.wstring();
-
-    LOG_INFO("Trying to save ini to: {0}", wstring_to_string(pathWStr));
-
-    return ini.SaveFile(absoluteFileName.wstring().c_str()) >= 0;
 }
 
 bool Config::SaveXeFG()

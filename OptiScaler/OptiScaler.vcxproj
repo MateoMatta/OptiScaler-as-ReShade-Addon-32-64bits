@@ -531,6 +531,7 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
     <ClInclude Include="upscalers\IFeature_Vk.h" />
     <ClInclude Include="detours\detours.h" />
     <ClInclude Include="dllmain.h" />
+    <ClInclude Include="AddonMenu.h" />
     <ClInclude Include="menu\menu_dx_base.h" />
     <ClInclude Include="menu\menu_common.h" />
     <ClInclude Include="plugins\PluginApi.h" />
@@ -868,6 +869,7 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
     <ClCompile Include="AddonUpscaleEval.cpp" />
     <ClCompile Include="AddonFrameGen.cpp" />
     <ClCompile Include="AddonSettings.cpp" />
+    <ClCompile Include="AddonMenu.cpp" />
     <ClCompile Include="AddonPanel.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <WholeProgramOptimization>false</WholeProgramOptimization>

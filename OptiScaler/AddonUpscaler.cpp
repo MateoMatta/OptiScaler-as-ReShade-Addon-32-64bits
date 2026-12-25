@@ -801,10 +801,7 @@ int StartNgxLayerOnce(ID3D11Device* device, const BackendRequest& request)
 {
     const Upscaler backend = request.upscaler;
     // Pointer resolution only (GetProcAddress); the proxy DllMain that normally runs them is not part of the add-on frontend.
-    KernelBaseProxy::Init();
-    NtdllProxy::Init();
-    Kernel32Proxy::Init();
-    DxgiProxy::Init();
+    AddonCoreInit::InitProxies();
 
     Config* config = Config::Instance();
     const bool ngx = UsesHostNgx(request);

@@ -116,7 +116,9 @@ bool IFeature::SetInitParameters(NVSDK_NGX_Parameter* InParameters)
             LOG_DEBUG("XeFG DepthInverted: {}", Config::Instance()->FGXeFGDepthInverted.value_or_default());
             LOG_DEBUG("XeFG JitteredMV: {}", Config::Instance()->FGXeFGJitteredMV.value_or_default());
             LOG_DEBUG("XeFG HighResMV: {}", Config::Instance()->FGXeFGHighResMV.value_or_default());
+#if !defined(OPTISCALER_RESHADE_ADDON) // the add-on's ini changes on Save Settings only; the three stay in memory
             Config::Instance()->SaveXeFG();
+#endif
         }
     }
 

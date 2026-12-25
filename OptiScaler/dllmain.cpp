@@ -13,6 +13,7 @@
 #include "AddonUpscaler.h"
 #include "AddonUpscaleEval.h"
 #include "AddonModuleWatch.h"
+#include "AddonMenu.h"
 #include "AddonPanel.h"
 #include "inputs/NVNGX_DLSS.h"
 #include "AddonSettings.h"
@@ -83,9 +84,10 @@
 #include <sha1/sha1.hpp>
 
 #if defined(OPTISCALER_RESHADE_ADDON)
-extern "C" __declspec(dllexport) const char *NAME = "OptiScaler ReShade Integration Probe";
+extern "C" __declspec(dllexport) const char *NAME = "OptiScaler as ReShade Add-on";
 extern "C" __declspec(dllexport) const char *DESCRIPTION =
-    "Experimental ReShade lifecycle and presentation diagnostics; upscaling is not integrated yet.";
+    "Experimental. OptiScaler's upscalers in 64-bit DirectX 11 programs, with visible output, a panel and OptiScaler's "
+    "original menu; other APIs still to come.";
 
 static SRWLOCK _addonLogLock = SRWLOCK_INIT;
 static CONDITION_VARIABLE _addonLogReady = CONDITION_VARIABLE_INIT;
@@ -2905,7 +2907,10 @@ extern "C" __declspec(dllexport) bool AddonInit(HMODULE hModule, HMODULE reshade
         }
         _addonRegistered = true;
         if (AddonPanel::Initialize(reshadeModule, &LogAddonEvent))
+        {
             reshade::register_overlay("OptiScaler", &AddonPanel::Draw);
+            reshade::register_overlay(nullptr, &AddonPanel::DrawSettings); // this add-on's area in the Add-ons tab
+        }
         AddonNgxObserver::Initialize(&LogAddonEvent, &_addonPresentCount);
         AddonHudResources::Initialize(&LogAddonEvent);
         // E1.14e1: without the harness variables, a Mode of observe or visible (ReShade.ini or OPTISCALER_ADDON_MODE)
@@ -2960,6 +2965,7 @@ extern "C" __declspec(dllexport) bool AddonInit(HMODULE hModule, HMODULE reshade
         reshade::register_event<reshade::addon_event::init_swapchain>(OnAddonInitSwapchain);
         reshade::register_event<reshade::addon_event::destroy_swapchain>(OnAddonDestroySwapchain);
         reshade::register_event<reshade::addon_event::present>(OnAddonPresent);
+        AddonMenu::Initialize(&LogAddonEvent); // E1.14e1b: draws nothing until it is opened
         // E1.14-prep: registered only when OPTISCALER_ADDON_DEPTH_OWNER=1 (no cost otherwise).
         _addonDepthOwner = AddonDepthOwner::Initialize(&LogAddonEvent);
         if (_addonDepthOwner)
@@ -3005,6 +3011,7 @@ extern "C" __declspec(dllexport) void AddonUninit(HMODULE hModule, HMODULE resha
             reshade::unregister_event<reshade::addon_event::destroy_device>(OnAddonDestroyDevice);
             reshade::unregister_event<reshade::addon_event::init_device>(OnAddonInitDevice);
         }
+        AddonMenu::Shutdown(); // first: it draws with the core's configuration
         AddonNgxObserver::Shutdown();
         AddonHudResources::Shutdown();
         AddonDepthOwner::Shutdown();
@@ -3019,7 +3026,11 @@ extern "C" __declspec(dllexport) void AddonUninit(HMODULE hModule, HMODULE resha
                       static_cast<unsigned long long>(_addonDescriptorCount.load(std::memory_order_relaxed)),
                       static_cast<unsigned long long>(_addonAuxDescriptorCount.load(std::memory_order_relaxed)));
         if (_addonRegistered)
+        {
+            reshade::unregister_overlay("OptiScaler", &AddonPanel::Draw);
+            reshade::unregister_overlay(nullptr, &AddonPanel::DrawSettings);
             reshade::unregister_addon(hModule, reshadeModule);
+        }
         _addonRegistered = false;
         StopAddonLogger();
 }
@@ -3036,6 +3047,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserv
         NVNGXDx11AddonAbandonContexts();
         AddonUpscaleEval::AbandonAtExit();
         AddonDepthOwner::AbandonAtExit();
+        AddonMenu::AbandonAtExit();
     }
     return TRUE;
 }

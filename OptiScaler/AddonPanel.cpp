@@ -12,6 +12,7 @@
 
 #include <string>
 
+#include "AddonMenu.h"
 #include "AddonPanel.h"
 #include "AddonSettings.h"
 #include "AddonUpscaleEval.h"
@@ -23,13 +24,14 @@
 #define ImGui ImGuiReShade
 #define ImTextureID ImU64
 #include "../external/reshade_imgui_19250/imgui.h"
-#include <reshade_overlay.hpp>
+#include <reshade.hpp>
 
 namespace
 {
 namespace ui = ImGuiReShade;
 AddonPanel::LogFn _log = nullptr;
 bool _drawn = false;
+bool _typing = false;
 
 struct Option
 {
@@ -37,12 +39,6 @@ struct Option
     const char* label;
 };
 constexpr Option kModes[] = { { "off", "Off" }, { "observe", "Observe (not shown)" }, { "visible", "Visible" } };
-constexpr Option kUpscalers[] = {
-    { "", "Default (FSR 3.1, DX11)" },     { "fsr22", "FSR 2.2 (DX11)" },       { "fsr31", "FSR 3.1 (DX11)" },
-    { "dlss", "DLSS (DX11)" },             { "xess", "XeSS (DX11, Intel)" },    { "fsr21_12", "FSR 2.1 (DX12 bridge)" },
-    { "fsr22_12", "FSR 2.2 (DX12 bridge)" }, { "ffx_12", "FSR 2.3/3.x (DX12 bridge)" }, { "xess_12", "XeSS (DX12 bridge)" },
-    { "dlss_12", "DLSS (DX12 bridge)" },   { "dlssd_12", "DLSS Ray Reconstruction (DX12 bridge)" },
-};
 constexpr Option kFfx[] = { { "", "Default" }, { "0", "0" }, { "1", "1" }, { "2", "2" }, { "3", "3" }, { "4", "4" },
                             { "5", "5" },      { "6", "6" }, { "7", "7" }, { "8", "8" }, { "9", "9" } };
 constexpr Option kPresets[] = { { "", "Default" }, { "A", "A" }, { "B", "B" }, { "C", "C" }, { "D", "D" }, { "E", "E" },
@@ -50,16 +46,16 @@ constexpr Option kPresets[] = { { "", "Default" }, { "A", "A" }, { "B", "B" }, {
                                 { "L", "L" },      { "M", "M" }, { "N", "N" }, { "O", "O" } };
 
 // A combo over one stored setting. Returns the newly chosen option, or nullptr.
-template <size_t N> const Option* Combo(const char* label, const std::string& current, const Option (&options)[N])
+template <class T, size_t N> const T* Combo(const char* label, const std::string& current, const T (&options)[N])
 {
     const char* preview = current.c_str();
-    for (const Option& option : options)
+    for (const T& option : options)
         if (current == option.value)
             preview = option.label;
-    const Option* chosen = nullptr;
+    const T* chosen = nullptr;
     if (ui::BeginCombo(label, preview))
     {
-        for (const Option& option : options)
+        for (const T& option : options)
             if (ui::Selectable(option.label, current == option.value) && current != option.value)
                 chosen = &option;
         ui::EndCombo();
@@ -67,15 +63,15 @@ template <size_t N> const Option* Combo(const char* label, const std::string& cu
     return chosen;
 }
 
-template <size_t N>
-bool Setting(const char* label, const char* key, const wchar_t* environment, const Option (&options)[N])
+template <class T, size_t N>
+bool Setting(const char* label, const char* key, const wchar_t* environment, const T (&options)[N])
 {
     if (AddonSettings::FromEnvironment(environment))
     {
         ui::Text("%s: fixed by the environment variable %ls", label, environment);
         return false;
     }
-    if (const Option* chosen = Combo(label, AddonSettings::Stored(key), options))
+    if (const T* chosen = Combo(label, AddonSettings::Stored(key), options))
     {
         AddonSettings::Store(key, chosen->value);
         if (_log != nullptr)
@@ -99,7 +95,47 @@ bool Initialize(HINSTANCE__* reshadeModule, LogFn log)
     return table != nullptr;
 }
 
-void Draw(reshade::api::effect_runtime*)
+void OverlayFrame(reshade::api::effect_runtime*) { _typing = ui::GetIO().WantTextInput; }
+bool Typing() { return _typing; }
+
+static const char* StateText(const AddonUpscaleEval::Status& status)
+{
+    return !status.active                                          ? "not started"
+           : status.mode == AddonSettings::Mode::Off               ? "off"
+           : status.paused                                         ? "paused: the game is not using DLSS now"
+           : status.actual == "none" && status.lastError != "none" ? "stopped, see the last error"
+           : status.following && status.actual != "none"           ? "running"
+                                                                   : "waiting for the game's DLSS";
+}
+
+// E1.14e1b: OptiScaler's own menu. ReShade's overlay closes so the two do not fight for the mouse.
+static void MenuButton(reshade::api::effect_runtime* runtime)
+{
+    if (const char* reason = AddonMenu::Unavailable(runtime))
+        ui::TextWrapped("OptiScaler menu not available: %s",
+                        std::strcmp(reason, "addon_not_started") == 0
+                            ? "set Mode to Observe or Visible and restart the game"
+                            : reason);
+    else if (ui::Button("Open OptiScaler menu"))
+    {
+        AddonMenu::RequestOpen(runtime);
+        runtime->open_overlay(false, reshade::api::input_source::mouse);
+    }
+    ui::TextUnformatted(AddonMenu::KeyHint(runtime).c_str());
+}
+
+void DrawSettings(reshade::api::effect_runtime* runtime)
+{
+    const AddonUpscaleEval::Status status = AddonUpscaleEval::GetStatus();
+    if (status.active && status.actual != "none")
+        ui::TextWrapped("Mode %s, %s: %s %s", AddonSettings::ModeName(status.mode), StateText(status),
+                        status.actual.c_str(), status.version.c_str());
+    else
+        ui::TextWrapped("No upscaler running: %s", StateText(status));
+    MenuButton(runtime);
+}
+
+void Draw(reshade::api::effect_runtime* runtime)
 {
     const AddonUpscaleEval::Status status = AddonUpscaleEval::GetStatus();
     const AddonUpscaler::BackendRequest& request = AddonUpscaler::Request();
@@ -115,14 +151,12 @@ void Draw(reshade::api::effect_runtime*)
     ui::Text("Module:            %s", status.module.empty() ? "-" : status.module.c_str());
     ui::Text("Render -> output:  %ux%u -> %ux%u", status.renderW, status.renderH, status.outW, status.outH);
     ui::Text("Mode:              %s", status.active ? AddonSettings::ModeName(status.mode) : "not started");
-    ui::Text("State:             %s", !status.active                                      ? "not started"
-                                       : status.mode == AddonSettings::Mode::Off           ? "off"
-                                       : status.paused                                     ? "paused: the game is not using DLSS now"
-                                       : status.actual == "none" && status.lastError != "none" ? "stopped, see the last error"
-                                       : status.following && status.actual != "none"       ? "running"
-                                                                                           : "waiting for the game's DLSS");
+    ui::Text("State:             %s", StateText(status));
     ui::Text("Evaluates:         %llu (ok %llu, shown %llu)", status.evaluates, status.succeeded, status.copies);
     ui::Text("Last error:        %s", request.error != nullptr ? request.error : status.lastError.c_str());
+    ui::Separator();
+
+    MenuButton(runtime);
     ui::Separator();
 
     if (AddonSettings::HarnessVariablesSet())
@@ -137,7 +171,7 @@ void Draw(reshade::api::effect_runtime*)
                                   : mode == "observe" ? AddonSettings::Mode::Observe
                                                       : AddonSettings::Mode::Off);
     }
-    Setting("Upscaler", "Upscaler", L"OPTISCALER_ADDON_UPSCALER", kUpscalers);
+    Setting("Upscaler", "Upscaler", L"OPTISCALER_ADDON_UPSCALER", AddonSettings::kUpscalers);
     const std::string upscaler = AddonSettings::Stored("Upscaler");
     if (upscaler == "ffx_12")
         Setting("FFX version index", "FfxIndex", L"OPTISCALER_ADDON_FFX_INDEX", kFfx);

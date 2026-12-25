@@ -50,6 +50,12 @@ struct FeatureWriteScope
 // Counted for the summary line at shutdown: DX11 to DX12 copies of the frame, and calls of the frame generator.
 void CountCopy(bool ok);
 void CountDispatch(bool ok);
+// FSR FG has no query for its maximum: what its library asks the dispatch callback to generate.
+void CountOffered(unsigned generatedFrames);
+
+// Declared test mode fg_live (no panel option until E1.14e2): frames generated per program frame from the next present on,
+// at most what the generator offers. With fg_live_ignore nothing is changed (the harness' negative control).
+void TestSetFrames(int frames);
 
 // Restores the factory vtable and drops the frame generation input resources. Safe to call when disabled.
 void Shutdown();

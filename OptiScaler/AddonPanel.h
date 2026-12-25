@@ -15,7 +15,12 @@ using LogFn = void (*)(const char* format, ...);
 
 // Takes ReShade's ImGui function table. False = this ReShade does not offer 19250: register no overlay.
 bool Initialize(HINSTANCE__* reshadeModule, LogFn log);
+// reshade_overlay event, registered by AddonMenu while ReShade's overlay is open: is a text box of it being typed in?
+void OverlayFrame(reshade::api::effect_runtime* runtime);
+bool Typing();
 // The overlay callback.
 void Draw(reshade::api::effect_runtime* runtime);
+// The add-on's area in ReShade's Add-ons tab: one status line and the same menu button.
+void DrawSettings(reshade::api::effect_runtime* runtime);
 } // namespace AddonPanel
 #endif

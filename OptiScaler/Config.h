@@ -4,6 +4,11 @@
 
 #include <optional>
 #include <filesystem>
+#if defined(OPTISCALER_RESHADE_ADDON)
+#include <map>
+#include <string>
+#include <utility>
+#endif
 
 enum HasDefaultValue
 {
@@ -814,6 +819,15 @@ class Config
     bool SaveIni();
     bool SaveXeFG();
 
+#if defined(OPTISCALER_RESHADE_ADDON)
+    // {section, key} -> value
+    using AddonIniMap = std::map<std::pair<std::string, std::string>, std::string>;
+    // What SaveIni would write for every setting, without touching the file.
+    AddonIniMap AddonIniValues();
+    // Writes only these keys into the ini file: every other line stays as it is. Returns 0 or the Windows error.
+    unsigned long AddonSaveIni(const AddonIniMap& changes);
+#endif
+
     // Keys that aren't OptiScaler options (plugin settings), kept in the ini as they are
     std::optional<std::string> GetRawValue(const char* section, const char* key);
     void SetRawValue(const char* section, const char* key, const char* value);
@@ -858,6 +872,8 @@ class Config
     std::mutex _customIndexMutex;
 
     bool Reload(std::filesystem::path iniPath);
+    // Puts every setting into the given ini object.
+    template <class Ini> void FillIni(Ini& ini);
 
     // The FPS overlay's keys of the Menu section: read when loading the ini, or assigned for a pasted code
     void ReadOverlaySettings(bool assign);

@@ -281,13 +281,13 @@ Tamaños: S ≈ un worker corto; M ≈ un worker completo; L ≈ partir en dos s
 | E1.14b2 | **1_B.** Frame generation por DX12 | L | E1.14e1 | cerrada (2026-12-25) en el demo; apagada por defecto, sin juegos reales todavía | `MAPA`, "E1.14b2 - Cierre" |
 | E1.14c | **1_B.** Puente DX11→Vulkan: upscalers y FG Vulkan. Partida en **c1** (upscalers) y **c2** (FG Vulkan) (partición de Opus 5.6, 2026-12-25) | L | E1.14a | c1 en pausa (2026-12-25: funciona en el demo, faltan los arreglos V1-V9 y el cierre; el usuario adelantó E1.14e1b); c2 pendiente | — |
 | E1.14d | **1_B.** Cambio de variante en caliente | S | E1.14a-c | pendiente | — |
-| E1.14e1b | **1_B.** Menú original de OptiScaler, abierto con un botón en la pestaña de ReShade o la tecla Insert (propuesta del usuario, 2026-12-24) | M | E1.14e1 | aprobada por el usuario (2026-12-25); en marcha, antes que E1.14c por decisión del usuario | — |
-| E1.14e2 | **1_B.** Frame generation en el add-on utilizable y en su panel | M | E1.14b2, c, d, e1 | pendiente | — |
-| E1.14f | **1_B.** Juegos DX11 x64 SIN upscaler ni FG propios: upscaling (principal) y FG (secundaria) con datos propios (propuesta del usuario, 2026-12-25) | L (partir) | E1.14e1b | aprobada por el usuario (2026-12-25); empieza al cerrar E1.14e1b | — |
+| E1.14e1b | **1_B.** Menú original de OptiScaler, abierto con un botón en la pestaña de ReShade o la tecla Insert (propuesta del usuario, 2026-12-24) | M | E1.14e1 | cerrada (2026-12-25), en el demo; límites en el mapa, "E1.14e1b - Cierre" | — |
+| E1.14e2 | **1_B.** Frame generation en el add-on utilizable y en su panel | M | E1.14b2, e1, e1b, f1-f3 | pendiente | — |
+| E1.14f | **1_B.** Juegos DX11 x64 SIN upscaler ni FG propios: upscaling (principal) y FG (secundaria) con datos propios (propuesta del usuario, 2026-12-25) | L (partir) | E1.14e1b | aprobada por el usuario (2026-12-25); en marcha: f1 | — |
 | E1.15 | **1_B.** Puentes x64 por API de juego (DX9, DX10, DX11, DX12, Vulkan) y DX9-DX12→Vulkan. **Última de la Etapa 1** | L (partir) | E1.14e2 | pendiente | — |
 | 1_C | ReShade oficial 6.9.1 o posterior en lugar de la 6.8.0 corregida | S | 1_B cerrada | aprobada, sin ejecutar; recordar al usuario al cerrar 1_B | `STAGE1_PLAN_1C-RESHADE_6.9.1.md` |
 
-**Estado (2026-12-23):** E1.1-E1.13 cerradas el 2026-12-22 (evidencia y límites en `MAPA`). E1.14-prep, E1.14a y E1.14b1 cerradas el 2026-12-23; E1.14e1 (cierra 1_A), el 2026-12-24; E1.14b2, el 2026-12-25; orden: E1.14e1b → E1.14c → E1.14d → E1.14e2 → E1.15 (cierra 1_B). Los commits de cada sub-etapa están en `git log` de cada repo.
+**Estado (2026-12-23):** E1.1-E1.13 cerradas el 2026-12-22 (evidencia y límites en `MAPA`). E1.14-prep, E1.14a y E1.14b1 cerradas el 2026-12-23; E1.14e1 (cierra 1_A), el 2026-12-24; E1.14b2 y E1.14e1b, el 2026-12-25; orden: E1.14f1 a f3 → E1.14e2 → E1.14f4 → E1.14c → E1.14d → E1.14f5 → E1.15 (cierra 1_B). Los commits de cada sub-etapa están en `git log` de cada repo.
 
 ### E1.1 — Harness que no se cuelga en silencio y staging ligero
 
@@ -503,7 +503,7 @@ Vulkan (E1.14c) tiene su propia lista: `fsr21`, `fsr22`, `ffx`, `xess`, `fsr21_1
 
 ### E1.14e — Add-on utilizable: salida visible, panel y elección de upscaler/FG (2026-12-23)
 
-Pedida por el usuario; redactada por Opus 5.6. Posición aprobada el 2026-12-23: **E1.14e1** (partes 1 a 3) después de E1.14b1 y **E1.14e2** (parte 4, FG) después de E1.14d. Código de e1 hecho y probado con el harness (2026-12-24); e2 sin código. Alcance de e1 aprobado; el de e2 se enseña al usuario antes de programar.
+Pedida por el usuario; redactada por Opus 5.6. Posición aprobada el 2026-12-23: **E1.14e1** (partes 1 a 3) después de E1.14b1 y **E1.14e2** (parte 4, FG) después de E1.14d (desde el 2026-12-25: después de E1.14f1-f3). Código de e1 hecho y probado con el harness (2026-12-24); e2 sin código. Alcance de e1 aprobado; el de e2 se enseña al usuario antes de programar.
 
 - **Antes de E1.14e1:** el add-on evaluaba FSR 2.2 en una textura propia que no se presenta, no registra overlay y desactiva el menú (`AddonUpscaler.cpp:217`).
 - **Partes:** (1) escribir el resultado en la salida que usa el juego, con vuelta a la original si falla; (2) panel propio con `reshade::register_overlay`; (3) elegir upscaler desde ese panel; (4) FG.
@@ -511,10 +511,10 @@ Pedida por el usuario; redactada por Opus 5.6. Posición aprobada el 2026-12-23:
 - **Cambio en E1.14e1 (propuesto por Opus 5.6, aprobado por el usuario, 2026-12-24; hecho):** FSR 3.1.2 (DX11) como upscaler por defecto del add-on, no del Proxy; FSR 2.2 queda como opción. Rectificación (2026-12-24): no es respaldo en el add-on; si el upscaler elegido no carga, se queda la imagen original del juego. Sus errores de formato en DX11 nacen en la librería precompilada de AMD (ver el traspaso); el usuario aprobó dejarlo documentado (2026-12-24). Orden de prioridad del usuario: compatibilidad y funcionamiento completos en la RTX 5070, luego más variantes, luego más APIs.
 - **Tarea final de la Etapa 1 (opción de Opus 5.6, momento fijado por el usuario, 2026-12-24; propuesta, sin alcance cerrado):** intentar corregir FSR 2.2 en DX11 recompilando `ffx_fsr2_api_dx11_x64.lib` con `r_lock_status` / `rw_lock_status` sin `unorm`, después de E1.15. Falta el código fuente exacto de la librería. Afecta también al Proxy: compararlo antes y después.
 - **E1.14e1b (idea del usuario, 2026-12-24; viabilidad redactada por Opus 5.6; aprobada por el usuario el 2026-12-25; va en 1_B, antes de terminar E1.14c por decisión del usuario del mismo día; encargo en `..\E1.14e1b-notes\BRIEF.md`; decidido con el usuario el 2026-12-25: plan A, menú original como instancia oculta dibujada sobre el juego, con un solo panel abierto a la vez (regla del usuario); plan B, solo si falla el A, el mismo menú pintado en una textura y mostrado como imagen en la pestaña de ReShade):** botón "Abrir GUI de OptiScaler" en la pestaña de ReShade, **o la tecla Insert** (pedido del usuario, mismo día), que abra el menú original de OptiScaler. A favor: `menu\menu_common.cpp` y `menu_dx11.cpp` ya se compilan en el add-on, con su propio ImGui (1.92.0 WIP) separado del de ReShade (19250). Por resolver: quién lo dibuja y cuándo (evento de ReShade, sin sus hooks de swapchain), reparto de ratón y teclado con ReShade, qué opciones tienen efecto en el add-on (las demás, ocultas o en gris) y no guardar ajustes que rompan el arranque. Posición sugerida: primera de 1_B, antes de E1.14b2, para que E1.14e2 (FG) use ya ese menú.
-  - **Nombre y acceso (propuesta del usuario con Opus 5.6; aprobado por el usuario, 2026-12-25; en marcha):** el add-on pasa a llamarse "OptiScaler as ReShade Add-on"; se mantiene la pestaña "OptiScaler" y se añade en "Add-ons" una línea de estado con el mismo botón. Home (la tecla de ReShade) forma parte de la regla de un solo panel.
+  - **Nombre y acceso (propuesta del usuario con Opus 5.6; aprobado por el usuario, 2026-12-25; hecho):** el add-on pasa a llamarse "OptiScaler as ReShade Add-on"; se mantiene la pestaña "OptiScaler" y se añade en "Add-ons" una línea de estado con el mismo botón. Home (la tecla de ReShade) forma parte de la regla de un solo panel.
   - **Regla de pruebas de frame generation (usuario, 2026-12-25):** secuencia x2 → x4 → x2 en caliente en cada generador que lo admita (DLSS-G, XeFG, FSR-FG y los que se añadan). El máximo se lee de la biblioteca en ejecución; si no llega a x4, se usa el mayor disponible y se anota. Hasta esta fecha solo se había probado x2 (E1.14b2).
   - **Entradas en gris de la tarjeta "Detected" (pedido del usuario, 2026-12-25; reparto por etapas propuesto por Opus 5.6).** Un punto verde tiene que ser cierto; lo que quede apagado muestra su motivo.
-    - **E1.14e1b (ahora):** `nvngx.dll`, `nvngx_dlssd`, `nvngx replacement`, `libxess`, `FFX 3.1`, `FFX SR`, `FFX FG`, `DLSS capable GPU` (apagada en una RTX 5070: defecto) y los avisos de archivo ausente de la pestaña Frame Gen.
+    - **E1.14e1b (hecho):** `nvngx.dll`, `nvngx_dlssd`, `nvngx replacement`, `libxess`, `FFX 3.1`, `FFX SR`, `FFX FG`, `DLSS capable GPU` (apagada en una RTX 5070: defecto) y los avisos de archivo ausente de la pestaña Frame Gen.
     - **E1.14c1:** `FFX Vk` y `FFX Vk SR`. **E1.14c2:** `FFX Vk FG`.
     - **E1.14d:** `FSR4 capable GPU`. Probar FSR 4 INT8 en la RTX 5070: una captura del usuario muestra FSR 4.0.2 activo en una RTX 3070 con OptiScaler v0.9.0 (proxy, DX12). Aquí no está probado; no forzar `Fsr4GpuSupport` antes de esa prueba. Las DLL INT8 de la carpeta del usuario son modificadas: registrar SHA256 y firma.
     - **E1.14e2:** las opciones de FG del menú que dependan de elegir FG en el add-on, incluidos `dlssg_to_fsr3` (Nukem) y DLSS Enabler si se admiten.
@@ -599,7 +599,7 @@ Idea del usuario; reparto y nombres redactados por Opus 5.6.
 | Parte | Objetivo | Sub-etapas |
 |---|---|---|
 | 1_A | Mínimo entregable: add-on x64 utilizable en juegos DX11 | E1.1 a E1.14a, E1.14b1 y E1.14e1 (salida visible, panel, elegir upscaler) |
-| 1_B | Extensión, también con ReShade: frame generation, Vulkan y juegos DX9, DX10, DX12 y Vulkan | E1.14b2, E1.14e1b, c, d, E1.14e2, E1.15 |
+| 1_B | Extensión, también con ReShade: frame generation, Vulkan y juegos DX9, DX10, DX12 y Vulkan | E1.14b2, E1.14e1b, E1.14f1-f3, E1.14e2, f4, c, d, f5, E1.15 |
 | 1_C | Pasar de la ReShade 6.8.0 corregida a la oficial 6.9.1 o posterior y repetir las pruebas. **Aprobada por el usuario (2026-12-24) para después de 1_B; sin ejecutar** | `STAGE1_PLAN_1C-RESHADE_6.9.1.md` |
 
 - **Orden aprobado:** E1.14e1 se adelanta a E1.14b2. Sustituye al orden anterior del mismo día (E1.14e después de E1.14d).
@@ -713,7 +713,7 @@ Idea del usuario (2026-12-21); redactado por Opus 5.6. Estados, en orden:
 | T4b | `3519c0b0` → `d8bbd1dc` | terminar E1.14-prep y seguir hasta E1.15 | P4b | aplicado en parte (E1.14-prep, falta el cierre); el resto pasó a T4c |
 | T4c | `d8bbd1dc` → `d7d88c35` | cerrar E1.14-prep y seguir hasta E1.15 | P4c | aplicado: E1.14-prep cerrada; sigue E1.14a |
 | T4d | `d7d88c35` → `42aee7cd` | E1.14a y seguir hasta E1.15 | P4d | recibido; pausa para desactivar herramientas MCP, se retoma con P4e |
-| T4f | `1b19b2e7` → sesión nueva | cerrar E1.14e1b y seguir con E1.14f y E1.14e2 | P4f | escrito el 2026-12-25; por usar |
+| T4f | `1b19b2e7` → sesión nueva | cerrar E1.14e1b y seguir con E1.14f y E1.14e2 | P4f | usado el 2026-12-25 (sesión `4027c7a9`) |
 | T5 | `ef7e7b56` → sesión de la Etapa 2 | Etapa 2 (S2.0 en adelante) | P5 | sustituido por T6 el 2026-12-22, sin llegar a usarse |
 | T6 | `ef7e7b56` → sesión de planificación con Fable | viabilidad de las formas A a E, y plan y contrato de la Etapa 2, sin código | P6b (sustituye a P6) | listo |
 | T7 | sesión de Fable → sesión que implemente | Etapa 2 (S2.0 en adelante) | P7 | por generar |

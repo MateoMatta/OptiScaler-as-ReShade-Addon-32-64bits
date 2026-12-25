@@ -281,6 +281,24 @@ class MenuCommon
     static bool BackgroundBlurUsed() { return _bgBlurUsed; }
 
     static bool RenderMenu();
+#if defined(OPTISCALER_RESHADE_ADDON)
+    // E1.14e1b: the add-on drives the menu itself (AddonMenu.cpp): no OptiInput, no Win32 ImGui backend.
+    static void AddonInit(HWND window);
+    static void AddonSetVisible(bool visible);
+    static void AddonKeyReleased(int vk);
+    // After the menu is drawn: a choice of a key whose box was not on screen is dropped.
+    static void AddonEndFrame();
+    static void AddonCancelCapture(const char* event);
+    // "started", "assigned" or "cancelled reason=..." once, or nullptr.
+    static const char* AddonTakeCaptureEvent();
+    // For the declared test modes of the add-on.
+    static void AddonRequestTab(const char* label);
+    static const char* AddonShownTab();
+    static void AddonRequestCapture();
+    static bool AddonCapturingKey();
+    // Draws the reason instead of the box when the option cannot work or could break the add-on.
+    static bool AddonGate(const char* id);
+#endif
     static void Init(HWND InHwnd, bool isUWP);
     static void Shutdown();
     static void HideMenu();

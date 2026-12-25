@@ -3,6 +3,7 @@
 #if defined(OPTISCALER_RESHADE_ADDON)
 #include "AddonFrameGen.h"
 #include "AddonCoreInit.h"
+#include "AddonSettings.h"
 #include "AddonUpscaler.h"
 
 #include "Config.h"
@@ -71,6 +72,8 @@ std::mutex _flipWindowsMutex;
 std::shared_mutex _featureLifetime;
 thread_local unsigned _readDepth = 0;
 std::atomic<uint64_t> _dispatched = 0, _dispatchFailed = 0, _copied = 0, _copyFailed = 0;
+std::atomic<int> _offered = 0;       // FSR FG: the most generated frames its library asked for
+std::atomic<bool> _maxLogged = false;
 std::atomic<bool> _stoppedForNgx = false; // set on the thread that shuts NGX down, read on the render thread
 // Identities of the live D3D11 devices (init_device to destroy_device); compared only, no reference held. A program can create
 // another device between its game device and its swapchain, so every live one counts.
@@ -133,10 +136,7 @@ void Configure()
         return;
     _configured = true;
 
-    KernelBaseProxy::Init();
-    NtdllProxy::Init();
-    Kernel32Proxy::Init();
-    DxgiProxy::Init();
+    AddonCoreInit::InitProxies();
     D3d12Proxy::Init();
 
     Config* config = Config::Instance();
@@ -157,6 +157,79 @@ void Configure()
     config->EnableXeSSInputs.set_volatile_value(false);
     FfxApiProxy::skipFsr4Hooks = true;
     Amdxc64Hooks::disabled = true;
+}
+
+// XeFG takes the game's depth and motion vector flags when its swapchain is created, which is before the first DLSS evaluate
+// tells them. The add-on keeps them in ReShade's configuration for the next start; OptiScaler.ini is only read, and a value
+// written there by the user wins. Bit i of the masks = kXeFGFlags[i].
+struct XeFGFlag
+{
+    const char* ini;
+    const char* setting;
+    CustomOptional<bool> Config::*value;
+};
+constexpr XeFGFlag kXeFGFlags[] = { { "DepthInverted", "XeFGDepthInverted", &Config::FGXeFGDepthInverted },
+                                    { "JitteredMV", "XeFGJitteredMV", &Config::FGXeFGJitteredMV },
+                                    { "HighResMV", "XeFGHighResMV", &Config::FGXeFGHighResMV } };
+std::atomic<int> _xefgCreated = -1; // what the last XeFG swapchain was created with
+std::atomic<int> _xefgUser = 0;     // the keys OptiScaler.ini does not leave on auto
+
+void ApplyXeFGFlags()
+{
+    Config* config = Config::Instance();
+    int created = 0, user = 0;
+    for (int i = 0; i < static_cast<int>(std::size(kXeFGFlags)); ++i)
+    {
+        const auto& flag = kXeFGFlags[i];
+        const std::string written = config->GetRawValue("XeFG", flag.ini).value_or("");
+        const bool on = _stricmp(written.c_str(), "true") == 0;
+        const std::string stored =
+            AddonSettings::HarnessVariablesSet() ? std::string() : AddonSettings::Stored(flag.setting);
+        if (on || _stricmp(written.c_str(), "false") == 0)
+        {
+            user |= 1 << i;
+            (config->*flag.value).set_volatile_value(on); // the game's value replaced it in memory
+        }
+        else if (stored == "true" || stored == "false")
+            (config->*flag.value).set_volatile_value(stored == "true");
+        created |= (config->*flag.value).value_or_default() ? 1 << i : 0;
+    }
+    _xefgUser = user;
+    _xefgCreated = created;
+}
+
+// Render thread, after an evaluate of the game image: stores the game's flags when they are not the stored ones, and says once
+// per change what XeFG was created with.
+void KeepXeFGFlags(IFeature* feature)
+{
+    if (feature == nullptr || AddonSettings::HarnessVariablesSet())
+        return;
+    const int game = (feature->DepthInverted() ? 1 : 0) | (feature->JitteredMV() ? 2 : 0) | (feature->LowResMV() ? 0 : 4);
+    const int created = _xefgCreated;
+    static int seenGame = -1, seenCreated = -1;
+    if (game == seenGame && created == seenCreated)
+        return;
+    seenGame = game;
+    seenCreated = created;
+    bool differs = false;
+    for (int i = 0; i < static_cast<int>(std::size(kXeFGFlags)); ++i)
+        differs |= AddonSettings::Stored(kXeFGFlags[i].setting) != (game & 1 << i ? "true" : "false");
+    LARGE_INTEGER from {}, to {}, frequency {};
+    QueryPerformanceFrequency(&frequency);
+    QueryPerformanceCounter(&from);
+    if (differs) // into ReShade's cache; it writes its file on its own
+        for (int i = 0; i < static_cast<int>(std::size(kXeFGFlags)); ++i)
+            AddonSettings::Store(kXeFGFlags[i].setting, game & 1 << i ? "true" : "false");
+    QueryPerformanceCounter(&to);
+    if (created < 0)
+        return; // no XeFG swapchain yet: it will be created with what was just stored
+    const int wrong = created ^ game;
+    const int user = _xefgUser;
+    _log("event=addon_fg phase=xefg_flags created_inverted=%d created_jittered=%d created_highres=%d game_inverted=%d "
+         "game_jittered=%d game_highres=%d stored=%u store_us=%lld applies=%s",
+         created & 1, created >> 1 & 1, created >> 2 & 1, game & 1, game >> 1 & 1, game >> 2 & 1, differs ? 1u : 0u,
+         (to.QuadPart - from.QuadPart) * 1000000 / frequency.QuadPart,
+         wrong == 0 ? "same" : (wrong & ~user) != 0 ? "next_start" : "user_ini");
 }
 
 void SetState(bool on)
@@ -312,9 +385,12 @@ IDXGISwapChain4* BuildSwapChain(IDXGIFactory* factory, IUnknown* gameDevice, con
             break;
 
         Configure();
+        if (_output == FGOutput::XeFG)
+            ApplyXeFGFlags();
         SetState(true);
         Config::Instance()->FGEnabled.set_volatile_value(true);
         _stoppedForNgx = false;
+        _maxLogged = false;
 
         step = "d3d12_device";
         code = E_FAIL;
@@ -677,10 +753,53 @@ void CountCopy(bool ok)
         _log("event=addon_fg phase=copy_failed result=stale_image");
 }
 
-void CountDispatch(bool ok) { ++(ok ? _dispatched : _dispatchFailed); }
+// The most generated frames per program frame the running generator offers, from its library; 0 while unknown.
+static int MaxFrames()
+{
+    if (_output == FGOutput::FSRFG)
+        return _offered;
+    IFGFeature_Dx12* feature = State::Instance().currentFG;
+    return feature != nullptr ? feature->GetMaxInterpolationCount() : 0;
+}
+
+void CountDispatch(bool ok)
+{
+    ++(ok ? _dispatched : _dispatchFailed);
+    if (_maxLogged || !ok)
+        return;
+    const int max = MaxFrames();
+    if (max > 0 && !_maxLogged.exchange(true))
+        _log("event=addon_fg phase=max output=%s max_frames=%d source=%s", _outputName, max,
+             _output == FGOutput::FSRFG ? "library_dispatch_callback" : "library_query");
+}
+
+void CountOffered(unsigned generatedFrames)
+{
+    int seen = _offered;
+    while (static_cast<int>(generatedFrames) > seen && !_offered.compare_exchange_weak(seen, generatedFrames))
+    {
+    }
+}
+
+void TestSetFrames(int frames)
+{
+    if (!_requested || State::Instance().currentFGSwapchain == nullptr)
+        return;
+    static const bool ignore = AddonUpscaler::TestInject("fg_live_ignore");
+    const int max = MaxFrames();
+    const int applied = std::clamp(frames, 1, std::max(max, 1));
+    Config* config = Config::Instance();
+    if (!ignore && _output == FGOutput::DLSSG)
+        config->FGDLSSGInterpolationCount.set_volatile_value(applied);
+    if (!ignore && _output == FGOutput::XeFG)
+        config->FGXeFGInterpolationCount.set_volatile_value(applied);
+    _log("event=addon_fg phase=test_count output=%s requested=%d applied=%d max_frames=%d", _outputName, frames, applied, max);
+}
 
 void OnEvaluated()
 {
+    if (_requested && _output == FGOutput::XeFG)
+        KeepXeFGFlags(State::Instance().currentFeature);
     if (!_stoppedForNgx)
         return;
     _stoppedForNgx = false;

@@ -169,22 +169,52 @@ foreach ($n in $BuildNotes) { Write-RunLine $n }
 Write-Host "=== [3/4] STAGING AISLADO EN: $RunRoot ===" -ForegroundColor Cyan
 
 # E1.1 staging ligero. Copia los binarios base del demo, EXCEPTO los exe historicos con sufijo
-# (ngx_dlss_demo_diagnostics-*.exe; siguen intactos en bin\). Los .dll > 1 MB se enlazan (hard link, mismo volumen):
-# el run nunca los escribe. Todo lo demas (ini, exe, addon, logs) es copia real. Nunca se copia ENCIMA de un
-# enlace (escribiria en bin\): las superposiciones posteriores borran el destino antes (Copy-StageFile).
+# (ngx_dlss_demo_diagnostics-*.exe; siguen intactos en bin\). Los .dll > 1 MB y el addon se enlazan (hard link, mismo
+# volumen): el run nunca los escribe. Todo lo demas (ini, exe, logs) es copia real. Nunca se copia ENCIMA de un
+# enlace: las superposiciones posteriores borran el destino antes (Copy-StageFile).
+# 2026-12-25: los enlaces salen de harness-runs\_store\<sha256>-<n>.ext, no de bin\. NTFS admite 1024 nombres por archivo:
+# al llegar al tope se crea la copia maestra siguiente (antes se copiaba todo, ~370 MB por run).
+$StageStoreDir = Join-Path (Split-Path -Parent $RunRoot) "_store"
 $script:StageLinkedBytes = 0L
 $script:StageCopiedBytes = 0L
 $script:StageLinkedCount = 0
 $script:StageCopiedCount = 0
+$script:StageCheckedMasters = @{}
 function Copy-StageFile([string]$Source, [string]$Destination, [switch]$AllowLink) {
     $len = (Get-Item -LiteralPath $Source).Length
-    if (Test-Path -LiteralPath $Destination -PathType Leaf) { Remove-Item -LiteralPath $Destination -Force }
-    if ($AllowLink -and $len -gt 1MB) {
-        try {
-            New-Item -ItemType HardLink -Path $Destination -Target $Source -ErrorAction Stop | Out-Null
-            $script:StageLinkedBytes += $len; $script:StageLinkedCount++
-            return
-        } catch { Write-Warning "HardLink fallo para $Source, se copia: $_" }
+    $link = $AllowLink -and $len -gt 1MB
+    if ($link) { $hash = (Get-FileHash -LiteralPath $Source -Algorithm SHA256).Hash }
+    if (Test-Path -LiteralPath $Destination -PathType Leaf) {
+        # Same content already staged: keep it (its link may be mapped by a parallel run and then cannot be removed).
+        if ($link -and (Get-Item -LiteralPath $Destination).Length -eq $len -and (Get-FileHash -LiteralPath $Destination -Algorithm SHA256).Hash -eq $hash) { return }
+        Remove-Item -LiteralPath $Destination -Force
+    }
+    if ($link) {
+        $linkError = $null
+        for ($n = 1; $n -le 50; $n++) {
+            $master = Join-Path $StageStoreDir "$hash-$n$([IO.Path]::GetExtension($Source))"
+            try {
+                if (-not (Test-Path -LiteralPath $master -PathType Leaf)) {
+                    New-Item -ItemType Directory -Force -Path $StageStoreDir | Out-Null
+                    $part = "$master.$PID.tmp"
+                    Copy-Item -LiteralPath $Source -Destination $part -ErrorAction Stop
+                    try { [IO.File]::Move($part, $master) } catch { Remove-Item -LiteralPath $part -Force }   # a parallel run created it first
+                }
+                # Every link to a master shows its content: one that was written through any link would reach every later run.
+                if (-not $script:StageCheckedMasters.ContainsKey($master)) {
+                    if ((Get-Item -LiteralPath $master).Length -ne $len -or (Get-FileHash -LiteralPath $master -Algorithm SHA256).Hash -ne $hash) {
+                        Write-Warning "STORE_MASTER_BAD $master does not hold the content of its name; left as it is, the next number is used"
+                        $script:StageCheckedMasters[$master] = $false
+                    }
+                    else { $script:StageCheckedMasters[$master] = $true }
+                }
+                if (-not $script:StageCheckedMasters[$master]) { continue }
+                New-Item -ItemType HardLink -Path $Destination -Target $master -ErrorAction Stop | Out-Null
+                $script:StageLinkedBytes += $len; $script:StageLinkedCount++
+                return
+            } catch { $linkError = $_ }   # usually 1024 links reached: try the next master
+        }
+        Write-Warning "HardLink fallo para $Source, se copia: $linkError"
     }
     Copy-Item -LiteralPath $Source -Destination $Destination -Force
     $script:StageCopiedBytes += $len; $script:StageCopiedCount++
@@ -200,7 +230,7 @@ Get-ChildItem -LiteralPath $SourceBinFull -Recurse -File | ForEach-Object {
 }
 
 # Desplegar el OptiScaler.addon64 recien compilado
-Copy-StageFile -Source $AddonBuilt.FullName -Destination (Join-Path $AppStageDir "OptiScaler.addon64")
+Copy-StageFile -Source $AddonBuilt.FullName -Destination (Join-Path $AppStageDir "OptiScaler.addon64") -AllowLink
 Write-Host "Desplegado addon: $($AddonBuilt.FullName)"
 
 # Copiar shaders DXBC compilados (requeridos por -SceneCoverageCapture)
@@ -211,9 +241,8 @@ if (Test-Path -LiteralPath $SourceDxbc -PathType Container) {
 
 # Si existe el build CMake del demo, desplegar SU exe/DLLs y superponer SUS shaders DXBC
 # (bin\ contiene binarios commiteados que pueden ser anteriores a las fuentes actuales).
-# NOTA (E1.2 0c): este overlay copia TODOS los .exe/.dll del build, incluido nvngx_dlss.dll, como copia REAL (sin
-# enlace) A PROPOSITO: Copy-StageFile borra antes el destino, de modo que el hard link a bin\ del paso anterior se
-# sustituye por un archivo propio del run y nunca se escribe sobre bin\.
+# NOTA (E1.2 0c, cambiada el 2026-12-25): este overlay despliega TODOS los .exe/.dll del build, incluido nvngx_dlss.dll.
+# Las DLL se enlazan desde _store (nunca desde bin\ ni desde el build), asi que nunca se escribe sobre bin\.
 $BuiltDemoDir  = Join-Path $DemoBuildDir "ngx_dlss_demo\Release"
 $BuiltDemoExe  = Join-Path $BuiltDemoDir "ngx_dlss_demo.exe"
 $BuiltDxbc     = Join-Path $DemoBuildDir "donut\shaders\dxbc"
@@ -234,7 +263,7 @@ if ($SkipDemoBuild -and (Test-Path -LiteralPath $BuiltDemoExe -PathType Leaf)) {
 $StagedExe = $null
 if (Test-Path -LiteralPath $BuiltDemoExe -PathType Leaf) {
     Get-ChildItem -LiteralPath $BuiltDemoDir -File | Where-Object { $_.Extension -in @('.exe', '.dll') } |
-        ForEach-Object { Copy-StageFile -Source $_.FullName -Destination (Join-Path $AppStageDir $_.Name) }
+        ForEach-Object { Copy-StageFile -Source $_.FullName -Destination (Join-Path $AppStageDir $_.Name) -AllowLink:($_.Extension -eq ".dll") }
     $StagedExe = Join-Path $AppStageDir "ngx_dlss_demo.exe"
     Write-Host "Desplegado demo compilado: $BuiltDemoExe ($((Get-FileHash -LiteralPath $BuiltDemoExe -Algorithm SHA256).Hash))"
     if (Test-Path -LiteralPath $BuiltDxbc -PathType Container) {
@@ -259,7 +288,7 @@ if ($StageOverlay) {
         $dest = Join-Path $AppStageDir $rel
         $destDir = Split-Path -Parent $dest
         if (-not (Test-Path -LiteralPath $destDir -PathType Container)) { New-Item -ItemType Directory -Force -Path $destDir | Out-Null }
-        Copy-StageFile -Source $f.FullName -Destination $dest   # removes the destination first: never writes through a hard link
+        Copy-StageFile -Source $f.FullName -Destination $dest -AllowLink:($f.Extension -eq ".dll")   # removes the destination first: never writes through a hard link
         $version = [string]$f.VersionInfo.FileVersion
         if (-not $version) { $version = 'none' }
         Write-RunLine "STAGE_OVERLAY file=$rel version=$($version.Replace(' ', '')) sha256=$((Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash) bytes=$($f.Length) source=$($f.FullName)"
@@ -355,5 +384,12 @@ Write-RunLine "UNIFIED_END timestamp=$(Get-Date -Format 'yyyy-MM-ddTHH:mm:ss.fff
 Get-ChildItem -Path $ResultsDir -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object {
     Write-Host "ARCHIVO: $($_.FullName) ($($_.Length) bytes)"
 }
+
+# Disk space: link the identical logs of app\ and results\ and compress them (contents unchanged). Never changes the exit code.
+try {
+    $Optimizer = Join-Path $OptiRepo ".claude\skills\stage-harness\scripts\optimize_runs.py"
+    & python -I -X utf8 $Optimizer finish --root (Split-Path -Parent $RunRoot) --runs (Split-Path -Leaf $RunRoot) --bin $SourceBinFull | ForEach-Object { Write-Host $_ }
+    if ($LASTEXITCODE -ne 0) { Write-Warning "optimize_runs.py finish: exit $LASTEXITCODE" }
+} catch { Write-Warning "optimize_runs.py finish: $_" }
 
 exit $HarnessExit

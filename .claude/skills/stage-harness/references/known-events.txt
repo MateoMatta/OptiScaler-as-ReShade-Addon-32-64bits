@@ -31,6 +31,8 @@ addon_ngx_readback
 addon_ngx_readback_summary
 addon_ngx_release
 addon_ngx_shutdown_hook
+addon_menu
+addon_menu_setting
 addon_panel
 addon_panel_draw
 addon_panel_setting

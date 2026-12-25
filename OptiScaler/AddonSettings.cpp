@@ -22,6 +22,10 @@ Setting _settings[] = {
     { "Upscaler", L"OPTISCALER_ADDON_UPSCALER", {} },
     { "FfxIndex", L"OPTISCALER_ADDON_FFX_INDEX", {} },
     { "DlssPreset", L"OPTISCALER_ADDON_DLSS_PRESET", {} },
+    // E1.14e1b: the game's flags XeFG needs at its creation, written by the add-on itself (no variable).
+    { "XeFGDepthInverted", L"", {} },
+    { "XeFGJitteredMV", L"", {} },
+    { "XeFGHighResMV", L"", {} },
 };
 std::mutex _mutex; // the panel stores from the present thread
 

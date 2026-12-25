@@ -1,4 +1,7 @@
 #include "pch.h"
+#if defined(OPTISCALER_RESHADE_ADDON)
+#include <AddonMenu.h>
+#endif
 #include "Magnifier_Common.h"
 #include <menu/menu_overlay_base.h>
 #include <menu/input/input_system.h>
@@ -36,7 +39,11 @@ void Magnifier_Common::FilloutStruct(float Width, float Height, InternalMagnifie
     }
     else
     {
+#if defined(OPTISCALER_RESHADE_ADDON)
+        const auto mouseScreenPos = AddonMenu::MousePosition(Width, Height); // no OptiInput in the add-on
+#else
         const auto mouseScreenPos = OptiInput::GetMouseScreenPos();
+#endif
         internalStruct.CursorPosX = mouseScreenPos.x;
         internalStruct.CursorPosY = mouseScreenPos.y;
 

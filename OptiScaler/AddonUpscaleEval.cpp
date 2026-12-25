@@ -2063,6 +2063,72 @@ Status GetStatus()
     return copy;
 }
 
+bool RunWithMenuFeature(void (*draw)(void*), void* argument)
+{
+    std::lock_guard lock(_stateMutex);
+    State& state = State::Instance();
+    struct Restore
+    {
+        State& state;
+        IFeature* feature = state.currentFeature;
+        API api = state.api;
+        API swapchainApi = state.swapchainApi;
+        ~Restore()
+        {
+            state.currentFeature = feature;
+            state.api = api;
+            state.swapchainApi = swapchainApi;
+        }
+    } restore { state };
+    state.currentFeature = _enabled ? Resolve(_main) : nullptr;
+    state.api = DX11;
+    state.swapchainApi = DX11;
+    // Declared test mode: a rebuild request that was already there before the menu drew must survive it.
+    static const bool priorRequest = AddonUpscaler::TestInject("menu_prior_request");
+    if (priorRequest)
+        state.changeBackend[0x7fff0001] = true;
+    // Only what the menu asks for is withdrawn: a request of the core or of the evaluation that was there stays.
+    const auto newBackend = state.newBackend;
+    std::map<unsigned int, bool> requested;
+    for (const auto& [id, changed] : state.changeBackend)
+        requested[id] = changed;
+    bool asked = false;
+    const auto withdraw = [&]
+    {
+        asked = asked || state.newBackend != newBackend;
+        state.newBackend = newBackend;
+        for (auto& [id, changed] : state.changeBackend)
+        {
+            const auto before = requested.find(id);
+            const bool was = before != requested.end() && before->second;
+            asked = asked || (changed && !was);
+            changed = was;
+        }
+    };
+    try
+    {
+        draw(argument);
+    }
+    catch (...)
+    {
+        withdraw();
+        throw;
+    }
+    withdraw();
+    if (priorRequest)
+    {
+        static bool logged = false;
+        if (!logged)
+        {
+            logged = true;
+            if (_log != nullptr)
+                _log("event=addon_menu state=prior_request kept=%u", state.changeBackend[0x7fff0001] ? 1u : 0u);
+        }
+        state.changeBackend.erase(0x7fff0001);
+    }
+    return asked;
+}
+
 void OnPresent()
 {
     const ULONGLONG last = _lastFollowedTick.load();

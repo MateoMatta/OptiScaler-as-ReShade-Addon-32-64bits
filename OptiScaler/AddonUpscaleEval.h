@@ -40,6 +40,9 @@ struct Status
     unsigned long long evaluates = 0, succeeded = 0, failures = 0, copies = 0;
 };
 Status GetStatus();
+// E1.14e1b: runs draw with the add-on's live feature published in State (menu_common reads it), under the lock of the
+// evaluation. A backend change the menu asks for is withdrawn (it would destroy the feature); returns true when it asked.
+bool RunWithMenuFeature(void (*draw)(void*), void* argument);
 // Every D3D11 present: notices that the application has stopped evaluating. Touches no D3D11 object.
 void OnPresent();
 // Live switch between off, observe and visible (the panel). No effect when the chain was not started.

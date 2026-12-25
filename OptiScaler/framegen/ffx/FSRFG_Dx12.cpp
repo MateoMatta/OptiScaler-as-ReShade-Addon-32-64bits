@@ -1,6 +1,9 @@
 #include "pch.h"
 
 #include "FSRFG_Dx12.h"
+#if defined(OPTISCALER_RESHADE_ADDON)
+#include <AddonFrameGen.h>
+#endif
 
 #include <State.h>
 #include <Util.h>
@@ -903,6 +906,9 @@ ffxReturnCode_t FSRFG_Dx12::DispatchCallback(ffxDispatchDescFrameGeneration* par
 
     LOG_DEBUG("frameID: {}, commandList: {:X}, numGeneratedFrames: {}", params->frameID, (size_t) cmdList,
               params->numGeneratedFrames);
+#if defined(OPTISCALER_RESHADE_ADDON)
+    AddonFrameGen::CountOffered(params->numGeneratedFrames);
+#endif
 
     // check for status
     if (!Config::Instance()->IsFGEnabled() || _fgContext == nullptr || state.scChanged)
