@@ -163,6 +163,16 @@ void DLSSG_Dx12::CreateContext(ID3D12Device* device, FG_Constants& fgConstants)
     }
 }
 
+#if defined(OPTISCALER_RESHADE_ADDON)
+int DLSSG_Dx12::ReleaseBeforeNgxShutdown()
+{
+    Deactivate();
+    if (StreamlineProxy::FreeResources() == nullptr)
+        return -1;
+    return static_cast<int>(StreamlineProxy::FreeResources()(sl::kFeatureDLSS_G, _viewport));
+}
+#endif
+
 void DLSSG_Dx12::DestroyFGContext()
 {
     Disable();
@@ -568,7 +578,7 @@ bool DLSSG_Dx12::Present()
             else
                 LOG_ERROR("_uiCommandList[{}]->Close() error: {:X}", fIndex, (UINT) closeResult);
 
-            _gameCommandQueue->Signal(_uiFence, _uiAllocatorFenceValues[fIndex]);
+            _gameCommandQueue->Signal(_uiFence, UIFenceSubmitValue(fIndex));
 
             _uiCommandListResetted[fIndex] = false;
         }

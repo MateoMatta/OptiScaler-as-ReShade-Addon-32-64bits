@@ -9,6 +9,7 @@
 #include "AddonHudResources.h"
 #include "AddonDepthOwner.h"
 #include "AddonCoreInit.h"
+#include "AddonFrameGen.h"
 #include "AddonUpscaler.h"
 #include "AddonUpscaleEval.h"
 #include "AddonModuleWatch.h"
@@ -679,10 +680,14 @@ static void OnAddonInitDevice(reshade::api::device* device)
             static_cast<void*>(device), GetAddonApiName(api), static_cast<unsigned int>(api),
             static_cast<unsigned long long>(device->get_native()), timingValid ? 1u : 0u, durationUs);
     }
+    if (api == reshade::api::device_api::d3d11)
+        AddonFrameGen::OnInitDevice(reinterpret_cast<void*>(device->get_native()));
 }
 
 static void OnAddonDestroyDevice(reshade::api::device* device)
 {
+    if (device->get_api() == reshade::api::device_api::d3d11)
+        AddonFrameGen::OnDestroyDevice(reinterpret_cast<void*>(device->get_native()));
     if (device != nullptr)
     {
         AcquireSRWLockExclusive(&_addonSwapchainLock);
@@ -2920,6 +2925,7 @@ extern "C" __declspec(dllexport) bool AddonInit(HMODULE hModule, HMODULE reshade
         AddonUpscaler::SetOnAbandon(&LogAddonAbandonment);
         AddonCoreInit::Initialize(hModule, &LogAddonEvent, userStart, quiet);
         AddonUpscaler::Initialize(&LogAddonEvent);
+        AddonFrameGen::Initialize(&LogAddonEvent); // before UpscaleEval: it asks whether frame generation is on
         AddonUpscaleEval::Initialize(&LogAddonEvent);
         LogAddonEvent(
             "event=log_configuration level=%d file=%u console=%u debug=%u "
@@ -3003,6 +3009,7 @@ extern "C" __declspec(dllexport) void AddonUninit(HMODULE hModule, HMODULE resha
         AddonHudResources::Shutdown();
         AddonDepthOwner::Shutdown();
         AddonUpscaleEval::Shutdown();
+        AddonFrameGen::Shutdown();
         AddonUpscaler::Shutdown();
         AddonCoreInit::Shutdown();
         AddonModuleWatch::Stop();

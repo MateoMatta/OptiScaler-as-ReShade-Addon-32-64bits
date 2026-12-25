@@ -329,7 +329,7 @@ bool Reprojection_Dx12::Present()
         if (_uiCommandList[fIndex]->Close() == S_OK)
             _gameCommandQueue->ExecuteCommandLists(1, (ID3D12CommandList**) &_uiCommandList[fIndex]);
 
-        _gameCommandQueue->Signal(_uiFence, _uiAllocatorFenceValues[fIndex]);
+        _gameCommandQueue->Signal(_uiFence, UIFenceSubmitValue(fIndex));
         _uiCommandListResetted[fIndex] = false;
     }
 

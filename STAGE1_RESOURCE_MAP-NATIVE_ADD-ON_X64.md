@@ -766,10 +766,107 @@ ReShade `v6.8.0` con tres archivos cambiados: da de baja el descriptor heap ante
 - **Defecto conocido, decision del usuario de dejarlo documentado:** FSR 2.2 en DX11 declara `unorm` unas texturas que su libreria precompilada crea como `R16G16_FLOAT`. Recompilar la libreria queda para el final de la Etapa 1.
 - Lectura de logs: mecanica completa mas manual de lo destacado.
 
-## Previsto: E1.14 y E1.15 (2026-12-21) ⚙️ (sin ejecutar, salvo E1.14-prep, E1.14a, E1.14b1 y E1.14e1)
+## E1.14b2 S0/S1 - Frame generation DX12 en el add-on (2026-12-24, worker Sonnet 5.6) ✅✅ (cerrada; ver "E1.14b2 - Cierre")
+Solo con `OPTISCALER_ADDON_FG=<salida>[+<reemplazo>]` (entrada de pruebas); sin la variable no hay hook ni linea de log. Demo DX11, ventana
+1600x900, sin V-sync, PresentMon 2.6.1 (FPS presentados). Evidencia y corridas: `..\E1.14b2-notes\` (`stages.md`).
+
+| Variante | Base / presentado | Resultado |
+|---|---|---|
+| sin FG (control) | 225 | 1x |
+| fsrfg | 223 / 446 | ✅✅ genera; sin errores de capas de depuracion |
+| xefg | 224 / 448 | ✅✅ genera; al salir XeFG avisa referencias vivas de su swapchain |
+| dlssg | 226 / 449 | ✅✅ genera sin capas de depuracion y con la ventana enfocada; ⚙️ con capas D3D12 y DLSS-G activo desde el primer frame el dispositivo se retira (ERROR 541) |
+| dlssg+ffx / +nukems / +arturs | 226 / 449 | El reemplazo se carga pero nunca recibe llamadas NGX: corre el DLSS-G real (faltan los hooks de carga). arturs ademas no tiene su DLL |
+| reprojection | 225 / 225 | No genera: deforma cada frame y exige HudlessColor, que no hay con HUD fix apagado. Con capas D3D12: recurso liberado en vuelo (ERROR 921) y salida 0x87D |
+| flipmeter+ffx | 224 / 224 | No disponible: E_NOINTERFACE (solo AMD); cae al swapchain normal |
+
+Limites nuevos: DLSS-G solo genera con la ventana enfocada (Streamline); redimensionar, Alt+Enter, fullscreen exclusivo y descarga/recarga sin probar (S2).
+
+## E1.14b2 S2/S3 - Riesgos y harness de frame generation (2026-12-24, worker Sonnet 5.6) ✅✅ (cerrada; ver "E1.14b2 - Cierre")
+Corridas en `..\E1.14b2-notes\` (`stages.md`). Lo de la tabla S0/S1 sobre capas D3D12, reprojection y reemplazos queda sustituido por:
+
+| Punto | Estado | Evidencia |
+|---|---|---|
+| Frames generados sin tearing (V-sync 1, base 15 fps) | ✅✅ 30/30/28 imagenes distintas por segundo sobre 14.9 de base, a mitad de camino (r=0.50; en dlssg, 29 de 30). Medido con compilaciones anteriores a la final, no repetido; controles FG off y frames repetidos | R1c, R1d |
+| DLSS-G con capas D3D12 (ERROR 541) | ✅✅ corregido: era nuestro, el valor de fence de la lista de UI se tomaba en Reset y se senalaba desordenado (solo build del add-on) | R6-* |
+| Reemplazos de nvngx_dlssg | Rechazados con `replacement_needs_ngx_redirection`: necesitan los detours de LoadLibrary del proxy | R7 |
+| reprojection | Rechazada con `reprojection_needs_hudless` | R9 |
+| Redimensionar, minimizar, fullscreen y volver | ✅✅ reanudan; XeFG fallaba al redimensionar (flags forzados a 0), corregido; XeFG no genera mientras dura el fullscreen exclusivo | S2-win2, S2-fse |
+| Upscalers del puente (ffx_12, xess_12, dlss_12) con las tres salidas | ✅✅ tras corregir dlss_12 + dlssg (NGX lo arrancaba Streamline sin la ruta de la DLL de DLSS) | S2-up, S2-dlss-fixed |
+| Ventanas secundarias, segunda swapchain, fallos inyectados | ✅✅ swapchain normal, sin caidas | R3, R5, S2-multi2 |
+| Detours de swapchain | 7 (XeFG 9) mientras genera, 0 al descargar (antes no se quitaban) | S2-hooks |
+| Application Verifier (fsrfg, xefg, dlssg) | ✅✅ 0 entradas; bajo el verificador el arranque tarda mas de un minuto | S2-av* |
+| Harness V3 `-AddonFrameGenOnly` | ✅✅ 5 casos; 16/16 mutaciones mueren por su motivo, 6/6 controles | `run-20261224-224231`, `run-20261224-224521` (capas) |
+| Sin `OPTISCALER_ADDON_FG` | caso `visible` sin tipos nuevos frente a `run-20261224-213049` | `run-20261224-224745` |
+
+Limites: DLSS-G solo genera con la ventana enfocada; Alt+Enter no se puede probar en el demo (tampoco cambia con FG off; con FG,
+PresentMon pierde 3-4 s los presents de la cadena del programa tras la tecla, sin explicar); descargar el add-on con la swapchain
+viva no se alcanza (ReShade no lo descarga, igual con FG off) y entonces los detours quedan (modulo fijado); no provocado el
+aviso `untracked_device` (`stereo` se provoco en S4); DLSS-RR con FG sin probar; ningun juego real.
+
+## E1.14b2 S4 - Hallazgos de la revision, provocados y corregidos (2026-12-24, worker Sonnet 5.6) ✅✅ (cerrada; ver "E1.14b2 - Cierre")
+Cada fallo se provoco antes de corregirlo, salvo la perdida de foco a mitad de medida (vista en el codigo). Las corridas `S4F-*` son de compilaciones previas a la final; las repeticiones con el binario congelado estan en "E1.14b2 - Cierre" (`..\E1.14b2-notes\stages.md`, corridas `S4P-*` antes y `S4F-*` despues).
+
+| Punto | Estado | Antes -> despues |
+|---|---|---|
+| Hook de otro componente sobre el nuestro y descarga/recarga; dos hilos creando el primer device | ✅✅ | recursion (exit 77 / 0xC00000FD) -> sin ciclo, FG activa |
+| Fallback blt en una ventana que ya tuvo swapchain FG | ✅✅ DISCARD: se crea flip model. ⚙️ MSAA o formato sin flip: la ventana queda congelada, solo aviso `blt_may_not_show` | imagen congelada con S_OK -> visible |
+| `CreateSwapChainForHwnd` con Scaling o AlphaMode | ✅✅ omitidas con motivo (`scaling`, `alpha_mode`); `stereo` ya se omitia | descartados en silencio -> como sin FG |
+| Swapchain creada en un hilo que termina | ✅✅ la ventana oculta es de un hilo propio | exit 0xC0000409 -> genera |
+| Ventana pequena primero; dos hilos a la vez | ✅✅ minimo 320x200 tambien visible; el segundo hilo se omite (`concurrent_creation`) | FG perdida para la ventana del juego -> correcta |
+| Camino DX11->DX12 que no se puede crear | ✅✅ se crea antes de devolver el wrapper; si falla, swapchain normal (`step=interop`). Si falla mas tarde: imagen atrasada, `copy_failed` y contador (no hay vuelta atras) | pantalla en blanco -> normal |
+| NGX apagado y vuelto a arrancar (DLSS-G) | ✅✅ el add-on reinicia NGX D3D12 para Streamline y reactiva | sin generacion -> 452 fps sobre 226, 0 errores |
+| Release del feature en otro hilo durante el Present | ✅✅ exclusion entre Present de FG y borrado; Application Verifier 0 entradas | 0xC0000005 -> exit 0 |
+| Harness | ✅✅ exige frames copiados/generados y 0 errores en el log del core; `PASS_LOG_ONLY` / `UNVERIFIED` aparte; `-AddonFrameGenCase`; 23/23 mutaciones, 6/6 controles | `run-20261224-231613` (PresentMon), `-231810` (sin), `-232007` (capas) |
+| Sin `OPTISCALER_ADDON_FG` | caso `visible` sin tipos nuevos | `run-20261224-233226` vs `-224745` |
+
+Limites: `untracked_device` no provocado; `scaling`/`alpha_mode` de ventanas que no son del juego sin probar; DLSS-G tras reinicio de NGX probado solo en
+el demo (usa el application id que el add-on da a Streamline); ningun juego real.
+
+## E1.14b2 - Cierre (2026-12-25, sesion `42aee7cd`, Opus 5.6 + workers Sonnet 5.6) ✅✅ (en el demo, con los limites listados)
+
+**Resultado:** el add-on genera frames por DX12 en un programa DX11 con FSR-FG, XeFG y DLSS-G: en el demo, unas 2 veces los frames del programa, contados por PresentMon. Esta apagado por defecto y solo se activa con la entrada de pruebas `OPTISCALER_ADDON_FG`; en el panel entra con E1.14e2. Detalle de cada fallo: secciones S0/S1, S2/S3 y S4.
+
+Congelado: 32 archivos de codigo y harness sin cambios al terminar (`FREEZE_INTACT`). Binarios usados: add-on `26d1edf0...6299`, Proxy `ca50d679...168b` (compila; no ejecutado), demo `fa53d696...e78a` (carpeta `build`; el `.exe` de `bin` que esta en el repo es antiguo y no es el que corre), ReShade corregida `550d9cfb...800a`. Pasada de 23:35 a 00:30. Despues se corrigio solo el harness de FG (abajo) y se repitieron sus corridas; los binarios no cambiaron.
+
+| Prueba | Corrida | Resultado |
+|---|---|---|
+| FG con PresentMon | `run-20261224-233531`, `run-20261225-005837` | PASS 5/5 las dos. Presentados/programa, con las de capas: fsrfg 2.02-2.08, xefg 2.02-2.06, dlssg 2.03-2.08; sin FG y con fallo inyectado, una sola cadena |
+| FG sin PresentMon | `run-20261224-233746`, `run-20261225-010051` | `PASS_LOG_ONLY` 5/5 (solo logs, no cuenta como PASS) |
+| FG con capas de DirectX | `run-20261224-233957`, `run-20261225-010302` | PASS 5/5 las dos, sin errores de capas |
+| Imagen visible, 8 variantes y defecto | `run-20261224-234211` a `-234753` | PASS 9/9 |
+| Reinicio de NGX, hilo de cierre, pausa | `run-20261224-234848`, `-234939`, `-235030` | PASS |
+| Evaluacion fsr31, dlss, ffx_12, dlss_12 | `run-20261224-235112` a `-235325` | PASS 4/4 |
+| Observadores, nucleo, ciclo de vida, creaciones | `run-20261224-235424`, `-235444`, `-235503`, `-235523`, `-235845` | PASS |
+| Regresion con vista inversa | `regression-20261225-000050.md` | 10 pasos sin fallos; suite `run-20261225-000311` PASS 18/18 (`shader-bindings` encendido) |
+| Suite con el add-on activo | `run-20261225-000848` | PASS 18/18 |
+| Fallos provocados otra vez | `runs\20261225-0017..0018-CL-*` | dlssg tras reinicio de NGX, liberacion en otro hilo, redimensionar xefg y gancho ajeno: salida 0, ganchos 0, log limpio |
+| Resto de fallos de S4, con el binario congelado | `runs\20261225-0043..0047-FB-*` (14) | salida 0, ganchos 0, log limpio y el resultado esperado en todos; MSAA sigue congelada (solo aviso) |
+| Application Verifier con el binario congelado | `runs\20261225-0049..0056-FB-av-*` (4) | fsrfg, xefg, dlssg y liberacion en otro hilo: 0 entradas, salida 0. En dlssg no se comprobo el foco, asi que no consta que generase |
+| FG con ffx_12, xess_12 y dlss_12, binario congelado | `runs\20261225-0106..0108-FC-up-*` (9) | las 9 combinaciones: unos 222 -> 440 FPS, sin fallos de evaluacion ni errores del nucleo |
+| Minimizar, redimensionar, pantalla completa y volver, binario congelado | `runs\20261225-0109..0110-FC-win-*` (3) | las tres salidas vuelven a 2x; XeFG se queda en 1x durante la pantalla completa y lo avisa en su log |
+| Mutaciones afectadas | `mutations.log` | 176/176 mueren, controles 19/19; tras corregir el harness, las de FG: 26/26, controles 6/6 |
+
+- Golden `strict_diff=0` en ciclo y suite; esquema de eventos correcto en las 38 corridas; higiene correcta.
+- **Lectura de logs:** mecanica completa mas manual de lo destacado, cada corrida contra una buena del mismo caso. Ningun tipo de linea sospechoso nuevo. Lo unico distinto: textos de creacion de swapchain de dlssg (cambia el identificador de ventana), un valor de tiempo de frame, y la linea `addon_upscale_backend`, que no sale en la corrida por defecto porque no se pidio ningun upscaler (igual que en `run-20261224-213049`).
+- **`dispatch_failed` al soltar el upscaler desde otro hilo:** 1 con el modo que retiene el Present y 60 sin el (dlssg). Es lo esperado: la prueba imita una pantalla de carga y presenta 300 ms sin datos nuevos; con log detallado (`FB-M2-dlssg-debug`), 59 de los 60 son el mismo frame, sin nada que generar. El otro queda sin explicar.
+- **Harness, hallado por los verificadores y provocado:** daba PASS si faltaba `debug-layers.txt` y salia con 0 si la lista de casos estaba vacia. Ahora falla en los dos, si el archivo quedo sin terminar y si `dispatch_failed` no es 0 en un caso normal. Una carpeta de caso ausente tambien falla, comprobado. `PASS_LOG_ONLY` y `UNVERIFIED` siguen saliendo con codigo 0: hay que leer el resumen.
+
+**Limites de E1.14b2:**
+- Solo una ventana genera a la vez, la primera que crea su swapchain: en la prueba de dos hilos se la quedo una ventana de prueba y la del juego siguio sin FG (`fg_swapchain_exists`), sin caidas.
+- Ningun juego real con FG: toca a mitad y al final de 1_B.
+- DLSS-G solo genera con la ventana enfocada. XeFG no genera mientras dura el fullscreen exclusivo. Alt+Enter no se puede probar en el demo; con FG, PresentMon pierde 3-4 s los presents del programa tras la tecla, sin explicar.
+- DLSS-G tras reiniciar NGX esta probado solo en el demo; al reanudar tras una pausa, la base baja un instante (unos 40 FPS).
+- No repetida con el binario final: la comprobacion de imagenes a mitad de camino (S2/S3).
+- MSAA o un formato sin flip en una ventana que ya tuvo FG: la imagen puede quedar congelada; solo hay aviso `blt_may_not_show`.
+- Si la copia de DX11 a DX12 falla con el juego ya en marcha, la imagen queda atrasada: se registra, no se recupera.
+- Reprojection y los reemplazos de `nvngx_dlssg` se rechazan con motivo; flipmeter no esta disponible en NVIDIA. El arreglo del ERROR 541 de DLSS-G es solo del add-on: el Proxy conserva el fallo.
+- La variante dlssd_12 (Ray Reconstruction) no se repitio en esta pasada; su ultima corrida es la de 1_A. Sin probar: Ray Reconstruction con FG, `untracked_device`, Scaling/AlphaMode en ventanas que no son del juego, y descargar el add-on con la swapchain viva.
+
+## Previsto: E1.14 y E1.15 (2026-12-21) ⚙️ (sin ejecutar, salvo E1.14-prep, E1.14a, E1.14b1, E1.14e1 y E1.14b2)
 
 - **E1.13 (cierre):** ejecutada; ver la seccion "E1.13 - Cierre" (evidencia, criterios y lo que queda pendiente).
-- **E1.14:** todas las variantes de XeSS, DLSS, FSR y FG; una corrida limpia por variante (propuesta por el usuario; detalle de Opus 5.6). Partes: **E1.14-prep** (respaldo de V3 y lector de logs con menos RAM; hecha, ver "E1.14-prep - Cierre"); **E1.14a** (backends nativos DX11; hecha, ver "E1.14a - Backends nativos DX11"); **E1.14b1** (upscalers por DX12; hecha, ver "E1.14b1"); **E1.14e1** (add-on usable; hecha, ver "E1.14e1"); pendientes: **E1.14b2** (FG por DX12), **E1.14c** (puente DX11 a Vulkan, con FG), **E1.14d** (cambio en caliente). Traspaso vigente: T4d, retomado con P4e. **Regla del usuario (2026-12-23):** se prueban todas las variantes de upscalers y FG, y las que fallen se intentan arreglar antes de darlas por imposibles (plan, E1.14). Sus tablas 2 (en frio) y 3 (en caliente) van al final de este archivo; la tabla 1 es la de E1.11b.
+- **E1.14:** todas las variantes de XeSS, DLSS, FSR y FG; una corrida limpia por variante (propuesta por el usuario; detalle de Opus 5.6). Partes: **E1.14-prep** (respaldo de V3 y lector de logs con menos RAM; hecha, ver "E1.14-prep - Cierre"); **E1.14a** (backends nativos DX11; hecha, ver "E1.14a - Backends nativos DX11"); **E1.14b1** (upscalers por DX12; hecha, ver "E1.14b1"); **E1.14e1** (add-on usable; hecha, ver "E1.14e1"); **E1.14b2** (FG por DX12; hecha, ver "E1.14b2 - Cierre"); pendientes: **E1.14c** (puente DX11 a Vulkan, con FG), **E1.14d** (cambio en caliente). Traspaso vigente: T4d, retomado con P4e. **Regla del usuario (2026-12-23):** se prueban todas las variantes de upscalers y FG, y las que fallen se intentan arreglar antes de darlas por imposibles (plan, E1.14). Sus tablas 2 (en frio) y 3 (en caliente) van al final de este archivo; la tabla 1 es la de E1.11b.
   - "Autor de cada píxel" (idea del usuario, aprobada el 2026-12-22; redactada por Opus 5.6): **hecho**, ver la sección "E1.14-prep".
 - **E1.14e** (pedida por el usuario el 2026-12-23; redactada por Opus 5.6; partida el mismo dia: e1, sin FG, va despues de E1.14b1 y cierra 1_A; e2, con FG, va despues de E1.14d; alcance de e1 aprobado, el de e2 por ensenar al usuario antes de programar)**:** salida visible, panel en ReShade y eleccion de upscaler/FG en el add-on. Detalle: plan, E1.14e.
 - **E1.14e1b** (propuesta del usuario, 2026-12-24; redactada por Opus 5.6; sin aprobar): abrir el menu original de OptiScaler desde un boton en la pestana de ReShade o con la tecla Insert.

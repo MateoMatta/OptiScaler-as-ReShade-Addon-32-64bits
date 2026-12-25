@@ -4,6 +4,7 @@
 #include "AddonUpscaleEval.h"
 #include "AddonCoreInit.h"
 #include "AddonD3D11State.h"
+#include "AddonFrameGen.h"
 #include "AddonNgxObserver.h"
 #include "AddonSettings.h"
 #include "AddonUpscaler.h"
@@ -394,6 +395,8 @@ void ReleaseFeatureObject(Feature& f)
     if (f.handle != nullptr)
     {
         const unsigned id = f.handle->Id;
+        // E1.14b2: the application can shut NGX down on another thread while its render thread presents.
+        const AddonFrameGen::FeatureWriteScope noPresent;
         // GPU not idle: the feature and everything it owns stays alive (leaked on purpose).
         if (AddonUpscaler::BridgeWaitIdle())
             NVSDK_NGX_D3D11_ReleaseFeature(f.handle); // sleeps 500 ms in the core
@@ -578,6 +581,13 @@ Outcome Evaluate(ID3D11DeviceContext* context, Feature& f, const Inputs& in)
     f.forceReset = false;
     state.currentFeature = nullptr;
     IFeature* after = state.changeBackend[id] ? nullptr : Resolve(f);
+    // E1.14b2: frame generation reads the feature of the game image at present time (and takes none for "upscaling
+    // paused"). Release() clears the pointer before the feature goes away.
+    if (AddonFrameGen::IsRequested() && &f == &_main && result == NVSDK_NGX_Result_Success)
+    {
+        state.currentFeature = after;
+        AddonFrameGen::OnEvaluated();
+    }
 
     if (result != NVSDK_NGX_Result_Success)
         out.reason = "evaluate_result";
@@ -1962,6 +1972,7 @@ void OnHostNgxShutdown()
     // Called from inside the host's NGX shutdown: no exception may unwind into it.
     try
     {
+        AddonFrameGen::OnHostNgxShutdown();
         std::lock_guard state(_stateMutex);
         StopPauseWatch();
         if (_ngxStarted || _stopped)
@@ -2027,7 +2038,7 @@ bool Initialize(LogFn log)
     AddonNgxObserver::SetModuleReloaded(&OnHostNgxReloaded);
     AddonNgxObserver::SetAfterEvaluate(&OnAfterEvaluate);
     AddonUpscaler::SetLog(log);
-    if (AddonUpscaler::UsesHostNgx(AddonUpscaler::Request()))
+    if (AddonUpscaler::UsesHostNgx(AddonUpscaler::Request()) || AddonFrameGen::IsRequested())
         AddonNgxObserver::SetBeforeHostShutdown(&OnHostNgxShutdown);
     if (!_userMode)
         _log("event=addon_upscale_eval_mode mode=enabled env=OPTISCALER_ADDON_UPSCALE_EVAL sample_frames=120,240,480,960,1920 "

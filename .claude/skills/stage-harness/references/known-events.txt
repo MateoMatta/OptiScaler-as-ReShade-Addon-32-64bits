@@ -1,5 +1,5 @@
 # known-events.txt - allow-list of `event=<name>` tokens for Get-RunSummary.ps1 (unknown-event detection).
-# GENERATED 2026-12-24 12:00 by scripts\Update-KnownEvents.ps1 FROM references\events-schema.json (single source of truth) - do not edit by hand.
+# GENERATED 2026-12-24 23:35 by scripts\Update-KnownEvents.ps1 FROM references\events-schema.json (single source of truth) - do not edit by hand.
 # Sources of the schema: every event=<name> literal in DEMO\ngx_dlss_demo\*.cpp|*.h (TemporalDiagnostics.cpp, DemoMain.cpp, NGXWrapper.cpp, ...),
 #          ROOT\OptiScaler\dllmain.cpp, AddonResourceSnapshot.h, AddonSwapchainEpochs.h + names/fields observed in runs.
 # Update: edit the schema with Update-EventsSchema.ps1 (-FromSources / -FromRuns / -AddEvent), then run Update-KnownEvents.ps1.
@@ -14,6 +14,7 @@ addon_depth_owner_row
 addon_depth_owner_summary
 addon_depth_sanity
 addon_detach
+addon_fg
 addon_hud_check
 addon_hud_observe
 addon_hud_observe_summary

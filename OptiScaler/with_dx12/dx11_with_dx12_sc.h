@@ -71,6 +71,14 @@ class DECLSPEC_UUID("23b064bb-482d-416c-93b1-829acedfb3d0") Dx11wDx12SC final : 
 
     HRESULT STDMETHODCALLTYPE SetHDRMetaData(DXGI_HDR_METADATA_TYPE Type, UINT Size, void* pMetaData) override;
 
+#if defined(OPTISCALER_RESHADE_ADDON)
+    // E1.14b2: builds the DX11 to DX12 path, with its first shared back buffer, before the first present.
+    bool PrepareInterop()
+    {
+        return _InitInteropObjects() && _RequestSharedBackBuffer(_GetDx11BackBufferIndexForPresent());
+    }
+#endif
+
   private:
     bool _InitInteropObjects();
     bool _RequestSharedBackBuffer(UINT index);

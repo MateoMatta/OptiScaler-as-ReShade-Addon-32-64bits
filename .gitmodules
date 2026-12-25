@@ -31,4 +31,4 @@
 [submodule "external/Probe-Diagnostics-ngx_dlss_demo"]
 	path = external/Probe-Diagnostics-ngx_dlss_demo
 	url = https://github.com/MateoMatta/Probe-Diagnostics-ngx_dlss_demo
-	branch = 1_Add-on_nativo_x64
+	branch = 1B_Add-on_x64_DX9-DX12_Vulkan

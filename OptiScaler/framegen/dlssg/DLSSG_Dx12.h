@@ -42,6 +42,10 @@ class DLSSG_Dx12 : public virtual IFGFeature_Dx12, public DLSSG_Common
     void EvaluateState(ID3D12Device* device, FG_Constants& fgConstants) override final;
 
     bool Present() override final;
+#if defined(OPTISCALER_RESHADE_ADDON)
+    // E1.14b2: turns generation off and frees DLSS-G's NGX feature; returns the sl::Result (-1: no slFreeResources).
+    int ReleaseBeforeNgxShutdown();
+#endif
 
     bool SetResource(Dx12Resource* inputResource) override final;
     void SetCommandQueue(FG_ResourceType type, ID3D12CommandQueue* queue) override final;

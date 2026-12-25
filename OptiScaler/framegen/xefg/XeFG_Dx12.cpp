@@ -612,7 +612,7 @@ void XeFG_Dx12::Deactivate()
             else
                 LOG_ERROR("_uiCommandList[{}]->Close() error: {:X}", fIndex, (UINT) closeResult);
 
-            _gameCommandQueue->Signal(_uiFence, _uiAllocatorFenceValues[fIndex]);
+            _gameCommandQueue->Signal(_uiFence, UIFenceSubmitValue(fIndex));
 
             _uiCommandListResetted[fIndex] = false;
         }
@@ -1331,7 +1331,7 @@ bool XeFG_Dx12::Present()
             else
                 LOG_ERROR("_uiCommandList[{}]->Close() error: {:X}", fIndex, (UINT) closeResult);
 
-            _gameCommandQueue->Signal(_uiFence, _uiAllocatorFenceValues[fIndex]);
+            _gameCommandQueue->Signal(_uiFence, UIFenceSubmitValue(fIndex));
 
             _uiCommandListResetted[fIndex] = false;
         }

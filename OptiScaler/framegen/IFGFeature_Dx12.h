@@ -81,6 +81,17 @@ class IFGFeature_Dx12 : public virtual IFGFeature
     bool _uiCommandListResetted[BUFFER_COUNT] { false, false, false, false };
     UINT64 _uiAllocatorFenceValues[BUFFER_COUNT] {};
     UINT64 _uiFenceValue = 0;
+
+    // The value a submission of this UI command list signals.
+    UINT64 UIFenceSubmitValue(UINT index)
+    {
+#if defined(OPTISCALER_RESHADE_ADDON)
+        // E1.14b2: a value taken at Reset() is signalled out of order (a later slot can be submitted first), so the wait for an
+        // earlier one returned before its list had run and its allocator was reset in flight (D3D12 ERROR #541 with DLSS-G).
+        _uiAllocatorFenceValues[index] = ++_uiFenceValue;
+#endif
+        return _uiAllocatorFenceValues[index];
+    }
     ID3D12Fence* _uiFence = nullptr;
     HANDLE _uiFenceEvent = nullptr;
 

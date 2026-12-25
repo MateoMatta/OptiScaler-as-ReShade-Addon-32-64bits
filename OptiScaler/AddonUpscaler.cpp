@@ -632,6 +632,26 @@ void SetLog(void (*log)(const char* format, ...)) { _bridgeLog = log; }
 
 const char* StartFailure() { return _startFailure; }
 
+void LocateSnippets()
+{
+    wchar_t modulePath[MAX_PATH] {};
+    GetModuleFileNameW(dllModule, modulePath, MAX_PATH);
+    const std::filesystem::path addonDir = std::filesystem::path(modulePath).parent_path();
+    const auto snippet = [&addonDir](const wchar_t* name, std::optional<std::wstring>& out) {
+        for (const auto& folder : { Util::ExePath().parent_path(), addonDir / L"OptiScaler" })
+        {
+            std::error_code ec;
+            if (std::filesystem::exists(folder / name, ec))
+            {
+                out = (folder / name).wstring();
+                return;
+            }
+        }
+    };
+    snippet(L"nvngx_dlss.dll", State::Instance().NVNGX_DLSS_Path);
+    snippet(L"nvngx_dlssd.dll", State::Instance().NVNGX_DLSSD_Path);
+}
+
 bool TestInject(const char* token)
 {
     static const std::string list = []
@@ -820,19 +840,7 @@ int StartNgxLayerOnce(ID3D11Device* device, const BackendRequest& request)
     // Only the proxy's init sets these: the core throws on an empty MainDllPath, and without the snippet paths the provider
     // silently creates FSR 2.2 instead of DLSS / DLSSD.
     config->MainDllPath.set_volatile_value((addonDir / L"OptiScaler").wstring());
-    const auto snippet = [&addonDir](const wchar_t* name, std::optional<std::wstring>& out) {
-        for (const auto& folder : { Util::ExePath().parent_path(), addonDir / L"OptiScaler" })
-        {
-            std::error_code ec;
-            if (std::filesystem::exists(folder / name, ec))
-            {
-                out = (folder / name).wstring();
-                return;
-            }
-        }
-    };
-    snippet(L"nvngx_dlss.dll", State::Instance().NVNGX_DLSS_Path);
-    snippet(L"nvngx_dlssd.dll", State::Instance().NVNGX_DLSSD_Path);
+    LocateSnippets();
 
     if (ngx)
     {

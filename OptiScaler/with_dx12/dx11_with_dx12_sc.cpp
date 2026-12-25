@@ -15,6 +15,14 @@
 #include <Util.h>
 #include <Config.h>
 #include <misc/IdentifyGpu.h>
+#if defined(OPTISCALER_RESHADE_ADDON)
+// AddonUpscaler.h cannot be included here (its forward declarations clash).
+namespace AddonUpscaler
+{
+bool TestInject(const char* token);
+}
+#include <AddonFrameGen.h>
+#endif
 
 #include <d3d11.h>
 #include <d3d11_4.h>
@@ -147,6 +155,17 @@ bool PrepareFGResize(IDXGISwapChain* fgSwapChain, UINT& bufferCount, DXGI_FORMAT
     flags &= ~DXGI_SWAP_CHAIN_FLAG_GDI_COMPATIBLE;
 
     flags = KeepTearingFlag(fgSwapChain, flags);
+
+#if defined(OPTISCALER_RESHADE_ADDON)
+    // E1.14b2: the DLSS-G swapchain carries the frame latency waitable object flag, which the application never asked for.
+    // DXGI rejects a resize that drops it (DXGI ERROR #213, E_INVALIDARG).
+    DXGI_SWAP_CHAIN_DESC own {};
+    if (fgSwapChain != nullptr && SUCCEEDED(fgSwapChain->GetDesc(&own)))
+    {
+        flags = (flags & ~DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT) |
+                (own.Flags & DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT);
+    }
+#endif
 
     return true;
 }
@@ -370,6 +389,15 @@ ULONG STDMETHODCALLTYPE Dx11wDx12SC::Release()
         if (fg != nullptr && fg->Mutex.getOwner() != 1 && fg->SwapchainContext() != nullptr)
         {
             fg->Deactivate();
+#if defined(OPTISCALER_RESHADE_ADDON)
+            // E1.14b2: xefgSwapChainDestroy fails while a reference to its swapchain is alive, and the context is then unusable
+            // for the next swapchain (INVALID_CONTEXT): our reference goes first.
+            if (State::Instance().activeFgOutput == FGOutput::XeFG)
+            {
+                _ReleaseInteropObjects();
+                SafeRelease(_fgSwapChain);
+            }
+#endif
             fg->ReleaseSwapchain(_handle);
         }
 
@@ -462,6 +490,14 @@ HRESULT STDMETHODCALLTYPE Dx11wDx12SC::Present(UINT SyncInterval, UINT Flags)
                       _CopyDx11BackBufferToShared(dx11Index) && _WaitDx11ThenDx12() &&
                       _CopyDx11SharedToDx12FGBackBuffer(dx11Index) && _WaitForInteropCopyOnPresentQueue();
     }
+
+#if defined(OPTISCALER_RESHADE_ADDON)
+    // Test only: fg_fail_copy makes the copies fail from the 100th present on.
+    static unsigned presents = 0;
+    if (++presents > 100 && AddonUpscaler::TestInject("fg_fail_copy"))
+        frameCopied = false;
+    AddonFrameGen::CountCopy(frameCopied);
+#endif
 
     if (!frameCopied)
         LOG_ERROR("Interop copy failed, presenting without the new frame");
@@ -946,6 +982,11 @@ HRESULT STDMETHODCALLTYPE Dx11wDx12SC::SetHDRMetaData(DXGI_HDR_METADATA_TYPE Typ
 
 bool Dx11wDx12SC::_InitInteropObjects()
 {
+#if defined(OPTISCALER_RESHADE_ADDON)
+    if (AddonUpscaler::TestInject("fg_fail_interop")) // test only: the DX11 to DX12 path cannot be built
+        return false;
+#endif
+
     if (_interopInitialized)
     {
         _RefreshCachedSwapchainDesc();

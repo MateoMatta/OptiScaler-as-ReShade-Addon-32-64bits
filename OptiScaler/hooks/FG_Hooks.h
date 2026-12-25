@@ -7,6 +7,11 @@
 class FGHooks
 {
   public:
+#if defined(OPTISCALER_RESHADE_ADDON)
+    // E1.14b2: the add-on counts its swapchain detours and takes them out at shutdown (the proxy keeps them for the process).
+    static unsigned SwapchainDetours();
+    static bool DetachSwapchainHooks();
+#endif
     static HRESULT CreateSwapChain(IDXGIFactory* pFactory, IUnknown* pDevice, DXGI_SWAP_CHAIN_DESC* pDesc,
                                    IDXGISwapChain** ppSwapChain);
 

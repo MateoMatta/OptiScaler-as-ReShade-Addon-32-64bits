@@ -213,6 +213,7 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
     <ClInclude Include="AddonHandleCensus.h" />
     <ClInclude Include="AddonD3D11State.h" />
     <ClInclude Include="AddonUpscaleEval.h" />
+    <ClInclude Include="AddonFrameGen.h" />
     <ClInclude Include="framegen\nvngx\Nvngx_Combo.h" />
     <ClInclude Include="framegen\reprojection\swapchain\reprojectionSwapchain.h" />
     <ClInclude Include="fsr4\FSR4DriverProvider.h" />
@@ -865,6 +866,7 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
     <ClCompile Include="AddonHandleCensus.cpp" />
     <ClCompile Include="AddonD3D11State.cpp" />
     <ClCompile Include="AddonUpscaleEval.cpp" />
+    <ClCompile Include="AddonFrameGen.cpp" />
     <ClCompile Include="AddonSettings.cpp" />
     <ClCompile Include="AddonPanel.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>

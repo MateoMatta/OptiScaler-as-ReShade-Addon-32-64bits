@@ -1742,6 +1742,11 @@ HRESULT DxgiFactoryHooks::DLSSGCreateSwapChain(IDXGIFactory* realFactory, IUnkno
             WrappedIDXGISwapChain4* wrapped;
             if ((*ppSwapChain)->QueryInterface(IID_PPV_ARGS(&wrapped)) != S_OK)
             {
+#if defined(OPTISCALER_RESHADE_ADDON)
+                // E1.14b2: the add-on presents to this swapchain itself. Through the native one DLSS-G generates nothing and
+                // our copies hit its real buffers from another queue (ERROR #907), so keep the Streamline proxy.
+                realSC = *ppSwapChain;
+#endif
                 *ppSwapChain = new WrappedIDXGISwapChain4(realSC, realDevice, localDesc.OutputWindow, localDesc.Flags,
                                                           false, *ppSwapChain);
 

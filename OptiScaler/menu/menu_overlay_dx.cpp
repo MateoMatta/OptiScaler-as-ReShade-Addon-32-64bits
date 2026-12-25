@@ -728,6 +728,12 @@ void MenuOverlayDx::CleanupRenderTarget(bool clearQueue, HWND hWnd)
 void MenuOverlayDx::Present(IDXGISwapChain* pSwapChain, UINT SyncInterval, UINT Flags,
                             const DXGI_PRESENT_PARAMETERS* pPresentParameters, IUnknown* pDevice, HWND hWnd, bool isUWP)
 {
+#if defined(OPTISCALER_RESHADE_ADDON)
+    // E1.14b2: the add-on shows its panel in ReShade, never OptiScaler's menu. With frame generation this is reached from the
+    // FG swapchain, where DLSS-G owns the queue: drawing here removed the D3D12 device (ERROR #907).
+    return;
+#endif
+
     if (!Config::Instance()->OverlayMenu.value_or_default())
     {
         MenuOverlayBase::Present();

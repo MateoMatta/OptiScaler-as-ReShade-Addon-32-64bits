@@ -59,6 +59,10 @@ std::string BackendName(IFeature* feature);
 // it before releasing a feature. LogBridgeReady: one line with the D3D12 objects and the hook measurements, after a creation.
 bool BridgeWaitIdle();
 
+// Where the DLSS snippets are (the program's folder, then OptiScaler\\). NGX keeps the search paths of its first start on a
+// device, and with the DLSS-G output that start is Streamline's: the paths have to be known before the FG swapchain.
+void LocateSnippets();
+
 // E1.14e1. Declared test mode: true when OPTISCALER_ADDON_TEST_INJECT (comma separated) holds this token.
 bool TestInject(const char* token);
 

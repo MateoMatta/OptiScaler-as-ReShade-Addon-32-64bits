@@ -148,7 +148,7 @@ bool IFGFeature_Dx12::SubmitUICommandList(UINT index)
     _gameCommandQueue->ExecuteCommandLists(1, (ID3D12CommandList**) &_uiCommandList[index]);
     _uiCommandListResetted[index] = false;
 
-    auto signalResult = _gameCommandQueue->Signal(_uiFence, _uiAllocatorFenceValues[index]);
+    auto signalResult = _gameCommandQueue->Signal(_uiFence, UIFenceSubmitValue(index));
     if (FAILED(signalResult))
     {
         LOG_ERROR("UI allocator fence signal failed. slot {}, fence {}, result {:X}", index,

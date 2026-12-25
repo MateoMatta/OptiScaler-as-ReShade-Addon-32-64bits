@@ -25,6 +25,14 @@
 
 #include <d3d12.h>
 #include <detours/detours.h>
+#if defined(OPTISCALER_RESHADE_ADDON)
+// AddonUpscaler.h cannot be included here (its forward declarations clash).
+namespace AddonUpscaler
+{
+bool TestInject(const char* token);
+}
+#include <AddonFrameGen.h>
+#endif
 
 #define XEFG_RESOURCE_REF_LIMIT 1
 
@@ -635,6 +643,23 @@ bool FGHooks::IsDx12InteropPresentSC(IUnknown* pSwapChain)
     return pSwapChain != nullptr && pSwapChain == _dx12InteropPresentSC;
 }
 
+
+#if defined(OPTISCALER_RESHADE_ADDON)
+namespace
+{
+// Which of the swapchain methods carry our detour: HookFGSwapchain attaches the optional ones only for XeFG.
+unsigned _attachedMask = 0;
+}
+
+unsigned FGHooks::SwapchainDetours()
+{
+    unsigned count = 0;
+    for (unsigned mask = _attachedMask; mask != 0; mask &= mask - 1)
+        ++count;
+    return count;
+}
+#endif
+
 void FGHooks::HookFGSwapchain(IDXGISwapChain* pSwapChain)
 {
     if (o_FGSCPresent != nullptr || pSwapChain == nullptr)
@@ -700,6 +725,20 @@ void FGHooks::HookFGSwapchain(IDXGISwapChain* pSwapChain)
         }
 
         auto detourResult = DetourTransactionCommit();
+#if defined(OPTISCALER_RESHADE_ADDON)
+        if (detourResult == NO_ERROR)
+        {
+            const bool xefg = State::Instance().activeFgOutput == FGOutput::XeFG;
+            const bool wanted[] = { true, true, true, true, true, o_FGSCPresent1 != nullptr, o_FGSCResizeBuffers1 != nullptr,
+                                    xefg && o_FGSCGetFullscreenState != nullptr, xefg && o_FGSCGetFullscreenDesc != nullptr,
+                                    xefg && o_FGSCGetFrameLatencyWaitableObject != nullptr &&
+                                        (Config::Instance()->SimulateWaitableObject.value_or_default() ||
+                                         State::Instance().gameEngine == GameEngineType::Unity) };
+            _attachedMask = 0;
+            for (unsigned i = 0; i < std::size(wanted); ++i)
+                _attachedMask |= wanted[i] ? 1u << i : 0u;
+        }
+#endif
         if (detourResult != NO_ERROR)
         {
             LOG_ERROR("Failed to attach detour: {:X}", detourResult);
@@ -1344,6 +1383,10 @@ HRESULT FGHooks::hkFGPresent1(IDXGISwapChain1* This, UINT SyncInterval, UINT Fla
 HRESULT FGHooks::FGPresent(IDXGISwapChain* This, UINT SyncInterval, UINT Flags,
                            const DXGI_PRESENT_PARAMETERS* pPresentParameters)
 {
+#if defined(OPTISCALER_RESHADE_ADDON)
+    // E1.14b2: the upscaler's feature, read below and by the generators, is not deleted during this present.
+    const AddonFrameGen::FeatureReadScope featureRead;
+#endif
     _lastPresentFlags = Flags;
 
     if (_borderlessPending)
@@ -1399,6 +1442,23 @@ HRESULT FGHooks::FGPresent(IDXGISwapChain* This, UINT SyncInterval, UINT Flags,
         if (auto currentFeature = State::Instance().currentFeature; currentFeature != nullptr)
         {
             std::optional<double> upscalerTimeOpt {};
+
+#if defined(OPTISCALER_RESHADE_ADDON)
+            // Test only: the first present without a new evaluate (a loading screen) keeps the pointer for two seconds, so
+            // that a release on another thread has the time to delete the feature under it.
+            if (AddonUpscaler::TestInject("fg_hold_feature"))
+            {
+                static long lastFrame = -1;
+                static bool held = false;
+                const long frame = currentFeature->FrameCount();
+                if (!held && frame > 100 && frame == lastFrame)
+                {
+                    held = true;
+                    Sleep(2000);
+                }
+                lastFrame = frame;
+            }
+#endif
 
             if (state.swapchainInteropApi == SwapchainInteropApi::Dx11wDx12 && state.currentD3D11Device != nullptr)
             {
@@ -1491,7 +1551,13 @@ HRESULT FGHooks::FGPresent(IDXGISwapChain* This, UINT SyncInterval, UINT Flags,
         else if (state.activeFgInput == FGInput::FSRFG30)
             FSR3FG::ffxPresentCallback();
 
+#if defined(OPTISCALER_RESHADE_ADDON)
+        const bool dispatched = fg->Present();
+        if (fgFeatureActive)
+            AddonFrameGen::CountDispatch(dispatched);
+#else
         fg->Present();
+#endif
     }
     else if (willPresent && fg != nullptr)
     {
@@ -1786,3 +1852,45 @@ void FGHooks::ReleaseFGSwapchain(IUnknown* swapchain, bool releaseReferences)
 
     _skipReleaseChecks = false;
 }
+
+#if defined(OPTISCALER_RESHADE_ADDON)
+bool FGHooks::DetachSwapchainHooks()
+{
+    if (_attachedMask == 0)
+        return true;
+
+    DetourTransactionBegin();
+    DetourUpdateThread(GetCurrentThread());
+    unsigned bit = 0;
+    const auto detach = [&](auto& original, auto hook)
+    {
+        if ((_attachedMask & (1u << bit++)) != 0)
+            DetourDetach(&(PVOID&) original, hook);
+    };
+    detach(o_FGRelease, hkFGRelease);
+    detach(o_FGSCPresent, hkFGPresent);
+    detach(o_FGSCResizeTarget, hkResizeTarget);
+    detach(o_FGSCResizeBuffers, hkResizeBuffers);
+    detach(o_FGSCSetFullscreenState, hkSetFullscreenState);
+    detach(o_FGSCPresent1, hkFGPresent1);
+    detach(o_FGSCResizeBuffers1, hkResizeBuffers1);
+    detach(o_FGSCGetFullscreenState, hkGetFullscreenState);
+    detach(o_FGSCGetFullscreenDesc, hkGetFullscreenDesc);
+    detach(o_FGSCGetFrameLatencyWaitableObject, hkGetFrameLatencyWaitableObject);
+    if (DetourTransactionCommit() != NO_ERROR)
+        return false;
+
+    _attachedMask = 0;
+    o_FGRelease = nullptr;
+    o_FGSCPresent = nullptr;
+    o_FGSCSetFullscreenState = nullptr;
+    o_FGSCGetFullscreenState = nullptr;
+    o_FGSCResizeBuffers = nullptr;
+    o_FGSCResizeTarget = nullptr;
+    o_FGSCGetFullscreenDesc = nullptr;
+    o_FGSCPresent1 = nullptr;
+    o_FGSCResizeBuffers1 = nullptr;
+    o_FGSCGetFrameLatencyWaitableObject = nullptr;
+    return true;
+}
+#endif

@@ -278,7 +278,7 @@ Tamaños: S ≈ un worker corto; M ≈ un worker completo; L ≈ partir en dos s
 | E1.14a | Todas las variantes con backend nativo DX11 | M | E1.14-prep | cerrada 2026-12-23 (XeSS y Ray Reconstruction no pueden en DX11 aquí; presets sin comprobar) | `MAPA`, "E1.14a" |
 | E1.14b1 | **1_A.** Puente DX11→DX12: upscalers DX12 | L | E1.14a | cerrada 2026-12-23 (7 variantes funcionan; 4 no superan el criterio de imagen en un fotograma) | `MAPA`, "E1.14b1" |
 | E1.14e1 | **1_A, la cierra.** Add-on utilizable: salida visible, panel en ReShade y elección de upscaler, sin frame generation | L (partir) | E1.14b1 | cerrada (2026-12-24), y con ella 1_A: harness, dos juegos reales y panel; commits app `041c517f` y demo `b1b7261` | `MAPA`, "E1.14e1" |
-| E1.14b2 | **1_B.** Frame generation por DX12 | L | E1.14e1 | pendiente | — |
+| E1.14b2 | **1_B.** Frame generation por DX12 | L | E1.14e1 | cerrada (2026-12-25) en el demo; apagada por defecto, sin juegos reales todavía | `MAPA`, "E1.14b2 - Cierre" |
 | E1.14c | **1_B.** Puente DX11→Vulkan: upscalers y FG Vulkan | L | E1.14a | pendiente | — |
 | E1.14d | **1_B.** Cambio de variante en caliente | S | E1.14a-c | pendiente | — |
 | E1.14e1b | **Propuesta (usuario, 2026-12-24).** Menú original de OptiScaler abierto desde la pestaña de ReShade | M | E1.14e1 | sin aprobar | — |
@@ -286,7 +286,7 @@ Tamaños: S ≈ un worker corto; M ≈ un worker completo; L ≈ partir en dos s
 | E1.15 | **1_B.** Puentes x64 por API de juego (DX9, DX10, DX11, DX12, Vulkan) y DX9-DX12→Vulkan. **Última de la Etapa 1** | L (partir) | E1.14e2 | pendiente | — |
 | 1_C | ReShade oficial 6.9.1 o posterior en lugar de la 6.8.0 corregida | S | 1_B cerrada | aprobada, sin ejecutar; recordar al usuario al cerrar 1_B | `STAGE1_PLAN_1C-RESHADE_6.9.1.md` |
 
-**Estado (2026-12-23):** E1.1-E1.13 cerradas el 2026-12-22 (evidencia y límites en `MAPA`). E1.14-prep, E1.14a y E1.14b1 cerradas el 2026-12-23; orden: E1.14e1 (cierra 1_A) → E1.14b2 → E1.14c → E1.14d → E1.14e2 → E1.15 (cierra 1_B). Los commits de cada sub-etapa están en `git log` de cada repo.
+**Estado (2026-12-23):** E1.1-E1.13 cerradas el 2026-12-22 (evidencia y límites en `MAPA`). E1.14-prep, E1.14a y E1.14b1 cerradas el 2026-12-23; E1.14e1 (cierra 1_A), el 2026-12-24; E1.14b2, el 2026-12-25; orden: E1.14c → E1.14d → E1.14e2 → E1.15 (cierra 1_B). Los commits de cada sub-etapa están en `git log` de cada repo.
 
 ### E1.1 — Harness que no se cuelga en silencio y staging ligero
 
