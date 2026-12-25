@@ -279,14 +279,15 @@ Tamaños: S ≈ un worker corto; M ≈ un worker completo; L ≈ partir en dos s
 | E1.14b1 | **1_A.** Puente DX11→DX12: upscalers DX12 | L | E1.14a | cerrada 2026-12-23 (7 variantes funcionan; 4 no superan el criterio de imagen en un fotograma) | `MAPA`, "E1.14b1" |
 | E1.14e1 | **1_A, la cierra.** Add-on utilizable: salida visible, panel en ReShade y elección de upscaler, sin frame generation | L (partir) | E1.14b1 | cerrada (2026-12-24), y con ella 1_A: harness, dos juegos reales y panel; commits app `041c517f` y demo `b1b7261` | `MAPA`, "E1.14e1" |
 | E1.14b2 | **1_B.** Frame generation por DX12 | L | E1.14e1 | cerrada (2026-12-25) en el demo; apagada por defecto, sin juegos reales todavía | `MAPA`, "E1.14b2 - Cierre" |
-| E1.14c | **1_B.** Puente DX11→Vulkan: upscalers y FG Vulkan | L | E1.14a | pendiente | — |
+| E1.14c | **1_B.** Puente DX11→Vulkan: upscalers y FG Vulkan. Partida en **c1** (upscalers) y **c2** (FG Vulkan) (partición de Opus 5.6, 2026-12-25) | L | E1.14a | c1 en pausa (2026-12-25: funciona en el demo, faltan los arreglos V1-V9 y el cierre; el usuario adelantó E1.14e1b); c2 pendiente | — |
 | E1.14d | **1_B.** Cambio de variante en caliente | S | E1.14a-c | pendiente | — |
-| E1.14e1b | **Propuesta (usuario, 2026-12-24).** Menú original de OptiScaler abierto desde la pestaña de ReShade | M | E1.14e1 | sin aprobar | — |
+| E1.14e1b | **1_B.** Menú original de OptiScaler, abierto con un botón en la pestaña de ReShade o la tecla Insert (propuesta del usuario, 2026-12-24) | M | E1.14e1 | aprobada por el usuario (2026-12-25); en marcha, antes que E1.14c por decisión del usuario | — |
 | E1.14e2 | **1_B.** Frame generation en el add-on utilizable y en su panel | M | E1.14b2, c, d, e1 | pendiente | — |
+| E1.14f | **1_B.** Juegos DX11 x64 SIN upscaler ni FG propios: upscaling (principal) y FG (secundaria) con datos propios (propuesta del usuario, 2026-12-25) | L (partir) | E1.14e1b | aprobada por el usuario (2026-12-25); empieza al cerrar E1.14e1b | — |
 | E1.15 | **1_B.** Puentes x64 por API de juego (DX9, DX10, DX11, DX12, Vulkan) y DX9-DX12→Vulkan. **Última de la Etapa 1** | L (partir) | E1.14e2 | pendiente | — |
 | 1_C | ReShade oficial 6.9.1 o posterior en lugar de la 6.8.0 corregida | S | 1_B cerrada | aprobada, sin ejecutar; recordar al usuario al cerrar 1_B | `STAGE1_PLAN_1C-RESHADE_6.9.1.md` |
 
-**Estado (2026-12-23):** E1.1-E1.13 cerradas el 2026-12-22 (evidencia y límites en `MAPA`). E1.14-prep, E1.14a y E1.14b1 cerradas el 2026-12-23; E1.14e1 (cierra 1_A), el 2026-12-24; E1.14b2, el 2026-12-25; orden: E1.14c → E1.14d → E1.14e2 → E1.15 (cierra 1_B). Los commits de cada sub-etapa están en `git log` de cada repo.
+**Estado (2026-12-23):** E1.1-E1.13 cerradas el 2026-12-22 (evidencia y límites en `MAPA`). E1.14-prep, E1.14a y E1.14b1 cerradas el 2026-12-23; E1.14e1 (cierra 1_A), el 2026-12-24; E1.14b2, el 2026-12-25; orden: E1.14e1b → E1.14c → E1.14d → E1.14e2 → E1.15 (cierra 1_B). Los commits de cada sub-etapa están en `git log` de cada repo.
 
 ### E1.1 — Harness que no se cuelga en silencio y staging ligero
 
@@ -509,7 +510,16 @@ Pedida por el usuario; redactada por Opus 5.6. Posición aprobada el 2026-12-23:
 - **Riesgo principal:** la FG del proxy sustituye el swapchain al crearlo (`Dx11wDx12SC`). No está comprobado que un add-on, que ReShade carga después, pueda hacer lo mismo. Hay que resolver esa duda antes de prometer la parte 4.
 - **Cambio en E1.14e1 (propuesto por Opus 5.6, aprobado por el usuario, 2026-12-24; hecho):** FSR 3.1.2 (DX11) como upscaler por defecto del add-on, no del Proxy; FSR 2.2 queda como opción. Rectificación (2026-12-24): no es respaldo en el add-on; si el upscaler elegido no carga, se queda la imagen original del juego. Sus errores de formato en DX11 nacen en la librería precompilada de AMD (ver el traspaso); el usuario aprobó dejarlo documentado (2026-12-24). Orden de prioridad del usuario: compatibilidad y funcionamiento completos en la RTX 5070, luego más variantes, luego más APIs.
 - **Tarea final de la Etapa 1 (opción de Opus 5.6, momento fijado por el usuario, 2026-12-24; propuesta, sin alcance cerrado):** intentar corregir FSR 2.2 en DX11 recompilando `ffx_fsr2_api_dx11_x64.lib` con `r_lock_status` / `rw_lock_status` sin `unorm`, después de E1.15. Falta el código fuente exacto de la librería. Afecta también al Proxy: compararlo antes y después.
-- **Propuesta E1.14e1b (idea del usuario, 2026-12-24; viabilidad y posición redactadas por Opus 5.6; sin aprobar, sin código):** botón "Abrir GUI de OptiScaler" en la pestaña de ReShade, **o la tecla Insert** (pedido del usuario, mismo día), que abra el menú original de OptiScaler. A favor: `menu\menu_common.cpp` y `menu_dx11.cpp` ya se compilan en el add-on, con su propio ImGui (1.92.0 WIP) separado del de ReShade (19250). Por resolver: quién lo dibuja y cuándo (evento de ReShade, sin sus hooks de swapchain), reparto de ratón y teclado con ReShade, qué opciones tienen efecto en el add-on (las demás, ocultas o en gris) y no guardar ajustes que rompan el arranque. Posición sugerida: primera de 1_B, antes de E1.14b2, para que E1.14e2 (FG) use ya ese menú.
+- **E1.14e1b (idea del usuario, 2026-12-24; viabilidad redactada por Opus 5.6; aprobada por el usuario el 2026-12-25; va en 1_B, antes de terminar E1.14c por decisión del usuario del mismo día; encargo en `..\E1.14e1b-notes\BRIEF.md`; decidido con el usuario el 2026-12-25: plan A, menú original como instancia oculta dibujada sobre el juego, con un solo panel abierto a la vez (regla del usuario); plan B, solo si falla el A, el mismo menú pintado en una textura y mostrado como imagen en la pestaña de ReShade):** botón "Abrir GUI de OptiScaler" en la pestaña de ReShade, **o la tecla Insert** (pedido del usuario, mismo día), que abra el menú original de OptiScaler. A favor: `menu\menu_common.cpp` y `menu_dx11.cpp` ya se compilan en el add-on, con su propio ImGui (1.92.0 WIP) separado del de ReShade (19250). Por resolver: quién lo dibuja y cuándo (evento de ReShade, sin sus hooks de swapchain), reparto de ratón y teclado con ReShade, qué opciones tienen efecto en el add-on (las demás, ocultas o en gris) y no guardar ajustes que rompan el arranque. Posición sugerida: primera de 1_B, antes de E1.14b2, para que E1.14e2 (FG) use ya ese menú.
+  - **Nombre y acceso (propuesta del usuario con Opus 5.6; aprobado por el usuario, 2026-12-25; en marcha):** el add-on pasa a llamarse "OptiScaler as ReShade Add-on"; se mantiene la pestaña "OptiScaler" y se añade en "Add-ons" una línea de estado con el mismo botón. Home (la tecla de ReShade) forma parte de la regla de un solo panel.
+  - **Regla de pruebas de frame generation (usuario, 2026-12-25):** secuencia x2 → x4 → x2 en caliente en cada generador que lo admita (DLSS-G, XeFG, FSR-FG y los que se añadan). El máximo se lee de la biblioteca en ejecución; si no llega a x4, se usa el mayor disponible y se anota. Hasta esta fecha solo se había probado x2 (E1.14b2).
+  - **Entradas en gris de la tarjeta "Detected" (pedido del usuario, 2026-12-25; reparto por etapas propuesto por Opus 5.6).** Un punto verde tiene que ser cierto; lo que quede apagado muestra su motivo.
+    - **E1.14e1b (ahora):** `nvngx.dll`, `nvngx_dlssd`, `nvngx replacement`, `libxess`, `FFX 3.1`, `FFX SR`, `FFX FG`, `DLSS capable GPU` (apagada en una RTX 5070: defecto) y los avisos de archivo ausente de la pestaña Frame Gen.
+    - **E1.14c1:** `FFX Vk` y `FFX Vk SR`. **E1.14c2:** `FFX Vk FG`.
+    - **E1.14d:** `FSR4 capable GPU`. Probar FSR 4 INT8 en la RTX 5070: una captura del usuario muestra FSR 4.0.2 activo en una RTX 3070 con OptiScaler v0.9.0 (proxy, DX12). Aquí no está probado; no forzar `Fsr4GpuSupport` antes de esa prueba. Las DLL INT8 de la carpeta del usuario son modificadas: registrar SHA256 y firma.
+    - **E1.14e2:** las opciones de FG del menú que dependan de elegir FG en el add-on, incluidos `dlssg_to_fsr3` (Nukem) y DLSS Enabler si se admiten.
+    - **Etapa 2 (forma sin ReShade):** `FSR hooks` y `OptiPatcher`: necesitan ganchos o parches en el juego, que el add-on no instala.
+    - **No aplica:** `Linux`.
 - **Alcance de E1.14e1 (propuesto por Opus 5.6 y **aprobado por el usuario**, 2026-12-23):**
   1. Imagen visible: tras el DLSS del juego, copiar el resultado del add-on en la salida del juego; si algo falla, se queda la imagen original. Modos: apagado, solo observar (como hoy) y visible.
   2. Uso sin harness: hoy la evaluación se activa solo con variables de entorno. Guardar los ajustes en la configuración de ReShade.
@@ -520,6 +530,31 @@ Pedida por el usuario; redactada por Opus 5.6. Posición aprobada el 2026-12-23:
   - **Juego real:** Baldur's Gate 3 (`bg3_dx11.exe`), con gráficos mínimos o medios (usuario). El usuario autoriza configurar y modificar lo necesario en las carpetas de juegos de Steam. Reglas: copia previa de lo que se cambie, lista de cambios, restaurar al terminar, sin conexión y nunca juegos con anti-cheat.
   - **Fuera:** frame generation, HDR, juegos sin DLSS propio, x86 y el menú completo de OptiScaler.
 - **Referencia:** prueba manual del 2026-12-23 con el **proxy** (no el add-on), ReShade cargado como `ReShade64.dll` y el demo DX11. Panel con `Insert`, cambio DLSS a XeSS (Dx12) en vivo, FSR-FG 2x y XeFG 2x activos. Fue una comprobación visual y de log, sin harness: no es evidencia de cierre.
+
+### E1.14f — Juegos sin upscaler ni frame generation propios: entradas "Native" y "NativeFG" (APROBADA por el usuario, 2026-12-25)
+
+Propuesta por el usuario; redactada por Opus 5.6. **Posición y alcance aprobados por el usuario (2026-12-25); sin código todavía.** Ya estaba en la "Meta final" de `STAGE2_HANDOFF-NEXT_STEPS.md` y en la etapa 3 de la sección 7.3 (flujo óptico); esto adelanta a 1_B la parte DX11 x64 con ReShade. El usuario autoriza en ella **motion vectors y jitter propios**, como excepción a la regla de la Etapa 1, y deja a criterio del hilo principal la ejecución y corrección de estas sub-etapas.
+
+- **Idea:** cuando el juego no llama a DLSS, el add-on reúne o crea los datos que faltan y alimenta los generadores y upscalers que ya funcionan. En el menú sería otra fuente de "FG Input", junto a OptiFG (nombre de trabajo: `NativeFG`).
+- **De dónde saldría cada dato:** color, el back buffer; profundidad, un buffer del juego localizado como hace el add-on Generic Depth de ReShade; motion vectors, primero los del propio juego si los dibuja (por ejemplo, para su TAA), después flujo óptico (NVIDIA Optical Flow por hardware, o la textura de `Uplift.fx` o Launchpad si el usuario los tiene instalados; Launchpad es propietario: solo leer su textura); HUD, la copia sin HUD y la máscara de E1.9, que en un juego real hay que localizar.
+- **Prioridad del usuario (2026-12-25): el upscaling es lo principal; la frame generation, lo secundario.** Partes, en ese orden:
+  - **f1. Dibujar a menos y mostrar a más:** el jugador baja la resolución en el juego y el add-on presenta a la del monitor, primero con un escalador espacial. Da FPS sin necesitar datos del juego y es la referencia que f3 tiene que superar. Dificultad: swapchain de salida mayor que la del juego, ratón, pantalla completa; el HUD se escala con la imagen.
+  - **f2. Localizar datos:** profundidad y posibles motion vectors del juego, con una medida de confianza y un aviso claro si no hay. Si no hay motion vectors: flujo óptico, comparado con los verdaderos del demo (error medido, no a ojo).
+  - **f3. Upscaling temporal (FSR, DLSS, XeSS) con esos datos:** necesita jitter. Idea por probar (Opus 5.6): desplazar el viewport menos de un píxel en las pasadas de escena, con el evento `bind_viewports` de ReShade, en vez de modificar la cámara del juego. Criterio: mejor que f1 frente a la referencia nativa, medido en el demo; si no lo supera, se dice y se para. Con resolución nativa sirve además de antialiasing (tipo DLAA), sin ganar FPS.
+  - **f4. NativeFG:** FSR-FG, XeFG y DLSS-G con los mismos datos; x2 → x4 → x2 en caliente donde se admita.
+  - **f5. Solo la escena a menos resolución, HUD nítido:** cambiar el tamaño de los render targets de la escena. Depende de cada juego; investigación con resultado incierto.
+- **Límites previstos:** el flujo óptico falla en bordes, transparencias y HUD (halos o deformación); la frame generation añade latencia; la profundidad puede no localizarse en todos los juegos.
+- **Primer banco de pruebas:** el demo con su DLSS apagado (tiene datos verdaderos para comparar) y después How to Fish (Unity, D3D11 x64, sin upscaler propio).
+- **Contraste con el diagrama oficial de entradas y salidas (README de OptiScaler, leído el 2026-12-25 a petición del usuario):** todas las entradas oficiales son algo que el juego ya ofrece (DLSS, XeSS, FSR 2+, DLSS-FG, FSR-FG). Falta la fila "el juego no ofrece nada": esa es esta sub-etapa.
+  - **Se divide en dos entradas**, como en el diagrama: una entrada "Native" en Super Resolution (f1, f3 y f5; la principal) y `NativeFG` en "FG Input" (f4). Los nombres son de trabajo.
+  - **Las salidas no se tocan.** `NativeFG` entregaría lo mismo que entrega OptiFG en `inputs\FG\Upscaler_Inputs_Dx11wDx12.cpp` (`SetResource` de velocidad y profundidad, `SetMVScale`, `SetJitter`, `SetCameraValues`, `StartNewFrame`), con otra procedencia. Leído en el código; sin probar.
+  - Sin DLSS del juego tampoco hay cámara (near, far, FoV) ni reset de escena: valores configurables y detección propia.
+  - El README oficial limita OptiFG a DX12. En el add-on, FSR-FG, XeFG y DLSS-G ya generan en un programa DX11 (E1.14b2, solo en el demo).
+  - Según el diagrama, el modo de más de x2 de XeFG es solo para tarjetas Arc, y FSR4-FG solo para RDNA4. En la RTX 5070, x4 se espera solo con DLSS-G; se comprobará lo que declare cada biblioteca.
+- **DLSS5-AIO, código leído en parte (commit `09301f55`, Opus 5.6, 2026-12-25; sin ejecutarlo):** captura la imagen final, pasa a DLSS jitter 0 siempre, presenta por DirectComposition (en la ventana del juego o en una ventana propia encima) y corrige el ratón interceptando funciones de Windows. Licencia Apache 2.0.
+- **Cómo evitar sus cuatro problemas (diseño de Opus 5.6; sin probar):** (1) ratón: no cambiar la ventana ni las coordenadas del juego; convertirlas solo si la pantalla completa exclusiva lo exige; (2) modo ventana: envolver la swapchain del juego en su misma ventana, como ya hace `AddonFrameGen` para FG, y tratar la pantalla completa como sin bordes; (3) imagen negra: volver a la imagen original del juego hasta que la salida nueva esté lista; (4) latencia: evaluar el mismo frame, sin cola; la del flujo óptico y la de FG no desaparecen. f5 evitaría los tres primeros de raíz, porque el juego seguiría a resolución nativa.
+- **Selector "Upscaler Input" (idea del usuario, 2026-12-25; nombres propuestos por Opus 5.6, por aprobar):** `Auto`, `Game` y `NativeSR`, en paralelo a "FG Input" y `NativeFG`. `Game` muestra el aviso de elegir el upscaler en el juego (hoy, en `menu\menu_common.cpp`, "Please select %s as upscaler..."). `Auto` usa el del juego si existe y, si no, propone `NativeSR` sin activarlo solo. El add-on solo recibe hoy las llamadas DLSS del juego en DX11: el aviso no debe nombrar FSR ni XeSS hasta que se admitan.
+- **Orden recomendado por Opus 5.6 (2026-12-25, tercera versión, con el upscaling primero; aprobado por el usuario el mismo día):** E1.14e1b → E1.14f1 a f3 → E1.14e2 (selector de FG Input / FG Output y x2-x4, DX11) → E1.14f4 → E1.14c → E1.14d → E1.14f5 → E1.15. Motivo: el selector de upscaler ya existe, así que f1 a f3 no esperan a e2; f4 sí. La parte Vulkan de e2 pasa a E1.14c2. Punto de control tras f1 y tras f3: enseñar resultados al usuario antes de seguir. En contra: retrasa Vulkan y el cierre de 1_B, y la calidad de f3 no está asegurada.
 
 ### E1.15 — Puentes x64 por API de juego (última sub-etapa de la Etapa 1)
 
@@ -557,7 +592,7 @@ Idea del usuario; reparto y nombres redactados por Opus 5.6.
 | Parte | Objetivo | Sub-etapas |
 |---|---|---|
 | 1_A | Mínimo entregable: add-on x64 utilizable en juegos DX11 | E1.1 a E1.14a, E1.14b1 y E1.14e1 (salida visible, panel, elegir upscaler) |
-| 1_B | Extensión, también con ReShade: frame generation, Vulkan y juegos DX9, DX10, DX12 y Vulkan | E1.14b2, c, d, E1.14e2, E1.15 |
+| 1_B | Extensión, también con ReShade: frame generation, Vulkan y juegos DX9, DX10, DX12 y Vulkan | E1.14b2, E1.14e1b, c, d, E1.14e2, E1.15 |
 | 1_C | Pasar de la ReShade 6.8.0 corregida a la oficial 6.9.1 o posterior y repetir las pruebas. **Aprobada por el usuario (2026-12-24) para después de 1_B; sin ejecutar** | `STAGE1_PLAN_1C-RESHADE_6.9.1.md` |
 
 - **Orden aprobado:** E1.14e1 se adelanta a E1.14b2. Sustituye al orden anterior del mismo día (E1.14e después de E1.14d).
@@ -790,6 +825,30 @@ Sesión "Etapa 1 (E1.14a en adelante)". Lee CLAUDE.md, tu memoria (incluida wher
 Continúa la sesión `42aee7cd` de la Etapa 1. Lee CLAUDE.md, tu memoria y STAGE1_HANDOFF-NEXT_STEPS.md, empezando por "Al volver". Ya he desactivado claude-artifacts, Claude Docs y context7. Primero descarga y comprueba los ejemplos DX9/DX10 en E1.15-downloads y después haz E1.14a, con las reglas del prompt P4d y los cambios de docs sin commit que se indican ahí.
 ```
 
+**P4f** — escrito en `1b19b2e7` (Opus 5.6) a petición del usuario, para empezar E1.14f. Sirve en la misma sesión o en una nueva.
+
+```text
+Sub-etapa E1.14f (juegos DX11 x64 sin DLSS, FSR ni XeSS propios). Lee CLAUDE.md, tu memoria, STAGE1_HANDOFF-NEXT_STEPS.md, la sección "E1.14f" de ARCHITECTURE_PLAN.md y ..\E1.14f-notes\BRIEF.md. Usa fable-mode v6.6 (workers y verificadores Sonnet, nunca Haiku), la skill stage-harness y el ciclo madurado (matta-prove-it-loop). Trabaja solo en la rama 1B_Add-on_x64_DX9-DX12_Vulkan. Empieza solo si E1.14e1b está cerrada; si no, ciérrala antes.
+
+Objetivo: que OptiScaler as ReShade Add-on dé upscaling (lo principal) y frame generation (lo secundario) en juegos que no traen ninguno, con menos molestias que DLSS5-AIO: sin ratón desplazado, sin obligar al modo ventana, sin imagen negra al cambiar de resolución y con la menor latencia añadida posible.
+
+Orden: f1, f2, f3; después E1.14e2; después f4. Aquí haz f1, f2 y f3:
+1. f1: el juego dibuja a menos resolución y el add-on presenta a la del monitor en la misma ventana del juego, con un escalador espacial. Prueba pantalla completa, sin bordes y ventana.
+2. f2: localiza la profundidad y los motion vectors del juego; si no hay motion vectors, créalos con NVIDIA Optical Flow. Mide el error contra los verdaderos del demo.
+3. f3: FSR 3.1, DLSS y XeSS con esos datos y jitter propio por viewport. Si el jitter no se puede aplicar bien, dilo y mide sin él.
+Menú: lista "Upscaler Input" (Auto, Game, NativeSR), con el aviso de "selecciona DLSS en el juego" solo en Game.
+
+Reglas de cierre:
+- Compara siempre con el escalado que ya hace el juego o Windows, con el escalador espacial de f1 y con la resolución nativa. Si f3 no supera a f1, dilo y para.
+- Mide FPS, tiempo de GPU, latencia, memoria e imagen. V-sync desactivada. Ningún arreglo se cierra sin provocar antes su fallo.
+- Los cuatro problemas de DLSS5-AIO son casos de prueba con PASS, FAIL o UNVERIFIABLE.
+- Con la entrada en Game, el comportamiento actual no cambia.
+- Prueba primero en el demo, con su DLSS apagado, y después en How to Fish; copia de seguridad antes y restaurar al terminar.
+- Código de DLSS5-AIO (Apache 2.0): solo si hace falta, con atribución y anotando qué se tomó. Nada de Launchpad (propietario).
+
+Enséñame capturas y números al terminar f1 y al terminar f3, y espera mi visto bueno antes de seguir. Al cerrar cada parte: double-check, documentos sincronizados, commit y push en los dos repos.
+```
+
 ### Ramas por etapa (regla del usuario, 2026-12-22)
 
 Cada etapa trabaja en una rama con el **mismo nombre** en la app y en el demo.
@@ -901,3 +960,6 @@ Cada cambio dice **quién lo propuso** (usuario o modelo con versión) y **quié
 - 2026-12-24 (pedido del usuario; redactado por Opus 5.6): **plan B hecho**, ReShade 6.8.0 corregido y en uso en el demo (`app-archive\Opcion B - correccion Reshade`; resultados: mapa, "ReShade 6.8.0 corregido"). **Plan A** = parte nueva 1_C, después de 1_B y antes de recompilar FSR 2.2: `STAGE1_PLAN_1C-RESHADE_6.9.1.md`. Sin ejecutar; hay que recordárselo al usuario.
 - 2026-12-24 (decisión del usuario; redactado por Opus 5.6): la `dxgi.dll` corregida se sube al repo del demo y 1_B se cierra con ella y un último push. Después, rama propia para 1_C en los dos repos, con la ReShade oficial 6.9.1, pruebas, cierre y push en esa rama.
 - 2026-12-24 (decisión del usuario; redactado por Opus 5.6): **1_A cerrada.** Se prescinde de `/code-review ultra` (rechazado dos veces por tamaño; el usuario confía en las pruebas propias), también en los cierres siguientes. Skill personal `matta-prove-it-loop` creada. Regla reafirmada: cada parte se trabaja solo en su rama, se termina al 100% y se sube a GitHub: 1_A, 1_B y 1_C.
+- 2026-12-25 (propuesta del usuario; redactada por Opus 5.6): **E1.14f**, juegos DX11 x64 sin upscaler ni FG propios ("NativeFG"). Estado: propuesta; falta aprobar posición y alcance.
+- 2026-12-25 (decisión del usuario; redactado por Opus 5.6): **E1.14f aprobada** dentro de 1_B, con motion vectors y jitter propios. Orden: E1.14e1b → f1 a f3 → e2 → f4 → c → d → f5 → E1.15. Las pruebas del usuario en juegos, con mando, pasan a la última sub-etapa; hasta entonces prueba Claude con el demo y, si hace falta, con Baldur's Gate 3 y How to Fish.
+- 2026-12-25 (idea del usuario; redactada por Opus 5.6): selector "Upscaler Input" para E1.14f y prompt P4f (sección 9).

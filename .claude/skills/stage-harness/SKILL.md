@@ -49,8 +49,8 @@ by walking up from their own location, so they work from this repo checkout wher
 ## Sub-stages and lessons (2026-12-21)
 
 - Current order: E1.13 (closed 2026-12-22) -> E1.14-prep (closed 2026-12-23) -> E1.14a (closed 2026-12-23) -> E1.14b1 (DX12 upscalers, closed 2026-12-23) -> E1.14e1 (usable add-on without FG, closes part 1_A) ->
-  (proposed, not approved: E1.14e1b, the original OptiScaler menu opened from the ReShade tab)
-  part 1_B: E1.14b2 (DX12 FG, closed 2026-12-25), c, d -> E1.14e2 (FG in the panel) -> E1.15 (x64 bridges per game API, last of
+  (E1.14e1b, the original OptiScaler menu opened from the ReShade tab or Insert: approved 2026-12-25, before E1.14c by user decision)
+  part 1_B: E1.14b2 (DX12 FG, closed 2026-12-25), E1.14e1b -> E1.14f1-f3 (upscaling in games without DLSS) -> E1.14e2 (FG in the panel) -> f4 -> c -> d -> f5 -> E1.15 (x64 bridges per game API, last of
   Stage 1) -> Stage 2 (x86; its plan is renewed first in a docs-only session, STAGE2_HANDOFF-NEXT_STEPS.md). Checks and scope: ARCHITECTURE_PLAN.md section 6. DX9/DX10/DX12/Vulkan/FG are allowed only inside E1.14/E1.15.
 - Add-on selectors that Invoke-StageRegression does NOT run (launch them apart, one at a time): -AddonNgxObserveOnly, -AddonHudObserveOnly,
   -AddonCoreInitOnly, -AddonUpscaleCreateOnly (needs -SecondsPerCase 120), -AddonUpscaleEvalOnly, -AddonVisibleOnly, -AddonFrameGenOnly, and the suite with -AddonUpscaleActive.

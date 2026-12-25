@@ -243,3 +243,7 @@ Paso 4, plan. Con mi respuesta:
 
 Usa fable-mode v6.6 y la skill .claude\skills\stage-harness. Los verificadores son Sonnet, nunca Haiku ni otro Fable. Al terminar: double-check, documentos sincronizados (ARCHITECTURE_PLAN.md, sección 9), commit y push con el comando III en la rama nueva de los dos repos, mostrándome el comando, y exporta la conversación a la carpeta de Handover.
 ```
+
+- **Recordatorio pedido por el usuario (2026-12-25): ReShade como plugin de OptiScaler.** OptiScaler puede cargar ReShade él mismo (`LoadReShade=true` en `[Plugins]`, DLL renombrada a `ReShade64.dll`), y cada uno conserva su menú: https://github-wiki-see.page/m/TheRazerMD/OptiScaler/wiki/Compatibility-with-other-mods-(Reshade,-SpecialK). Recordárselo cuando una etapa trate esa forma de uso. Sin probar en este proyecto.
+- **Pendiente desde E1.14e1b (usuario, 2026-12-25; reparto de Opus 5.6):** las entradas `FSR hooks` y `OptiPatcher` del menú original quedan apagadas en el add-on porque necesitan ganchos o parches en el juego. Decidir en la forma sin ReShade si se admiten.
+- **Posible adelanto (usuario, 2026-12-25; propuesta):** la parte DX11 x64 de "juegos sin upscaling ni frame generation propios" se hace en 1_B como E1.14f (aprobada el 2026-12-25). La Etapa 2 la reutiliza en vez de repetirla; x86 y la forma sin ReShade siguen aquí.
