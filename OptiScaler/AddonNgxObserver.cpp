@@ -712,6 +712,8 @@ void SetQuiet() { _quiet.store(true, std::memory_order_relaxed); }
 
 void SetModuleReloaded(ModuleReloadedFn callback) { _moduleReloaded.store(callback, std::memory_order_relaxed); }
 
+uint64_t EvaluateCount() { return _evalCount.load(std::memory_order_relaxed); }
+
 void EnableForUser()
 {
     if (_enabled.load(std::memory_order_relaxed))

@@ -961,7 +961,85 @@ Congelado: 32 archivos sin cambios al terminar (`FREEZE_INTACT`). Binarios: add-
 - Opciones sin probar: FSR 3.x de ffx_12, camara cerca/lejos, FSR input values, MAS/depth-adaptive, Open Wiki; solo leidas en el codigo: modelo de XeSS, presets de DLSS y Apply, Generic App Id y casillas de init_flags; pestana Quirks oculta. Ctrl+clic en un deslizador acepta valores fuera de rango (igual que el original) y la tira lateral dice "FSR (2.00)" con 3.1.2.
 - Ningun juego real: toca a mitad y al final de 1_B.
 
-## Previsto: E1.14 y E1.15 (2026-12-21) ⚙️ (sin ejecutar, salvo E1.14-prep, E1.14a, E1.14b1, E1.14e1, E1.14b2 y E1.14e1b)
+## E1.14f1 - NativeSR: Cierre (2026-12-25, sesiones `4027c7a9` y siguiente, Opus 5.6 + workers Sonnet 5.6) ✅✅ (en el demo, con los limites listados)
+
+**Resultado:** en un programa DX11 x64 sin upscaler, el add-on muestra la imagen del juego (por ejemplo 1280x720) al tamano de la ventana o del monitor, dentro de la misma ventana. Envuelve la swapchain: buffer del juego oculto mas una swapchain flip real en la misma ventana, y escala en Present con FSR1 EASU+RCAS, bicubico o bilineal. Selector "Upscaler Input" (Auto, Game, NativeSR); solo actua con NativeSR elegido antes de arrancar. Con Auto (o sin ajuste) no hay ninguna linea `addon_nativesr` en las regresiones; con Game solo la del ajuste (`phase=config`), sin envolver nada (`nsr-game`). A la espera del visto bueno del usuario.
+
+Congelado: 22 archivos, sin cambios al terminar (`FREEZE_INTACT`). Binarios: add-on `4b622fda...7615`, Proxy `7e857a0c...3ef7` (compila; no ejecutado), demo `dd395073...5021`. Salida en `..\E1.14f-notes\close\results.txt`.
+
+| Prueba | Corrida | Resultado |
+|---|---|---|
+| NativeSR, con capas de DirectX | `run-20261225-193136` | PASS 40/40 en una sola corrida |
+| Menu, con capas de DirectX | `run-20261225-195036` | PASS 22/22 |
+| FG con PresentMon | `run-20261225-200004` | 7 PASS + 2 `ONLY_X2`, 0 fallos |
+| FG sin PresentMon | `run-20261225-200836` | 1 PASS + 8 `PASS_LOG_ONLY` (solo logs, no cuentan como PASS) |
+| FG con capas de DirectX | `run-20261225-201551` | 7 PASS + 2 `ONLY_X2` |
+| Imagen visible, 8 variantes y defecto | `run-20261225-202424` a `-203017` | PASS 9/9 |
+| Reinicio de NGX, hilo de cierre, pausa | `run-20261225-203114`, `-203206`, `-203258` | PASS |
+| Evaluacion fsr31, dlss, ffx_12, dlss_12 | `run-20261225-203342` a `-203559` | PASS 4/4 |
+| Observadores, nucleo, ciclo de vida, creaciones | `run-20261225-203658`, `-203719`, `-203740`, `-203800`, `-204123` | PASS |
+| Regresion con vista inversa | `regression-20261225-204330.md` | 10 pasos sin fallos; suite `run-20261225-204556` PASS 18/18 (`shader-bindings` encendido) |
+| Suite con el add-on activo | `run-20261225-205144` | PASS 18/18 |
+| Fallos provocados de E1.14b2, otra vez | `..\E1.14f-notes\close\go-*.txt` | salida 0, ganchos 0, cierre del log sin perdidas; `M2-hold` da `dispatch_failed=1`, igual que en los cierres de E1.14b2 y E1.14e1b (sin explicar) |
+| Mutaciones de NativeSR | `close\nsr-mutations.log`, `close\bgra-rerun.txt` | 33/34 en la pasada; `bgra` sobrevivio porque la mutacion no cambiaba nada; corregida y repetida aparte, detectada, y tambien la nueva `bgra-colour` |
+| Mutaciones generales | `close\mutations.log` | 179/179 mueren, controles 19/19, mismos motivos de fallo que en el cierre de E1.14e1b. Las 74 del menu no se repitieron (`Harness.Menu.ps1` no cambio) |
+
+- Corridas repetidas, conservadas: `run-20261225-190610` dio 39/40 (una barra de microfono de otro programa tapaba el demo en `nsr-bicubic`) y `run-20261225-192644` quedo incompleta (se movio el raton). La suite general de mutaciones se paro dos veces (pausa del usuario; cambio a 3 procesos en paralelo) y se repitio entera.
+- Capas de DirectX en NativeSR: 0 errores, salvo el id=365 de `nsr-otherchain` (ver limites).
+- Fallos inyectados (N8, `nsr-inject`): al fallar cada paso de la creacion queda la swapchain normal del juego; al fallar el escalado en Present queda el estirado simple. Sin cierres inesperados.
+- Golden `strict_diff=0` en ciclo y suite; esquema de eventos correcto en las 37 corridas.
+- **Lectura de logs:** mecanica completa mas manual de lo destacado, cada corrida contra una buena del mismo caso (E1.14e1b; NativeSR contra `run-20261225-183550`). Ninguna linea sospechosa que no este tambien en la referencia. Lo nuevo o ausente son identificadores de ventana, filas sueltas de PresentMon, una linea del actualizador de NGX y un tiempo de frame; los rangos distintos son contadores, tiempos, direcciones, handles y muestras tomadas en otro momento. `iat_entries` pasa de 476 a 493: el add-on importa mas funciones de Windows, `changed_iat=0`.
+- `menu-exit` es el unico log sin `logger_shutdown`, previsto por el caso (`ExitProcess`).
+
+**Imagen (contra el nativo 1920x1080, PSNR en dB; captura de pantalla):**
+
+| Caso | NativeSR EASU | Estirado de Windows (add-on en Off) |
+|---|---|---|
+| Quieta (bicubico 32,62; bilineal 32,40) | 32,65 | 32,39 |
+| En movimiento, fotogramas 240 / 420 / 600 | 33,85 / 35,82 / 36,04 | 33,70 / 35,54 / 35,89 |
+| HUD, mismos fotogramas | 23,17 / 23,63 / 24,19 | 23,17 / 23,60 / 24,27 |
+
+Solo se midio de 1280x720 a 1920x1080: en este monitor 1920x1080 es 1:1 y no hay nada que escalar. La mejora es pequena (+0,1 a +0,3 dB) y el HUD no gana nada: se escala con la imagen. f1 es la base; la calidad tiene que venir de f3.
+
+**FPS y latencia (N6; 1280x720 a 1920x1080, V-sync apagada, monitor a 120 Hz; `close\n6-table.txt`):**
+
+| Modo | FPS libre | Latencia de pantalla libre (ms) | FPS con carga | Latencia con carga (ms) |
+|---|---|---|---|---|
+| Nativo 1920x1080, sin add-on | 240 | 8,18 | 92 | 16,87 |
+| Add-on en Off, flip | 240 | 8,16 | 180 | 9,84 |
+| Add-on en Off, blt | 610 | 9,79 | 185 | 18,15 |
+| NativeSR EASU | 625 | 0,75 | 189 | 7,24 |
+| NativeSR bilineal | 606 | 0,67 | 191 | 7,12 |
+| NativeSR 1:1 | 622 | 1,18 | 92 | 12,50 |
+
+| Modo | GPU libre / carga (ms) | Espera de CPU libre / carga (ms) | Fotogramas no mostrados libre / carga |
+|---|---|---|---|
+| Nativo | 1,12 / 10,82 | 3,96 / 10,65 | 50 % / 0 % |
+| Add-on en Off, flip | 0,62 / 5,29 | 3,54 / 5,40 | 50 % / 33 % |
+| Add-on en Off, blt | 0,58 / 5,47 | 0,06 / 5,23 | 80 % / 35 % |
+| NativeSR EASU | 0,74 / 5,29 | 0,06 / 5,07 | 0 % / 0 % |
+
+La swapchain real usa, al crearla, los buffers que pide el juego, con un minimo de 2; un ResizeBuffers posterior conserva ese numero. En 100 cambios de tamano: memoria privada 1195, 1138, 1124 y 1118 MB; GPU 566, 503, 545 y 499 MB (cambios 10, 40, 70 y 100), sin crecimiento; no se contaron los handles por tipo de objeto.
+
+EASU cuesta unos 0,10 ms de GPU. Los FPS con carga suben de 92 a 189 porque el juego dibuja a 1280x720; el add-on en Off con el mismo tamano da 180-185. Con V-sync apagada NativeSR presenta con tearing, y parte de la mejora de latencia viene de ahi; la medida va del Present a la pantalla, no es latencia de entrada.
+
+**Los cuatro problemas de DLSS5-AIO, en el demo:** raton desplazado, PASS (`nsr-w3`, `nsr-fill`, `nsr-window`: 9 clics, 1 pixel como maximo; control `nsr-w3-nomouse`, 320 pixeles de error); obligar al modo ventana, PASS (ventana, sin bordes y pantalla completa, y devuelve la ventana; control `nsr-w3-norestore`); imagen negra o vieja al cambiar de tamano, PASS (`nsr-lifecycle`, `nsr-resizes`; control negativo `nsr-black`); latencia anadida, UNVERIFIABLE como prueba automatica: medida con PresentMon (N6) y menor que con el add-on en Off, pero sin caso del harness ni control negativo.
+
+**Revision en frio, F1 a F15 (`..\E1.14f-notes\f1-FIX-B-REPORT.md`):**
+- Provocados y corregidos: F1 (tamano equivocado en WM_SIZE), F2 (ventana movida o ResizeTarget), F3 (cambio de tamano rechazado), F4 (cierre con 0xC000041D), F7 (GetCursorInfo y GetMessagePos), F10 (ventana que quedaba minimizada), F12 (avisos repetidos) y F13 (WM_SIZE repetido).
+- Corregidos en codigo, sin provocar: F6 (hace falta DPI distinto de 100 %), F14 y F15. En F14 queda en principio una carrera estrecha.
+- Limites aceptados: F5, F8, F9 y F11 (abajo). A4 (carrera al desenganchar) tampoco se reprodujo.
+
+**Limites de E1.14f1:**
+- Solo el demo, ningun juego real (toca a mitad y al final de 1_B).
+- Una segunda swapchain blt, MSAA o sRGB en la misma ventana no muestra nada (Windows; el motivo queda en el log) (F5). `WM_POINTER` y raw input sin convertir. Arrastres capturados, recortados al borde (F8). Con proporciones no enteras puede haber 1 pixel de error (F9). Un juego que cambia su procedimiento de ventana sin encadenar no se atiende (F11).
+- Alt+Enter no hace nada con NativeSR. Con frame generation pedida NativeSR se niega (hasta f4).
+- Legibilidad del menu y del panel de ReShade a baja resolucion: sin evaluar. Sin caso propio o sin probar: DirectInput, efectos de ReShade con NativeSR, clics en el panel de ReShade con bandas negras, limite del raton tras Alt+Tab, tamano restaurado de una ventana maximizada, stereo, ventana menor que el buffer y ventana de herramientas.
+- Sin probar: DPI distinto de 100 %, HDR/FP16, segundo monitor, cambio de monitor, MSAA en la swapchain del juego, juego que recrea su propio dispositivo.
+- El error de capas id=365 aparece con una swapchain MSAA tambien sin el add-on; origen sin determinar. El harness lo ignora solo ahi.
+- Handles en 100 cambios de tamano: estables dentro de cada corrida (961-963 aqui); el valor inicial cambia entre corridas (942 a 988).
+
+## Previsto: E1.14 y E1.15 (2026-12-21) ⚙️ (sin ejecutar, salvo E1.14-prep, E1.14a, E1.14b1, E1.14e1, E1.14b2, E1.14e1b y E1.14f1)
 
 - **E1.13 (cierre):** ejecutada; ver la seccion "E1.13 - Cierre" (evidencia, criterios y lo que queda pendiente).
 - **E1.14:** todas las variantes de XeSS, DLSS, FSR y FG; una corrida limpia por variante (propuesta por el usuario; detalle de Opus 5.6). Partes: **E1.14-prep** (respaldo de V3 y lector de logs con menos RAM; hecha, ver "E1.14-prep - Cierre"); **E1.14a** (backends nativos DX11; hecha, ver "E1.14a - Backends nativos DX11"); **E1.14b1** (upscalers por DX12; hecha, ver "E1.14b1"); **E1.14e1** (add-on usable; hecha, ver "E1.14e1"); **E1.14b2** (FG por DX12; hecha, ver "E1.14b2 - Cierre"); pendientes: **E1.14c** (puente DX11 a Vulkan, con FG), **E1.14d** (cambio en caliente). Traspaso vigente: T4d, retomado con P4e. **Regla del usuario (2026-12-23):** se prueban todas las variantes de upscalers y FG, y las que fallen se intentan arreglar antes de darlas por imposibles (plan, E1.14). Sus tablas 2 (en frio) y 3 (en caliente) van al final de este archivo; la tabla 1 es la de E1.11b.

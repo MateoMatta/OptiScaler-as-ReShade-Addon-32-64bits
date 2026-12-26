@@ -13,6 +13,7 @@
 #include <string>
 
 #include "AddonMenu.h"
+#include "AddonNativeSR.h"
 #include "AddonPanel.h"
 #include "AddonSettings.h"
 #include "AddonUpscaleEval.h"
@@ -154,6 +155,8 @@ void Draw(reshade::api::effect_runtime* runtime)
     ui::Text("State:             %s", StateText(status));
     ui::Text("Evaluates:         %llu (ok %llu, shown %llu)", status.evaluates, status.succeeded, status.copies);
     ui::Text("Last error:        %s", request.error != nullptr ? request.error : status.lastError.c_str());
+    if (const std::string native = AddonNativeSR::Status(); !native.empty())
+        ui::TextWrapped("%s", native.c_str());
     ui::Separator();
 
     MenuButton(runtime);
@@ -170,6 +173,19 @@ void Draw(reshade::api::effect_runtime* runtime)
         AddonUpscaleEval::SetMode(mode == "visible"   ? AddonSettings::Mode::Visible
                                   : mode == "observe" ? AddonSettings::Mode::Observe
                                                       : AddonSettings::Mode::Off);
+    }
+    if (Setting("Upscaler Input", "UpscalerInput", L"OPTISCALER_ADDON_UPSCALER_INPUT", AddonNativeSR::kInputs))
+        AddonNativeSR::Reload();
+    if (AddonNativeSR::Selected() == AddonNativeSR::Input::NativeSR)
+    {
+        bool changed = Setting("Filter", "NativeSRFilter", L"OPTISCALER_ADDON_NATIVESR_FILTER", AddonNativeSR::kFilters);
+        changed |= Setting("Sharpness", "NativeSRSharpness", L"OPTISCALER_ADDON_NATIVESR_SHARPNESS", AddonNativeSR::kSharpness);
+        changed |= Setting("Aspect ratio", "NativeSRAspect", L"OPTISCALER_ADDON_NATIVESR_ASPECT", AddonNativeSR::kAspects);
+        changed |= Setting("Fill the screen", "NativeSRFill", L"OPTISCALER_ADDON_NATIVESR_FILL", AddonNativeSR::kFill);
+        if (changed)
+            AddonNativeSR::Reload();
+        ui::TextWrapped("NativeSR: set a lower resolution in the game. Turning it on applies the next time the game starts; "
+                        "turning it off and its options apply at once.");
     }
     Setting("Upscaler", "Upscaler", L"OPTISCALER_ADDON_UPSCALER", AddonSettings::kUpscalers);
     const std::string upscaler = AddonSettings::Stored("Upscaler");

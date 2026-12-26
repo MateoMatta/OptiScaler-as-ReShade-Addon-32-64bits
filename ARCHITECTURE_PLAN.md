@@ -283,11 +283,11 @@ Tamaños: S ≈ un worker corto; M ≈ un worker completo; L ≈ partir en dos s
 | E1.14d | **1_B.** Cambio de variante en caliente | S | E1.14a-c | pendiente | — |
 | E1.14e1b | **1_B.** Menú original de OptiScaler, abierto con un botón en la pestaña de ReShade o la tecla Insert (propuesta del usuario, 2026-12-24) | M | E1.14e1 | cerrada (2026-12-25), en el demo; límites en el mapa, "E1.14e1b - Cierre" | — |
 | E1.14e2 | **1_B.** Frame generation en el add-on utilizable y en su panel | M | E1.14b2, e1, e1b, f1-f3 | pendiente | — |
-| E1.14f | **1_B.** Juegos DX11 x64 SIN upscaler ni FG propios: upscaling (principal) y FG (secundaria) con datos propios (propuesta del usuario, 2026-12-25) | L (partir) | E1.14e1b | aprobada por el usuario (2026-12-25); en marcha: f1 | — |
+| E1.14f | **1_B.** Juegos DX11 x64 SIN upscaler ni FG propios: upscaling (principal) y FG (secundaria) con datos propios (propuesta del usuario, 2026-12-25) | L (partir) | E1.14e1b | aprobada por el usuario (2026-12-25); f1 cerrada en el demo el 2026-12-25; falta el visto bueno del usuario para seguir | — |
 | E1.15 | **1_B.** Puentes x64 por API de juego (DX9, DX10, DX11, DX12, Vulkan) y DX9-DX12→Vulkan. **Última de la Etapa 1** | L (partir) | E1.14e2 | pendiente | — |
 | 1_C | ReShade oficial 6.9.1 o posterior en lugar de la 6.8.0 corregida | S | 1_B cerrada | aprobada, sin ejecutar; recordar al usuario al cerrar 1_B | `STAGE1_PLAN_1C-RESHADE_6.9.1.md` |
 
-**Estado (2026-12-23):** E1.1-E1.13 cerradas el 2026-12-22 (evidencia y límites en `MAPA`). E1.14-prep, E1.14a y E1.14b1 cerradas el 2026-12-23; E1.14e1 (cierra 1_A), el 2026-12-24; E1.14b2 y E1.14e1b, el 2026-12-25; orden: E1.14f1 a f3 → E1.14e2 → E1.14f4 → E1.14c → E1.14d → E1.14f5 → E1.15 (cierra 1_B). Los commits de cada sub-etapa están en `git log` de cada repo.
+**Estado (2026-12-23):** E1.1-E1.13 cerradas el 2026-12-22 (evidencia y límites en `MAPA`). E1.14-prep, E1.14a y E1.14b1 cerradas el 2026-12-23; E1.14e1 (cierra 1_A), el 2026-12-24; E1.14b2, E1.14e1b y E1.14f1, el 2026-12-25; orden: visto bueno de f1 → banco de escenas del demo → E1.14f2 y f3 → latencia de NativeSR → E1.14e2 → E1.14f4 → E1.14c → E1.14d → E1.14f5 → E1.15 (cierra 1_B). Los commits de cada sub-etapa están en `git log` de cada repo.
 
 ### E1.1 — Harness que no se cuelga en silencio y staging ligero
 
@@ -539,6 +539,7 @@ Propuesta por el usuario; redactada por Opus 5.6. **Posición y alcance aprobado
 - **De dónde saldría cada dato:** color, el back buffer; profundidad, un buffer del juego localizado como hace el add-on Generic Depth de ReShade; motion vectors, primero los del propio juego si los dibuja (por ejemplo, para su TAA), después flujo óptico (NVIDIA Optical Flow por hardware, o la textura de `Uplift.fx` o Launchpad si el usuario los tiene instalados; Launchpad es propietario: solo leer su textura); HUD, la copia sin HUD y la máscara de E1.9, que en un juego real hay que localizar.
 - **Prioridad del usuario (2026-12-25): el upscaling es lo principal; la frame generation, lo secundario.** Partes, en ese orden:
   - **f1. Dibujar a menos y mostrar a más:** el jugador baja la resolución en el juego y el add-on presenta a la del monitor, primero con un escalador espacial. Da FPS sin necesitar datos del juego y es la referencia que f3 tiene que superar. Dificultad: swapchain de salida mayor que la del juego, ratón, pantalla completa; el HUD se escala con la imagen.
+    **Estado de f1 (2026-12-25): cerrada en el demo** (mapa, "E1.14f1 - NativeSR: Cierre"); a la espera del visto bueno del usuario.
   - **f2. Localizar datos:** profundidad y posibles motion vectors del juego, con una medida de confianza y un aviso claro si no hay. Si no hay motion vectors: flujo óptico, comparado con los verdaderos del demo (error medido, no a ojo).
   - **f3. Upscaling temporal (FSR, DLSS, XeSS) con esos datos:** necesita jitter. Idea por probar (Opus 5.6): desplazar el viewport menos de un píxel en las pasadas de escena, con el evento `bind_viewports` de ReShade, en vez de modificar la cámara del juego. Criterio: mejor que f1 frente a la referencia nativa, medido en el demo; si no lo supera, se dice y se para. Con resolución nativa sirve además de antialiasing (tipo DLAA), sin ganar FPS.
   - **f4. NativeFG:** FSR-FG, XeFG y DLSS-G con los mismos datos; x2 → x4 → x2 en caliente donde se admita.
@@ -715,7 +716,7 @@ Idea del usuario (2026-12-21); redactado por Opus 5.6. Estados, en orden:
 | T4c | `d8bbd1dc` → `d7d88c35` | cerrar E1.14-prep y seguir hasta E1.15 | P4c | aplicado: E1.14-prep cerrada; sigue E1.14a |
 | T4d | `d7d88c35` → `42aee7cd` | E1.14a y seguir hasta E1.15 | P4d | recibido; pausa para desactivar herramientas MCP, se retoma con P4e |
 | T4f | `1b19b2e7` → sesión nueva | cerrar E1.14e1b y seguir con E1.14f y E1.14e2 | P4f | aplicado en E1.14e1b; el resto pasó a T4g (sus reglas siguen vigentes) |
-| T4g | `4027c7a9` → sesión nueva | cerrar E1.14f1 y seguir con el banco de escenas, f2, f3, E1.14e2 y f4 | P4g | listo |
+| T4g | `4027c7a9` → sesión nueva | cerrar E1.14f1 y seguir con el banco de escenas, f2, f3, E1.14e2 y f4 | P4g | recibido; f1 cerrada; el resto sigue vigente |
 | T5 | `ef7e7b56` → sesión de la Etapa 2 | Etapa 2 (S2.0 en adelante) | P5 | sustituido por T6 el 2026-12-22, sin llegar a usarse |
 | T6 | `ef7e7b56` → sesión de planificación con Fable | viabilidad de las formas A a E, y plan y contrato de la Etapa 2, sin código | P6b (sustituye a P6) | listo |
 | T7 | sesión de Fable → sesión que implemente | Etapa 2 (S2.0 en adelante) | P7 | por generar |
@@ -993,3 +994,4 @@ Cada cambio dice **quién lo propuso** (usuario o modelo con versión) y **quié
 - 2026-12-25 (propuesta del usuario; redactada por Opus 5.6): pruebas de E1.14f con los objetos móviles del demo, el regular y el aleatorio (sección "E1.14f").
 - 2026-12-25 (decisión del usuario; redactada por Opus 5.6): banco de escenas del demo entre f1 y f2 (vigas, HUD con texto, partículas, fuego y luz, sombras y las escenas de Opus 5.6), sección "E1.14f".
 - 2026-12-25 (usuario; redactado por Opus 5.6): luces y sombras del banco de escenas en modo fijo y dinámico; traspaso T4g y prompt P4g, con E1.14f1 congelada y sin cerrar.
+- 2026-12-25 (Opus 5.6): E1.14f1 (NativeSR) cerrada en el demo; a la espera del visto bueno del usuario antes del banco de escenas.

@@ -6,6 +6,8 @@ Evidencia y límites de lo cerrado: `STAGE1_RESOURCE_MAP-NATIVE_ADD-ON_X64.md`, 
 
 ## Traspaso T4g (2026-12-25, sesión `4027c7a9`, Opus 5.6): lo vigente, leer primero
 
+**Actualización (2026-12-25, sesión siguiente a `4027c7a9`, Opus 5.6): E1.14f1 cerrada en el demo.** Suite general de mutaciones 179/179 con 19/19 controles, congelado intacto, logs leídos por script contra su referencia. El commit de cierre es el que contiene esta línea. Resultados y límites: mapa, "E1.14f1 - NativeSR: Cierre". **Falta el visto bueno del usuario** (paso 6); después, el banco de escenas del demo. Lo que sigue sobre cerrar f1 queda como historia.
+
 **Dónde estamos:** parte 1_B, rama `1B_Add-on_x64_DX9-DX12_Vulkan` en los dos repos. E1.14e1b cerrada y subida (app `d2305710`, demo `821dd33`). **E1.14f1 (NativeSR, escalado espacial) terminada de programar y congelada, pero SIN cerrar y con el código SIN commit** en los dos árboles. No usar `git checkout`, `restore`, `clean` ni `stash pop`. Pausa pedida por el usuario tras compactarse la conversación. No queda ningún proceso nuestro abierto.
 
 **Pasada de cierre de f1 (única, sobre el congelado; `..\E1.14f-notes\close\results.txt`):**
@@ -20,7 +22,7 @@ Evidencia y límites de lo cerrado: `STAGE1_RESOURCE_MAP-NATIVE_ADD-ON_X64.md`, 
 | Visible (12 variantes), eval (4), observadores (2), core-init, lifecycle (3/3), census | todo PASS | `run-20261225-202424` a `-204123` |
 | Regresión, 10 pasos | OK, suite 18/18 | `regression-20261225-204330.md` |
 | Suite con upscaler activo | 18/18 | `run-20261225-205144` |
-| 4 corridas de E1.14e1b (`CL-*`) y 12 de N6 | cierre limpio, código 0 | `..\E1.14e1b-notes\runs`, `..\E1.14f-notes\runs` |
+| 4 corridas de fallos provocados de E1.14b2 (`CL-*`) y 12 de N6 | cierre limpio, código 0 | `..\E1.14e1b-notes\runs`, `..\E1.14f-notes\runs` |
 | Mutaciones de NativeSR | 33/34 en la pasada; `bgra` sobrevivió por un error de la propia mutación (no cambiaba nada). Corregida y repetida: detectada, y también la nueva `bgra-colour` | `close\bgra-rerun.txt` |
 | Suite de mutaciones general | **SIN TERMINAR** (parada por la pausa) | `close\mutations.log` vacío |
 
@@ -59,7 +61,7 @@ El escalado EASU cuesta unos 0,10 ms de GPU. Avisos: con V-sync apagada NativeSR
 | `..\E1.14f-notes\BRIEF-f1.md` | Encargo de f1, N1 a N10 y A1 a A14 |
 | `..\E1.14f-notes\f1-REPORT.md`, `f1-FIX-A-REPORT.md`, `f1-FIX-B-REPORT.md`, `f1-COLD-REVIEW.md` | Lo hecho, lo provocado, lo que quedó como límite |
 | `..\E1.14f-notes\close\` | Pasada: `results.txt`, `n6-table.txt`, `nsr-mutations.log`, `bgra-rerun.txt`, `close-rest.sh`, `freeze.sha256` |
-| Mapa, "E1.14f1 - NativeSR" | Estado anterior a la pasada; por actualizar |
+| Mapa, "E1.14f1 - NativeSR: Cierre" | Resultados y límites del cierre |
 | Plan, "E1.14f" y sección 9 | Partes f1 a f5, latencia, XeFG; prompt vigente P4g |
 | `~\.claude\projects\C--Users-USER-Documents-Optiscaler-as-ReShade-Addon-OptiScaler-as-ReShade-Addon-32-64bits\4027c7a9-7bac-48a3-af53-fbbc52237200.jsonl` | Conversación completa de esta sesión |
 

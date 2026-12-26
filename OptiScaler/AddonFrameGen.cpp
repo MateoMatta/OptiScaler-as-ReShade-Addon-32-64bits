@@ -4,6 +4,7 @@
 #include "AddonFrameGen.h"
 #include "AddonCoreInit.h"
 #include "AddonSettings.h"
+#include "AddonSwapchainHook.h"
 #include "AddonUpscaler.h"
 
 #include "Config.h"
@@ -28,7 +29,6 @@
 #include <framegen/dlssg/DLSSG_Dx12.h>
 #include <inputs/FG/Upscaler_Inputs_Dx11wDx12.h>
 #include <proxies/Streamline_Proxy.h>
-#include <misc/HiddenWindow.h>
 #include <proxies/D3D12_Proxy.h>
 #include <proxies/Dxgi_Proxy.h>
 #include <proxies/FfxApi_Proxy.h>
@@ -41,8 +41,11 @@
 
 namespace
 {
-constexpr size_t kSlotCreateSwapChain = 10;
-constexpr size_t kSlotCreateSwapChainForHwnd = 15;
+using AddonSwapchainHook::HiddenWindow;
+using AddonSwapchainHook::Install;
+using AddonSwapchainHook::kSlotCreateSwapChain;
+using AddonSwapchainHook::kSlotCreateSwapChainForHwnd;
+using AddonSwapchainHook::Restore;
 
 using CreateSwapChainFn = HRESULT(STDMETHODCALLTYPE*)(IDXGIFactory*, IUnknown*, DXGI_SWAP_CHAIN_DESC*, IDXGISwapChain**);
 using CreateSwapChainForHwndFn = HRESULT(STDMETHODCALLTYPE*)(IDXGIFactory2*, IUnknown*, HWND, const DXGI_SWAP_CHAIN_DESC1*,
@@ -117,16 +120,6 @@ bool Eligible(IUnknown* device, const char* other)
     }
     _log("event=addon_fg phase=skip reason=%s", other);
     return false;
-}
-
-bool PatchSlot(void** slot, void* value)
-{
-    DWORD protection = 0;
-    if (!VirtualProtect(slot, sizeof(void*), PAGE_READWRITE, &protection))
-        return false;
-    InterlockedExchangePointer(slot, value);
-    VirtualProtect(slot, sizeof(void*), protection, &protection);
-    return true;
 }
 
 // Once, at the first swapchain that gets frame generation: what the proxy frontend's DllMain would have set up.
@@ -270,41 +263,6 @@ const char* SkipReason(HWND window, unsigned width, unsigned height, DXGI_USAGE 
     if (samples > 1)
         return "msaa";
     return nullptr;
-}
-
-// The window the application's DX11 swapchain renders into, owned by a thread of ours: a window dies with the thread that
-// created it, and the application may create its swapchain on a thread that ends.
-HWND HiddenWindow()
-{
-    static std::atomic<HWND> window = nullptr; // only under _buildMutex
-    if (window != nullptr && IsWindow(window))
-        return window;
-    window = nullptr;
-    const HANDLE ready = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-    if (ready == nullptr)
-        return nullptr;
-    // The module is pinned by the caller: the thread lives as long as the process.
-    std::thread(
-        [ready]
-        {
-            try
-            {
-                g_hiddenSwapchainWindow = nullptr;
-                window = CreateHiddenSwapchainWindow();
-            }
-            catch (...)
-            {
-            }
-            SetEvent(ready);
-            MSG message;
-            while (window != nullptr && GetMessageW(&message, nullptr, 0, 0) > 0)
-                DispatchMessageW(&message);
-        })
-        .detach();
-    // Not closed after a timeout: the thread may still signal it.
-    if (WaitForSingleObject(ready, 5000) == WAIT_OBJECT_0)
-        CloseHandle(ready);
-    return window;
 }
 
 bool IsFlipWindow(HWND window)
@@ -617,29 +575,9 @@ HRESULT STDMETHODCALLTYPE HookCreateSwapChainForHwnd(IDXGIFactory2* self, IUnkno
     return _createSwapChainForHwnd(self, device, window, desc, fullscreen, output, out);
 }
 
-// Called with _installMutex held. The original is taken before the patch: another thread can be in the hook at once.
-template <typename Fn> void Install(void** slot, void* hook, Fn& original, bool& installed)
-{
-    if (installed)
-        return;
-    void* current = *slot;
-    if (current != hook)
-    {
-        original = reinterpret_cast<Fn>(current);
-        installed = PatchSlot(slot, hook);
-    }
-}
-
-// Only what is still on top is put back: under another component's hook ours stays (and stays counted as installed).
-void Restore(void** slot, void* hook, void* original, bool& installed)
-{
-    if (installed && *slot == hook && PatchSlot(slot, original))
-        installed = false;
-}
-
 void Unhook()
 {
-    std::lock_guard lock(_installMutex);
+    std::lock_guard lock(_installMutex); // Install is called with it held
     if (_vtable == nullptr)
         return;
     Restore(&_vtable[kSlotCreateSwapChain], reinterpret_cast<void*>(&HookCreateSwapChain),

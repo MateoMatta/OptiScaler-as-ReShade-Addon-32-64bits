@@ -26,6 +26,12 @@ Setting _settings[] = {
     { "XeFGDepthInverted", L"", {} },
     { "XeFGJitteredMV", L"", {} },
     { "XeFGHighResMV", L"", {} },
+    // E1.14f1: "Upscaler Input" and the options of NativeSR.
+    { "UpscalerInput", L"OPTISCALER_ADDON_UPSCALER_INPUT", {} },
+    { "NativeSRFilter", L"OPTISCALER_ADDON_NATIVESR_FILTER", {} },
+    { "NativeSRSharpness", L"OPTISCALER_ADDON_NATIVESR_SHARPNESS", {} },
+    { "NativeSRAspect", L"OPTISCALER_ADDON_NATIVESR_ASPECT", {} },
+    { "NativeSRFill", L"OPTISCALER_ADDON_NATIVESR_FILL", {} },
 };
 std::mutex _mutex; // the panel stores from the present thread
 

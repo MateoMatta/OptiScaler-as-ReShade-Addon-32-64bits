@@ -26,6 +26,9 @@ void TryInstall();
 // True while the observer is enabled.
 bool IsEnabled();
 
+// E1.14f1: evaluates seen so far (NativeSR leaves the picture alone while the game's own upscaler runs).
+uint64_t EvaluateCount();
+
 // E1.11b: optional consumer called from the hook AFTER the original evaluate returned, with the same context and parameter block,
 // the evaluate ordinal (= frame of addon_ngx_evaluate) and the original result. The original call is not altered.
 using AfterEvaluateFn = void (*)(ID3D11DeviceContext* context, const NVSDK_NGX_Handle* handle, NVSDK_NGX_Parameter* params,

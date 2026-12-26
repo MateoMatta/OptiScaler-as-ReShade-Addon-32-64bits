@@ -14,6 +14,7 @@
 #include "AddonUpscaleEval.h"
 #include "AddonModuleWatch.h"
 #include "AddonMenu.h"
+#include "AddonNativeSR.h"
 #include "AddonPanel.h"
 #include "inputs/NVNGX_DLSS.h"
 #include "AddonSettings.h"
@@ -683,13 +684,19 @@ static void OnAddonInitDevice(reshade::api::device* device)
             static_cast<unsigned long long>(device->get_native()), timingValid ? 1u : 0u, durationUs);
     }
     if (api == reshade::api::device_api::d3d11)
+    {
         AddonFrameGen::OnInitDevice(reinterpret_cast<void*>(device->get_native()));
+        AddonNativeSR::OnInitDevice(reinterpret_cast<void*>(device->get_native()));
+    }
 }
 
 static void OnAddonDestroyDevice(reshade::api::device* device)
 {
     if (device->get_api() == reshade::api::device_api::d3d11)
+    {
         AddonFrameGen::OnDestroyDevice(reinterpret_cast<void*>(device->get_native()));
+        AddonNativeSR::OnDestroyDevice(reinterpret_cast<void*>(device->get_native()));
+    }
     if (device != nullptr)
     {
         AcquireSRWLockExclusive(&_addonSwapchainLock);
@@ -2917,8 +2924,10 @@ extern "C" __declspec(dllexport) bool AddonInit(HMODULE hModule, HMODULE reshade
         // starts the whole chain.
         AddonSettings::Load();
         const AddonSettings::Mode startMode = AddonSettings::StartMode();
+        // E1.14f1: NativeSR needs the core too (its menu, and to see a game that does call DLSS).
         const bool userStart = !AddonSettings::HarnessVariablesSet() &&
-                               (startMode == AddonSettings::Mode::Observe || startMode == AddonSettings::Mode::Visible);
+                               (startMode == AddonSettings::Mode::Observe || startMode == AddonSettings::Mode::Visible ||
+                                AddonNativeSR::Selected() == AddonNativeSR::Input::NativeSR);
         if (userStart)
             AddonNgxObserver::EnableForUser();
         // A user's session is not a diagnostic run: unless OptiScaler.ini sets a level or a capture was asked for by its own
@@ -2932,6 +2941,7 @@ extern "C" __declspec(dllexport) bool AddonInit(HMODULE hModule, HMODULE reshade
         AddonUpscaler::Initialize(&LogAddonEvent);
         AddonFrameGen::Initialize(&LogAddonEvent); // before UpscaleEval: it asks whether frame generation is on
         AddonUpscaleEval::Initialize(&LogAddonEvent);
+        AddonNativeSR::Initialize(&LogAddonEvent, reshadeModule, AddonFrameGen::IsRequested());
         LogAddonEvent(
             "event=log_configuration level=%d file=%u console=%u debug=%u "
             "ngx_callback=unsupported async=internal_bounded_wait dumps=unsupported console_creation=unsupported "
@@ -3017,6 +3027,7 @@ extern "C" __declspec(dllexport) void AddonUninit(HMODULE hModule, HMODULE resha
         AddonDepthOwner::Shutdown();
         AddonUpscaleEval::Shutdown();
         AddonFrameGen::Shutdown();
+        AddonNativeSR::Shutdown();
         AddonUpscaler::Shutdown();
         AddonCoreInit::Shutdown();
         AddonModuleWatch::Stop();
