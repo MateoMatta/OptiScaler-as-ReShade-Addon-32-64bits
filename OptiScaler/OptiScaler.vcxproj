@@ -214,6 +214,7 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
     <ClInclude Include="AddonD3D11State.h" />
     <ClInclude Include="AddonUpscaleEval.h" />
     <ClInclude Include="AddonFrameGen.h" />
+    <ClInclude Include="AddonNgxRedirect.h" />
     <ClInclude Include="AddonNativeSR.h" />
     <ClInclude Include="AddonNativeSRWindow.h" />
     <ClInclude Include="AddonSwapchainHook.h" />
@@ -871,6 +872,7 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
     <ClCompile Include="AddonD3D11State.cpp" />
     <ClCompile Include="AddonUpscaleEval.cpp" />
     <ClCompile Include="AddonFrameGen.cpp" />
+    <ClCompile Include="AddonNgxRedirect.cpp" />
     <ClCompile Include="AddonNativeSR.cpp" />
     <ClCompile Include="AddonNativeSRWindow.cpp" />
     <ClCompile Include="AddonSettings.cpp" />

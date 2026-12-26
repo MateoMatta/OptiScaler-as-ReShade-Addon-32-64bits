@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "AddonNgxRedirect.h"
 #include "Config.h"
 #include "proxies/Nvngx_Proxy.h"
 
@@ -87,6 +88,10 @@
 NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_UpdateFeature(const NVSDK_NGX_Application_Identifier* ApplicationId,
                                                        const NVSDK_NGX_Feature FeatureID)
 {
+#if defined(OPTISCALER_RESHADE_ADDON)
+    if (AddonNgxRedirect::IsRedirected(_ReturnAddress()))
+        return AddonNgxRedirect::UpdateFeature(ApplicationId, FeatureID);
+#endif
     LOG_DEBUG("FeatureId: {0}", (UINT) FeatureID);
 
     // To test with puredark mods

@@ -10,6 +10,7 @@
 #include "upscalers/dlss/DLSSFeature_Dx12.h"
 
 #include <framegen/nvngx/Nvngx_FG.h>
+#include "AddonNgxRedirect.h"
 #include <upscalers/nvngx/Nvngx_RR.h>
 #include "FG/FSR3_Dx12_FG.h"
 #include "FG/Upscaler_Inputs_Dx12.h"
@@ -78,6 +79,10 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_Init_Ext(unsigned long long InApp
                                                         NVSDK_NGX_Version InSDKVersion,
                                                         const NVSDK_NGX_FeatureCommonInfo* InFeatureInfo)
 {
+#if defined(OPTISCALER_RESHADE_ADDON)
+    if (const auto caller = AddonNgxRedirect::Route(_ReturnAddress()); caller != AddonNgxRedirect::Caller::Own)
+        return AddonNgxRedirect::D3D12_Init_Ext(InApplicationId, InApplicationDataPath, InDevice, InSDKVersion, InFeatureInfo, caller == AddonNgxRedirect::Caller::Streamline);
+#endif
     LOG_FUNC();
     _clients.Add(_ReturnAddress());
 
@@ -166,6 +171,10 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_Init(unsigned long long InApplica
                                                     const NVSDK_NGX_FeatureCommonInfo* InFeatureInfo,
                                                     NVSDK_NGX_Version InSDKVersion)
 {
+#if defined(OPTISCALER_RESHADE_ADDON)
+    if (const auto caller = AddonNgxRedirect::Route(_ReturnAddress()); caller != AddonNgxRedirect::Caller::Own)
+        return AddonNgxRedirect::D3D12_Init(InApplicationId, InApplicationDataPath, InDevice, InFeatureInfo, InSDKVersion, caller == AddonNgxRedirect::Caller::Streamline);
+#endif
     LOG_FUNC();
     _clients.Add(_ReturnAddress());
 
@@ -225,6 +234,11 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_Init_ProjectID(const char* InProj
                                                               ID3D12Device* InDevice, NVSDK_NGX_Version InSDKVersion,
                                                               const NVSDK_NGX_FeatureCommonInfo* InFeatureInfo)
 {
+#if defined(OPTISCALER_RESHADE_ADDON)
+    if (const auto caller = AddonNgxRedirect::Route(_ReturnAddress()); caller != AddonNgxRedirect::Caller::Own)
+        return AddonNgxRedirect::D3D12_Init_ProjectID(InProjectId, InEngineType, InEngineVersion, InApplicationDataPath,
+                                                      InDevice, InSDKVersion, InFeatureInfo, caller == AddonNgxRedirect::Caller::Streamline);
+#endif
     LOG_FUNC();
     _clients.Add(_ReturnAddress());
 
@@ -284,6 +298,11 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_Init_with_ProjectID(
     const wchar_t* InApplicationDataPath, ID3D12Device* InDevice, const NVSDK_NGX_FeatureCommonInfo* InFeatureInfo,
     NVSDK_NGX_Version InSDKVersion)
 {
+#if defined(OPTISCALER_RESHADE_ADDON)
+    if (const auto caller = AddonNgxRedirect::Route(_ReturnAddress()); caller != AddonNgxRedirect::Caller::Own)
+        return AddonNgxRedirect::D3D12_Init_ProjectID(InProjectId, InEngineType, InEngineVersion, InApplicationDataPath,
+                                                      InDevice, InSDKVersion, InFeatureInfo, caller == AddonNgxRedirect::Caller::Streamline);
+#endif
     LOG_FUNC();
     _clients.Add(_ReturnAddress());
 
@@ -328,6 +347,10 @@ void NVNGXDx12DeviceDestroyed(IUnknown* device)
 
 NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_Shutdown(void)
 {
+#if defined(OPTISCALER_RESHADE_ADDON)
+    if (const auto caller = AddonNgxRedirect::Route(_ReturnAddress()); caller != AddonNgxRedirect::Caller::Own)
+        return AddonNgxRedirect::D3D12_Shutdown(caller == AddonNgxRedirect::Caller::Streamline);
+#endif
     if (!_clients.Remove(_ReturnAddress()))
         return NVSDK_NGX_Result_Success;
 
@@ -391,6 +414,10 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_Shutdown(void)
 
 NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_Shutdown1(ID3D12Device* InDevice)
 {
+#if defined(OPTISCALER_RESHADE_ADDON)
+    if (const auto caller = AddonNgxRedirect::Route(_ReturnAddress()); caller != AddonNgxRedirect::Caller::Own)
+        return AddonNgxRedirect::D3D12_Shutdown1(InDevice, caller == AddonNgxRedirect::Caller::Streamline);
+#endif
     if (!_clients.Remove(_ReturnAddress()))
         return NVSDK_NGX_Result_Success;
 
@@ -428,6 +455,10 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_Shutdown1(ID3D12Device* InDevice)
  */
 NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_GetParameters(NVSDK_NGX_Parameter** OutParameters)
 {
+#if defined(OPTISCALER_RESHADE_ADDON)
+    if (AddonNgxRedirect::IsRedirected(_ReturnAddress()))
+        return AddonNgxRedirect::D3D12_GetParameters(OutParameters);
+#endif
     LOG_FUNC();
 
     if (OutParameters == nullptr)
@@ -468,6 +499,10 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_GetParameters(NVSDK_NGX_Parameter
  */
 NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_GetCapabilityParameters(NVSDK_NGX_Parameter** OutParameters)
 {
+#if defined(OPTISCALER_RESHADE_ADDON)
+    if (AddonNgxRedirect::IsRedirected(_ReturnAddress()))
+        return AddonNgxRedirect::D3D12_GetCapabilityParameters(OutParameters);
+#endif
     LOG_FUNC();
 
     if (OutParameters == nullptr)
@@ -507,6 +542,10 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_GetCapabilityParameters(NVSDK_NGX
  */
 NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_AllocateParameters(NVSDK_NGX_Parameter** OutParameters)
 {
+#if defined(OPTISCALER_RESHADE_ADDON)
+    if (AddonNgxRedirect::IsRedirected(_ReturnAddress()))
+        return AddonNgxRedirect::D3D12_AllocateParameters(OutParameters);
+#endif
     LOG_FUNC();
 
     if (OutParameters == nullptr)
@@ -535,6 +574,10 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_AllocateParameters(NVSDK_NGX_Para
 
 NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_PopulateParameters_Impl(NVSDK_NGX_Parameter* InParameters)
 {
+#if defined(OPTISCALER_RESHADE_ADDON)
+    if (AddonNgxRedirect::IsRedirected(_ReturnAddress()))
+        return AddonNgxRedirect::D3D12_PopulateParameters_Impl(InParameters);
+#endif
     LOG_FUNC();
 
     if (InParameters == nullptr)
@@ -556,6 +599,10 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_PopulateParameters_Impl(NVSDK_NGX
  */
 NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_DestroyParameters(NVSDK_NGX_Parameter* InParameters)
 {
+#if defined(OPTISCALER_RESHADE_ADDON)
+    if (AddonNgxRedirect::IsRedirected(_ReturnAddress()))
+        return AddonNgxRedirect::D3D12_DestroyParameters(InParameters);
+#endif
     LOG_FUNC();
 
     if (InParameters == nullptr)
@@ -738,6 +785,10 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_CreateFeature(ID3D12GraphicsComma
                                                              NVSDK_NGX_Parameter* InParameters,
                                                              NVSDK_NGX_Handle** OutHandle)
 {
+#if defined(OPTISCALER_RESHADE_ADDON)
+    if (AddonNgxRedirect::IsRedirected(_ReturnAddress()))
+        return AddonNgxRedirect::D3D12_CreateFeature(InCmdList, InFeatureID, InParameters, OutHandle);
+#endif
     LOG_FUNC();
 
     if (!InCmdList)
@@ -810,6 +861,10 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_CreateFeature(ID3D12GraphicsComma
 
 NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_ReleaseFeature(NVSDK_NGX_Handle* InHandle)
 {
+#if defined(OPTISCALER_RESHADE_ADDON)
+    if (AddonNgxRedirect::IsRedirected(_ReturnAddress()))
+        return AddonNgxRedirect::D3D12_ReleaseFeature(InHandle);
+#endif
     LOG_FUNC();
 
     if (!InHandle)
@@ -897,6 +952,10 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_GetFeatureRequirements(
     IDXGIAdapter* Adapter, const NVSDK_NGX_FeatureDiscoveryInfo* FeatureDiscoveryInfo,
     NVSDK_NGX_FeatureRequirement* OutSupported)
 {
+#if defined(OPTISCALER_RESHADE_ADDON)
+    if (AddonNgxRedirect::IsRedirected(_ReturnAddress()))
+        return AddonNgxRedirect::D3D12_GetFeatureRequirements(Adapter, FeatureDiscoveryInfo, OutSupported);
+#endif
     if (FeatureDiscoveryInfo == nullptr || OutSupported == nullptr)
         return NVSDK_NGX_Result_FAIL_InvalidParameter;
 
@@ -1133,6 +1192,10 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_EvaluateFeature(ID3D12GraphicsCom
                                                                NVSDK_NGX_Parameter* InParameters,
                                                                PFN_NVSDK_NGX_ProgressCallback InCallback)
 {
+#if defined(OPTISCALER_RESHADE_ADDON)
+    if (AddonNgxRedirect::IsRedirected(_ReturnAddress()))
+        return AddonNgxRedirect::D3D12_EvaluateFeature(InCmdList, InFeatureHandle, InParameters, InCallback);
+#endif
     if (!InFeatureHandle)
     {
         LOG_DEBUG("InFeatureHandle is null");
@@ -1237,6 +1300,10 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_GetScratchBufferSize(NVSDK_NGX_Fe
                                                                     const NVSDK_NGX_Parameter* InParameters,
                                                                     size_t* OutSizeInBytes)
 {
+#if defined(OPTISCALER_RESHADE_ADDON)
+    if (AddonNgxRedirect::IsRedirected(_ReturnAddress()))
+        return AddonNgxRedirect::D3D12_GetScratchBufferSize(InFeatureId, InParameters, OutSizeInBytes);
+#endif
     if (OutSizeInBytes == nullptr)
         return NVSDK_NGX_Result_FAIL_InvalidParameter;
 

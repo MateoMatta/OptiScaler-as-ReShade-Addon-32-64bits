@@ -14,5 +14,6 @@ class Nvngx_Custom : public Nvngx_DllProxy
     explicit Nvngx_Custom(std::string name) : _name(std::move(name)) { LoadLibraries(); }
 
     int getMaxFakeFramesCount() override { return reportedMaxFakeFrames > 0 ? reportedMaxFakeFrames : 1; }
+    int reportedMaximum() override { return reportedMaxFakeFrames; }
     FGNvngxReplacement getType() override { return FGNvngxReplacement::Custom; }
 };

@@ -3,6 +3,7 @@
 #if defined(OPTISCALER_RESHADE_ADDON)
 #include "AddonFrameGen.h"
 #include "AddonCoreInit.h"
+#include "AddonNgxRedirect.h"
 #include "AddonSettings.h"
 #include "AddonSwapchainHook.h"
 #include "AddonUpscaler.h"
@@ -27,6 +28,7 @@
 #include <hooks/DxgiFactory_Hooks.h>
 #include <hooks/FG_Hooks.h>
 #include <framegen/dlssg/DLSSG_Dx12.h>
+#include <framegen/nvngx/Nvngx_FG.h>
 #include <inputs/FG/Upscaler_Inputs_Dx11wDx12.h>
 #include <proxies/Streamline_Proxy.h>
 #include <proxies/D3D12_Proxy.h>
@@ -58,6 +60,7 @@ FGOutput _output = FGOutput::NoFG;
 const char* _outputName = "none";
 FGNvngxReplacement _replacement = FGNvngxReplacement::None;
 const char* _replacementName = "none";
+std::string _customName; // the folder under OptiScaler\custom, for replacement=custom
 
 void** _vtable = nullptr; // the patched factory vtable
 CreateSwapChainFn _createSwapChain = nullptr;
@@ -139,6 +142,8 @@ void Configure()
     config->FGInput.set_volatile_value(FGInput::Upscaler);
     config->FGOutput.set_volatile_value(_output);
     config->FGNvngxReplacement.set_volatile_value(_replacement); // its default is Nukems
+    if (_replacement == FGNvngxReplacement::Custom)
+        State::Instance().fgNvngxCustom = _customName;
     config->FGEnabled.set_volatile_value(true);
     config->FGHUDFix.set_volatile_value(false);
     config->FGDisableHUDFix.set_volatile_value(true);
@@ -230,6 +235,8 @@ void SetState(bool on)
     State::Instance().activeFgInput = on ? FGInput::Upscaler : FGInput::NoFG;
     State::Instance().activeFgOutput = on ? _output : FGOutput::NoFG;
     State::Instance().activeFgNvngx = on ? _replacement : FGNvngxReplacement::None;
+    if (_replacement == FGNvngxReplacement::Custom)
+        State::Instance().activeFgNvngxCustom = on ? _customName : std::string();
 }
 
 void Pin()
@@ -321,6 +328,60 @@ void Rollback(IDXGISwapChain*& fg, IDXGISwapChain4*& fg4, HWND window)
     }
 }
 
+// With a replacement: the library that will generate is the one asked for, and no other. Nvngx_FG falls back to whatever it
+// finds when the selected one cannot be used; here that is a refusal. The line names the module whose evaluate is called.
+bool CheckReplacement()
+{
+    if (AddonUpscaler::TestInject("fg_provider_wrong")) // test only: another library than the one asked for
+        State::Instance().activeFgNvngx = FGNvngxReplacement::FFX;
+    const auto [type, entry] = Nvngx_FG::providerIdentity();
+    HMODULE module = nullptr;
+    wchar_t path[MAX_PATH] {};
+    if (entry != nullptr &&
+        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           reinterpret_cast<LPCWSTR>(entry), &module))
+        GetModuleFileNameW(module, path, MAX_PATH);
+    const std::filesystem::path root(Config::Instance()->MainDllPath.value());
+    std::error_code ec;
+    const char* reason = nullptr;
+    if (type == FGNvngxReplacement::None)
+        reason = "provider_missing";
+    else if (type != _replacement)
+        reason = "provider_fallback";
+    else if (path[0] == L'\0')
+        reason = "no_evaluate";
+    else if (type == FGNvngxReplacement::Custom
+                 ? !std::filesystem::equivalent(std::filesystem::path(path).parent_path(),
+                                                root / L"custom" / string_to_wstring(_customName) / L"dlssg", ec)
+                 : !std::filesystem::equivalent(path, root / L"dlss-enabler-headless.dll", ec))
+        reason = "provider_path";
+    const char* missing = reason == nullptr ? Nvngx_FG::providerMissingExport() : nullptr;
+    if (missing != nullptr)
+        reason = "missing_export";
+    else if (reason == nullptr && Nvngx_FG::providerReportedMaximum() <= 0)
+        reason = "no_maximum";
+    if (missing != nullptr)
+        _log("event=addon_fg phase=provider result=refused reason=missing_export export=%s", missing);
+    version_t version {};
+    if (path[0] != L'\0')
+        Util::GetFileVersion(path, &version);
+    const char* real = type == FGNvngxReplacement::None     ? "none"
+                       : type == FGNvngxReplacement::Custom ? "custom"
+                       : type == FGNvngxReplacement::Arturs ? "arturs"
+                       : type == FGNvngxReplacement::FFX    ? "ffx"
+                       : type == FGNvngxReplacement::Nukems ? "nukems"
+                                                            : "combo";
+    static const bool one = AddonUpscaler::TestInject("fg_provider_max1"); // test only: a library that offers one frame
+    const int offered = type == FGNvngxReplacement::None ? 0 : Nvngx_FG::getMaxFakeFramesCount();
+    _log("event=addon_fg phase=provider requested=%s name=\"%s\" real=%s result=%s reason=%s max_frames=%d "
+         "version=%u.%u.%u.%u path=\"%s\"",
+         _replacementName, _customName.c_str(), real, reason == nullptr ? "ok" : "refused",
+         reason == nullptr ? "none" : reason,
+         one ? std::min(offered, 1) : offered, version.major, version.minor,
+         version.patch, version.reserved, wstring_to_string(std::wstring(path)).c_str());
+    return reason == nullptr;
+}
+
 // Returns the wrapper, or nullptr with step / code saying what failed. Nothing is left behind on failure.
 IDXGISwapChain4* BuildSwapChain(IDXGIFactory* factory, IUnknown* gameDevice, const DXGI_SWAP_CHAIN_DESC& desc,
                                 const char*& step, HRESULT& code)
@@ -347,6 +408,16 @@ IDXGISwapChain4* BuildSwapChain(IDXGIFactory* factory, IUnknown* gameDevice, con
             ApplyXeFGFlags();
         SetState(true);
         Config::Instance()->FGEnabled.set_volatile_value(true);
+        if (_replacement != FGNvngxReplacement::None && _output == FGOutput::DLSSG)
+        {
+            step = "replacement";
+            code = E_FAIL;
+            // fg_no_redirect (test only): the replacement is loaded but Streamline keeps NVIDIA's NGX, which generates
+            if (!AddonUpscaler::TestInject("fg_no_redirect") && !AddonNgxRedirect::Select(_log))
+                break;
+            if (!CheckReplacement())
+                break;
+        }
         _stoppedForNgx = false;
         _maxLogged = false;
 
@@ -388,6 +459,18 @@ IDXGISwapChain4* BuildSwapChain(IDXGIFactory* factory, IUnknown* gameDevice, con
         code = Fails(step) ? E_FAIL : fg->QueryInterface(IID_PPV_ARGS(&fg4));
         if (FAILED(code))
             break;
+
+        // Streamline has started NGX by now: with a replacement, it must be the one Streamline got, or nobody generates.
+        if (_replacement != FGNvngxReplacement::None && _output == FGOutput::DLSSG)
+        {
+            step = "replacement_verify";
+            code = E_FAIL;
+            if (const char* reason = AddonNgxRedirect::Unverified())
+            {
+                _log("event=addon_fg phase=replacement result=error reason=%s", reason);
+                break;
+            }
+        }
 
         State& state = State::Instance();
         state.currentSwapchainDesc = fgDesc;
@@ -599,8 +682,12 @@ bool Initialize(LogFn log)
 {
     _log = log;
     _requested = false;
-    // <output>[+<nvngx replacement>], the names of OptiScaler.ini (test entry, the panel is E1.14e2)
-    wchar_t value[32] {};
+    _replacement = FGNvngxReplacement::None;
+    _replacementName = "none";
+    _customName.clear();
+    // <output>[+<nvngx replacement>], the names of OptiScaler.ini (test entry, the panel is E1.14e2); dlssg+custom:<name>
+    // takes the library in OptiScaler\custom\<name>\dlssg
+    wchar_t value[64] {};
     const DWORD size = GetEnvironmentVariableW(L"OPTISCALER_ADDON_FG", value, _countof(value));
     if (size == 0)
         return false;
@@ -624,6 +711,12 @@ bool Initialize(LogFn log)
         for (const auto& entry : replacements)
             if (_wcsicmp(replacement, entry.key) == 0)
                 _replacement = entry.value, _replacementName = entry.name, found = true;
+        const wchar_t* name = _wcsnicmp(replacement, L"custom:", 7) == 0 ? replacement + 7 : nullptr;
+        if (name != nullptr && *name != L'\0' && wcspbrk(name, L"\\/:.\"") == nullptr && _output == FGOutput::DLSSG)
+        {
+            _replacement = FGNvngxReplacement::Custom, _replacementName = "custom", found = true;
+            _customName = wstring_to_string(std::wstring(name));
+        }
         valid = valid && found && (_output == FGOutput::DLSSG || _output == FGOutput::FlipMeter);
     }
     if (!valid)
@@ -638,10 +731,10 @@ bool Initialize(LogFn log)
         _log("event=addon_fg phase=config result=error reason=reprojection_needs_hudless");
         return false;
     }
-    // Refused: under Streamline an nvngx_dlssg replacement gets NGX calls only when NGX itself is this module. The proxy
-    // frontend does that with process-wide hooks on LoadLibrary / GetModuleHandle (hooks\LibraryLoad_Hooks.cpp,
-    // Kernel_Hooks.cpp, Streamline_Hooks.cpp), which the add-on does not install; the real DLSS-G would run instead.
-    if (_output == FGOutput::DLSSG && _replacement != FGNvngxReplacement::None)
+    // Under Streamline an nvngx_dlssg replacement gets NGX calls only when NGX itself is this module: for arturs and
+    // custom that is done in the import tables of Streamline's two modules (AddonNgxRedirect). The others stay refused.
+    if (_output == FGOutput::DLSSG && _replacement != FGNvngxReplacement::None &&
+        _replacement != FGNvngxReplacement::Arturs && _replacement != FGNvngxReplacement::Custom)
     {
         _log("event=addon_fg phase=config result=error reason=replacement_needs_ngx_redirection replacement=%s",
              _replacementName);
@@ -653,7 +746,11 @@ bool Initialize(LogFn log)
         return false;
     }
     _requested = true;
-    _log("event=addon_fg phase=config output=%s replacement=%s", _outputName, _replacementName);
+    if (_replacement == FGNvngxReplacement::Custom)
+        _log("event=addon_fg phase=config output=%s replacement=%s name=\"%s\"", _outputName, _replacementName,
+             _customName.c_str());
+    else
+        _log("event=addon_fg phase=config output=%s replacement=%s", _outputName, _replacementName);
     return true;
 }
 
@@ -697,7 +794,9 @@ static int MaxFrames()
     if (_output == FGOutput::FSRFG)
         return _offered;
     IFGFeature_Dx12* feature = State::Instance().currentFG;
-    return feature != nullptr ? feature->GetMaxInterpolationCount() : 0;
+    const int max = feature != nullptr ? feature->GetMaxInterpolationCount() : 0;
+    static const bool one = AddonUpscaler::TestInject("fg_provider_max1"); // test only: a library that offers one frame
+    return one && _replacement != FGNvngxReplacement::None ? std::min(max, 1) : max;
 }
 
 void CountDispatch(bool ok)
@@ -732,12 +831,25 @@ void TestSetFrames(int frames)
     if (!ignore && _output == FGOutput::XeFG)
         config->FGXeFGInterpolationCount.set_volatile_value(applied);
     _log("event=addon_fg phase=test_count output=%s requested=%d applied=%d max_frames=%d", _outputName, frames, applied, max);
+    if (_replacement != FGNvngxReplacement::None)
+        AddonNgxRedirect::LogCount();
 }
 
 void OnEvaluated()
 {
     if (_requested && _output == FGOutput::XeFG)
         KeepXeFGFlags(State::Instance().currentFeature);
+    // A replacement that failed after the swapchain was built is switched off, not left on with nothing behind it.
+    if (_replacement != FGNvngxReplacement::None && State::Instance().currentFGSwapchain != nullptr &&
+        Config::Instance()->FGEnabled.value_or_default())
+    {
+        if (const char* reason = AddonNgxRedirect::Failure())
+        {
+            Config::Instance()->FGEnabled.set_volatile_value(false);
+            State::Instance().fgChanged = true;
+            _log("event=addon_fg phase=disabled reason=%s result=error", reason);
+        }
+    }
     if (!_stoppedForNgx)
         return;
     _stoppedForNgx = false;
@@ -760,7 +872,11 @@ void OnEvaluated()
         info.PathListInfo.Length = static_cast<unsigned>(std::size(paths));
         // The application id the add-on gives Streamline (StreamlineProxy::InitStreamline).
         started = NVNGXProxy::D3D12_Init_Ext()(0x0F71CA1E, data.c_str(), device, NVSDK_NGX_Version_API, &info);
+        if (_replacement != FGNvngxReplacement::None && started == NVSDK_NGX_Result_Success)
+            AddonNgxRedirect::StartProvider(device, data.c_str(), &info);
     }
+    if (_replacement != FGNvngxReplacement::None && AddonNgxRedirect::Failure() != nullptr)
+        return;
     Config::Instance()->FGEnabled.set_volatile_value(true);
     State::Instance().fgChanged = true;
     _log("event=addon_fg phase=enabled reason=host_ngx_restarted ngx_d3d12=0x%08X", static_cast<unsigned>(started));
@@ -771,17 +887,24 @@ void OnEvaluated()
 // upscaler runs again, that is, until the application has started NGX again (OnEvaluated).
 void OnHostNgxShutdown()
 {
-    if (!_requested || _output != FGOutput::DLSSG || State::Instance().currentFGSwapchain == nullptr ||
-        !Config::Instance()->FGEnabled.value_or_default())
+    if (!_requested || _output != FGOutput::DLSSG || State::Instance().currentFGSwapchain == nullptr)
         return;
     auto feature = dynamic_cast<DLSSG_Dx12*>(State::Instance().currentFG);
-    if (feature == nullptr)
+    if (feature == nullptr || !Config::Instance()->FGEnabled.value_or_default())
+    {
+        if (_replacement != FGNvngxReplacement::None &&
+            AddonNgxRedirect::StopProvider(WithDx12::GetD3D12Device(), WithDx12::GetD3D12CommandQueue()))
+            _stoppedForNgx = true;
         return;
+    }
     FeatureWriteScope noPresent;
     Config::Instance()->FGEnabled.set_volatile_value(false);
     _stoppedForNgx = true;
     const int result = feature->ReleaseBeforeNgxShutdown();
     _log("event=addon_fg phase=disabled reason=host_ngx_shutdown free_result=%d", result);
+    // After the feature is given back, while the device is still alive.
+    if (_replacement != FGNvngxReplacement::None)
+        AddonNgxRedirect::StopProvider(WithDx12::GetD3D12Device(), WithDx12::GetD3D12CommandQueue());
 }
 
 void OnInitDevice(void* nativeDevice)
@@ -868,6 +991,9 @@ void Shutdown()
         const bool alive = State::Instance().currentFGSwapchain != nullptr;
         if (!alive)
             UpscalerInputsDx11wDx12::Shutdown();
+        AddonNgxRedirect::LogSummary();
+        if (!alive)
+            AddonNgxRedirect::Restore();
         _log("event=addon_fg phase=shutdown swapchain_alive=%u pinned=%u", alive ? 1u : 0u, _pinned ? 1u : 0u);
     }
     {

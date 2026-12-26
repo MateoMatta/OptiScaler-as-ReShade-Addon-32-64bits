@@ -1,5 +1,6 @@
 #pragma once
 
+#include "AddonNgxRedirect.h"
 #include "SysUtils.h"
 #include "Util.h"
 #include "Config.h"
@@ -438,7 +439,13 @@ class StreamlineProxy
         }
 
         _isInitializing = true;
-        auto initResult = StreamlineProxy::Init()(pref, sl::kSDKVersion);
+        sl::Result initResult {};
+        {
+#if defined(OPTISCALER_RESHADE_ADDON)
+            AddonNgxRedirect::LoadWatch watch; // patches Streamline's modules as slInit maps them
+#endif
+            initResult = StreamlineProxy::Init()(pref, sl::kSDKVersion);
+        }
         _isInitializing = false;
 
         sl::AdapterInfo adapterInfo {};
@@ -483,6 +490,12 @@ class StreamlineProxy
 
         if (!InitStreamline(sl::RenderAPI::eD3D12))
             return false;
+
+#if defined(OPTISCALER_RESHADE_ADDON)
+        // The modules were patched during slInit (InitStreamline); this keeps them. Only with a selected replacement.
+        if (!AddonNgxRedirect::Install())
+            return false;
+#endif
 
         // slSetD3DDevice moved to hkD3D12CreateDevice
         if (State::Instance().gameQuirks & GameQuirk::CreateSLOnThe2ndDevice)

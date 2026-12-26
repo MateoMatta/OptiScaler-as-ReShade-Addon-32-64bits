@@ -153,6 +153,30 @@ IFGNvngx* Nvngx_FG::getProvider()
     return _provider.get();
 }
 
+std::pair<FGNvngxReplacement, void*> Nvngx_FG::providerIdentity()
+{
+    auto* provider = getProvider();
+
+    if (!provider)
+        return { FGNvngxReplacement::None, nullptr };
+
+    return { provider->getType(), provider->evaluateEntry() };
+}
+
+const char* Nvngx_FG::providerMissingExport()
+{
+    auto* provider = getProvider();
+
+    return provider ? provider->missingD3D12Export() : nullptr;
+}
+
+int Nvngx_FG::providerReportedMaximum()
+{
+    auto* provider = getProvider();
+
+    return provider ? provider->reportedMaximum() : 0;
+}
+
 int Nvngx_FG::getMaxFakeFramesCount()
 {
     auto* provider = getProvider();

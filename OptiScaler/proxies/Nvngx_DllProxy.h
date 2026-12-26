@@ -38,6 +38,22 @@ class Nvngx_DllProxy : public IFGNvngx
     bool isDx12Available() override final { return ngx.D3D12_Init != nullptr; };
     bool isVulkanAvailable() override final { return ngx.VULKAN_Init != nullptr; };
 
+    void* evaluateEntry() const override { return reinterpret_cast<void*>(ngx.D3D12_EvaluateFeature); }
+
+    const char* missingD3D12Export() const override
+    {
+        return !ngx.D3D12_Init                      ? "D3D12_Init"
+               : !ngx.D3D12_Init_Ext                ? "D3D12_Init_Ext"
+               : !ngx.D3D12_Shutdown                ? "D3D12_Shutdown"
+               : !ngx.D3D12_Shutdown1               ? "D3D12_Shutdown1"
+               : !ngx.D3D12_PopulateParameters_Impl ? "D3D12_PopulateParameters_Impl"
+               : !ngx.D3D12_GetScratchBufferSize    ? "D3D12_GetScratchBufferSize"
+               : !ngx.D3D12_CreateFeature           ? "D3D12_CreateFeature"
+               : !ngx.D3D12_ReleaseFeature          ? "D3D12_ReleaseFeature"
+               : !ngx.D3D12_EvaluateFeature         ? "D3D12_EvaluateFeature"
+                                                    : nullptr;
+    }
+
     // A provider reporting the antighosting (GhostBuster) version is DLSS Enabler's frame generation or passes its
     // parameters through, so it takes DLSS Enabler's DLSSG.DispatchFlags
     feature_version extraVersion() override { return antighostingVersion; }

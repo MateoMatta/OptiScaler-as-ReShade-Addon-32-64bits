@@ -790,7 +790,7 @@ Corridas en `..\E1.14b2-notes\` (`stages.md`). Lo de la tabla S0/S1 sobre capas 
 |---|---|---|
 | Frames generados sin tearing (V-sync 1, base 15 fps) | ✅✅ 30/30/28 imagenes distintas por segundo sobre 14.9 de base, a mitad de camino (r=0.50; en dlssg, 29 de 30). Medido con compilaciones anteriores a la final, no repetido; controles FG off y frames repetidos | R1c, R1d |
 | DLSS-G con capas D3D12 (ERROR 541) | ✅✅ corregido: era nuestro, el valor de fence de la lista de UI se tomaba en Reset y se senalaba desordenado (solo build del add-on) | R6-* |
-| Reemplazos de nvngx_dlssg | Rechazados con `replacement_needs_ngx_redirection`: necesitan los detours de LoadLibrary del proxy | R7 |
+| Reemplazos de nvngx_dlssg | Rechazados con `replacement_needs_ngx_redirection`: necesitan los detours de LoadLibrary del proxy. Desde el 2026-12-26, `arturs` y `custom` funcionan sin ellos (seccion "Frame generation por encima de x2") | R7 |
 | reprojection | Rechazada con `reprojection_needs_hudless` | R9 |
 | Redimensionar, minimizar, fullscreen y volver | ✅✅ reanudan; XeFG fallaba al redimensionar (flags forzados a 0), corregido; XeFG no genera mientras dura el fullscreen exclusivo | S2-win2, S2-fse |
 | Upscalers del puente (ffx_12, xess_12, dlss_12) con las tres salidas | ✅✅ tras corregir dlss_12 + dlssg (NGX lo arrancaba Streamline sin la ruta de la DLL de DLSS) | S2-up, S2-dlss-fixed |
@@ -1076,7 +1076,59 @@ Congelado: 10 archivos, sin cambios al terminar (`FREEZE_INTACT`). Binarios: add
 - El demo con el banco solo compila con DX11 encendido (`DONUT_WITH_DX11`, el caso actual): `DemoMain.cpp` 1140 usa `m_Bench` fuera de `#if USE_DX11` (leido por el verificador, sin compilar). Arreglarlo cuando se vuelva a abrir ese archivo, a mas tardar antes de E1.15 (`-dx12`, `-vk`).
 - Unos 770 MB por corrida completa. Falta el grupo 2 (antes de f4).
 
-## Previsto: E1.14 y E1.15 (2026-12-21) ⚙️ (sin ejecutar, salvo E1.14-prep, E1.14a, E1.14b1, E1.14e1, E1.14b2, E1.14e1b, E1.14f1 y el grupo 1 del banco de escenas)
+## E1.14f - Frame generation por encima de x2 (XeFG y FSR-FG): Cierre (2026-12-26, sesion `869a904b`, Opus 5.6 + workers Sonnet 5.6) ✅✅ (en el demo, con los limites listados)
+
+**Resultado:** con DLL de la comunidad, **no oficiales y sin firma**, el add-on genera a x4 donde XeFG y FSR-FG se quedaban en x2. Las DLL anuncian hasta x6 (5 generados); por encima de x4 no se ha probado. Pedido del usuario: solo se sustituyen esas dos variantes. DLSS-G y los casos oficiales no cambian; los nuevos van aparte.
+
+| Variante | DLL (fuera de los repos) | FPS del demo -> pantalla, x2 | x4 | Relacion | Capas de DirectX |
+|---|---|---|---|---|---|
+| XeFG, `dlssg+custom:XeMFG XMX` | realdody `dlssg-to-xefg-xmx` build-10 (`4c135fc9...`) | 226 -> 451 | 226 -> 903 | 2,00 / 3,99-4,01 | sin errores |
+| FSR-FG, `dlssg+arturs` | DLSS Enabler 4.8.11 (`e2e3805b...`) | 225 -> 450 | 225 -> 901 | 2,00 / 3,99-4,00 | errores 527 y 538 de la propia DLL |
+
+Medias de la pasada de cierre (secuencia x2/x4 en caliente, x4 cinco veces, un proceso). Miden cadencia, no calidad de imagen.
+
+**Como funciona:** se elige con `OPTISCALER_ADDON_FG` (entrada de prueba; el panel es E1.14e2). Streamline pide el nucleo NGX (`_nvngx.dll`) al arrancar y es ese nucleo quien carga `nvngx_dlssg`. `AddonNgxRedirect` cambia, solo en las tablas de importacion de Streamline cargadas (incluida la copia que NVIDIA descarga en `ProgramData`), la carga del nucleo en `sl.common` y la busqueda de `nvngx_dlssg` en `sl.common` y `sl.dlss_g`, para que respondan con el propio add-on: la generacion va a la DLL elegida y lo demas al nucleo real. Sin ganchos en todo el proceso, sin tocar archivos, se deshace al cerrar (si la cadena de imagenes de FG ya no existe) y no hace nada si no se elige una de estas DLL. Los demas reemplazos (`nukems`, `ffx`, `combo`) siguen rechazados bajo Streamline.
+
+**Prueba de que no genera NVIDIA** (DLSS-G tambien llega a x4, asi que x4 solo no prueba nada): ruta de la DLL que genera, llamadas contadas en la DLL en cada fase, indice 3 alcanzado en x4 y ninguna linea "Creating feature" de DLSS-G en el log de NGX (si aparece en `run-20261226-014606`, sin redireccion).
+
+Congelado: 15 archivos, sin cambios al terminar (`FREEZE_INTACT`). Binarios: add-on `cf567c84...dd80`, proxy `2966e787...4702`, demo `a05d8353...6aed`. Salida en `..\E1.14f-notes\close-mfg\results.txt`.
+
+| Prueba | Corrida | Resultado |
+|---|---|---|
+| FSR-FG x2/x4 en caliente | `run-20261226-035106` | PASS |
+| XeFG x2/x4 en caliente | `run-20261226-035308` | PASS |
+| FG oficial con PresentMon | `run-20261226-034211` | 7 PASS + 2 `ONLY_X2`, como en `run-20261226-000435` |
+| Banco de escenas, con capas | `run-20261226-030044` | PASS 41/41 |
+| NativeSR, con capas | `run-20261226-030456` | PASS 40/40 |
+| Menu, con capas | `run-20261226-032355` | PASS 22/22 |
+| Imagen visible (2), evaluacion ffx_12, observadores (2), nucleo, ciclo de vida, creaciones | `run-20261226-035512` a `-040217` | PASS (ciclo de vida 3/3) |
+| Regresion con vista inversa | `regression-20261226-040426.md` | 10 pasos sin fallos; suite `run-20261226-040657` PASS 18/18 (`shader-bindings` encendido) |
+| Suite con el add-on activo | `run-20261226-041255` | PASS 18/18 |
+| Fallos provocados del banco | `close-mfg\bench-mutations.log` | 61/61 detectados |
+| Mutaciones generales, en dos mitades | `close-mfg\mutations-0.log`, `-1.log` | 179/179 mueren (90 + 89), controles 16/16 y 17/17, mismos motivos que en el cierre anterior |
+
+Antes del congelado, con el mismo add-on (compilado a las 02:26):
+
+| Prueba | FSR-FG | XeFG |
+|---|---|---|
+| El programa apaga y arranca NGX con la FG encendida | `run-20261226-022729` PASS | `run-20261226-022759` PASS |
+| Otro modulo llama a NGX del add-on | `run-20261226-022831` PASS | no probado |
+| Capas de DirectX | `run-20261226-023724` PASS con aviso | `run-20261226-024027` PASS |
+| Cambios de tamano (compilacion anterior, fuera del harness) | 42 creaciones, 0 fallos | 47 creaciones, 0 fallos |
+
+**Revision en frio (Sonnet), 7 arreglos con su fallo provocado:** errores de capas ocultos por anotar solo el primero de cada codigo (ahora por textura); la DLL no se enteraba de un reinicio de NGX; se aceptaba una DLL sin alguna funcion necesaria; una sin maximo, o cuyo arranque o creacion falla, se quedaba encendida; el add-on podia decir "ok" mientras generaba NVIDIA; un tercero podia apagar la DLL; casos omitidos sin decirlo. Provocaciones finales: `run-20261226-025100` a `-025758`, todas detectadas; con el add-on viejo, `run-20261226-021743` a `-022134`.
+
+- Golden `strict_diff=0` en el ciclo; esquema correcto en las 25 corridas, tras ampliar `requested` de `addon_fg` a texto (`references/events-schema.json`): en los casos nuevos lleva el nombre de la DLL. `close-mfg\golden-schema.txt` conserva el aviso previo de las dos corridas nuevas.
+- **Lectura de logs:** mecanica completa mas manual de lo destacado, 25 corridas contra la del mismo paso del cierre anterior (los dos casos nuevos, contra su primera corrida buena, `-014032` y `-014233`). Ninguna linea sospechosa que no este en la referencia; lo nuevo son las lineas de este cambio (`provider_*`, `resource_keys`), identificadores de ventana, dos tiempos de frame y filas sueltas de PresentMon. Todos los `logger_shutdown` con `dropped=0` y `truncated=0`.
+- `run-20261226-033321` quedo huerfana: Claude Code paro la pasada por falta de memoria; se conserva y se repitio entera en `run-20261226-034211`. Primeros intentos fallidos (redireccion tarde): `run-20261226-013342` y `-013417`.
+
+**Limites:**
+- FSR-FG: DLSS Enabler deja mal el estado de 8 texturas propias `FI_*` (interpolacion de FSR 3): unos 485.000 avisos 527/538 en una corrida de capas. DLL cerrada, sin arreglo aqui; sin cierres ni fotogramas fallidos en el demo. El harness solo admite esos dos codigos, solo si todos los recursos son `FI_*`, y lo imprime (`FG_LIBRARY_ERRORS`). Entre las dos, Opus 5.6 recomienda XeFG.
+- Calidad de imagen sin medir: solo se miro un fotograma reducido por generador. Ningun juego real todavia.
+- Sin probar: x3, x5 y x6; que el juego recree el dispositivo D3D12 al reiniciar NGX; un juego con su propio Streamline (si ya esta cargado se rechaza; si se carga justo entre la seleccion y el parche, tambien se redirigiria).
+- `FakeMichau/dlssg-to-xefg` build-29 y `MFG-Unlocker` 1.8.1 estan descargados, sin ejecutar: la primera opcion funciono.
+
+## Previsto: E1.14 y E1.15 (2026-12-21) ⚙️ (sin ejecutar, salvo E1.14-prep, E1.14a, E1.14b1, E1.14e1, E1.14b2, E1.14e1b, E1.14f1, el grupo 1 del banco de escenas y la FG por encima de x2)
 
 - **E1.13 (cierre):** ejecutada; ver la seccion "E1.13 - Cierre" (evidencia, criterios y lo que queda pendiente).
 - **E1.14:** todas las variantes de XeSS, DLSS, FSR y FG; una corrida limpia por variante (propuesta por el usuario; detalle de Opus 5.6). Partes: **E1.14-prep** (respaldo de V3 y lector de logs con menos RAM; hecha, ver "E1.14-prep - Cierre"); **E1.14a** (backends nativos DX11; hecha, ver "E1.14a - Backends nativos DX11"); **E1.14b1** (upscalers por DX12; hecha, ver "E1.14b1"); **E1.14e1** (add-on usable; hecha, ver "E1.14e1"); **E1.14b2** (FG por DX12; hecha, ver "E1.14b2 - Cierre"); pendientes: **E1.14c** (puente DX11 a Vulkan, con FG), **E1.14d** (cambio en caliente). Traspaso vigente: T4d, retomado con P4e. **Regla del usuario (2026-12-23):** se prueban todas las variantes de upscalers y FG, y las que fallen se intentan arreglar antes de darlas por imposibles (plan, E1.14). Sus tablas 2 (en frio) y 3 (en caliente) van al final de este archivo; la tabla 1 es la de E1.11b.

@@ -57,12 +57,16 @@ by walking up from their own location, so they work from this repo checkout wher
 - -AddonFrameGenOnly: give it -AddonFrameGenPresentMon <exe>; without PresentMon it only reaches PASS_LOG_ONLY, which is not a PASS.
   DLSS-G generates only while the demo window has the focus: leave the PC alone during the run.
   Its fg-live-* cases change the multiplier live (about 100 s each); ONLY_X2 (generator offers one frame) is counted apart, never PASS.
+  fg-live-xefg-mfg, fg-live-fsrfg-mfg and fg-mfg-restart-* (x4 with UNOFFICIAL community DLLs) run only when -StageOverlay stages the library
+  (..\E1.14f-notes\fg-mfg\overlay-realdody | overlay-fsrfg); otherwise FG_NOT_STAGED. fg-mfg-smoke-* and fg-mfg-foreign-fsrfg only by name.
   fg-xefg-restart starts XeFG three times (flags kept in ReShade.ini for the next start; a value in OptiScaler.ini wins); no PresentMon.
 - -AddonNativeSROnly (40 cases, about 19 min) uses the real screen, mouse and keys: nobody may touch the PC, and no window or
   microphone bar of another program may cover the demo.
 - -SceneBenchOnly (41 cases, about 4 min, about 770 MB) runs the deterministic scene bench of the demo; -SceneBenchCase <a,b> picks cases,
   -SceneBenchReference <exe> is the older demo that check B1 compares with. True motion vectors and regions for f2-f4.
 - Slow closing steps that only read runs can go at the same time: ..\E1.14f-notes\close-bench\post-part.sh check | big | small.
+- Closing pass in short steps, so that a stop loses one step only: ..\E1.14f-notes\close-mfg\step.sh <step> [<step>...]; it checks the freeze
+  each time and runs the user's Mem Reduct between tests when less than 5 GB of RAM is free (OK of the user, 2026-12-26).
 - Freeze the harness and C++ files before the closing runs; any later edit makes those runs stale evidence.
 - Mutation suite: with 16 GB RAM use -Throttle 2 and groups (-Only). An all-target-bindings replay takes about 1 minute. The full
   single pass was once stopped by the system for low memory. An unknown id in -Only is an error.

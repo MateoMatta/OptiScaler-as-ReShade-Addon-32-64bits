@@ -40,6 +40,10 @@ class Nvngx_FG
     static void VkDeviceDestroyed(VkDevice device);
 
     static int getMaxFakeFramesCount();
+    // The provider in use after any fallback, and the D3D12 evaluate it calls
+    static std::pair<FGNvngxReplacement, void*> providerIdentity();
+    static const char* providerMissingExport();
+    static int providerReportedMaximum();
     static int streamlineMaxFakeFramesCount(API api);
     static int limitToProvider(int count);
     static bool isDx12Available();

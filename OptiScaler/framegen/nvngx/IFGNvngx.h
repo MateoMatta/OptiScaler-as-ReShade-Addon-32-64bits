@@ -24,6 +24,13 @@ class IFGNvngx
     virtual bool isVulkanAvailable() = 0;
     virtual feature_version extraVersion() { return {}; }; // extra version the provider may want to report
 
+    // The D3D12 evaluate this provider calls, to say which library generates; nullptr when it has none of its own
+    virtual void* evaluateEntry() const { return nullptr; }
+    // The name of a D3D12 export that could be called later and that the library lacks, or nullptr
+    virtual const char* missingD3D12Export() const { return nullptr; }
+    // The maximum the library itself reported (0: none, so not a frame generation library)
+    virtual int reportedMaximum() { return getMaxFakeFramesCount(); }
+
     // Whether the provider takes the DLSSG.DispatchFlags of DLSS Enabler's frame generation: antighosting, HUD handling
     // and debug views
     virtual bool supportsDispatchFlags() { return false; }
