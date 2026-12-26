@@ -963,7 +963,7 @@ Congelado: 32 archivos sin cambios al terminar (`FREEZE_INTACT`). Binarios: add-
 
 ## E1.14f1 - NativeSR: Cierre (2026-12-25, sesiones `4027c7a9` y siguiente, Opus 5.6 + workers Sonnet 5.6) ✅✅ (en el demo, con los limites listados)
 
-**Resultado:** en un programa DX11 x64 sin upscaler, el add-on muestra la imagen del juego (por ejemplo 1280x720) al tamano de la ventana o del monitor, dentro de la misma ventana. Envuelve la swapchain: buffer del juego oculto mas una swapchain flip real en la misma ventana, y escala en Present con FSR1 EASU+RCAS, bicubico o bilineal. Selector "Upscaler Input" (Auto, Game, NativeSR); solo actua con NativeSR elegido antes de arrancar. Con Auto (o sin ajuste) no hay ninguna linea `addon_nativesr` en las regresiones; con Game solo la del ajuste (`phase=config`), sin envolver nada (`nsr-game`). A la espera del visto bueno del usuario.
+**Resultado:** en un programa DX11 x64 sin upscaler, el add-on muestra la imagen del juego (por ejemplo 1280x720) al tamano de la ventana o del monitor, dentro de la misma ventana. Envuelve la swapchain: buffer del juego oculto mas una swapchain flip real en la misma ventana, y escala en Present con FSR1 EASU+RCAS, bicubico o bilineal. Selector "Upscaler Input" (Auto, Game, NativeSR); solo actua con NativeSR elegido antes de arrancar. Con Auto (o sin ajuste) no hay ninguna linea `addon_nativesr` en las regresiones; con Game solo la del ajuste (`phase=config`), sin envolver nada (`nsr-game`). Aprobada por el usuario el 2026-12-25.
 
 Congelado: 22 archivos, sin cambios al terminar (`FREEZE_INTACT`). Binarios: add-on `4b622fda...7615`, Proxy `7e857a0c...3ef7` (compila; no ejecutado), demo `dd395073...5021`. Salida en `..\E1.14f-notes\close\results.txt`.
 
@@ -1039,7 +1039,44 @@ EASU cuesta unos 0,10 ms de GPU. Los FPS con carga suben de 92 a 189 porque el j
 - El error de capas id=365 aparece con una swapchain MSAA tambien sin el add-on; origen sin determinar. El harness lo ignora solo ahi.
 - Handles en 100 cambios de tamano: estables dentro de cada corrida (961-963 aqui); el valor inicial cambia entre corridas (942 a 988).
 
-## Previsto: E1.14 y E1.15 (2026-12-21) ⚙️ (sin ejecutar, salvo E1.14-prep, E1.14a, E1.14b1, E1.14e1, E1.14b2, E1.14e1b y E1.14f1)
+## E1.14f - Banco de escenas del demo, grupo 1: Cierre (2026-12-26, sesiones `2fdea951` y siguiente, Opus 5.6 + workers Sonnet 5.6) ✅✅ (solo en el demo, con los limites listados)
+
+**Resultado:** el demo puede dibujar una escena de prueba determinista (variable `OPTISCALER_DEMO_SCENE_BENCH`; apagada si no esta) con vigas moviles, HUD con texto, particulas, fuego, luces y sombras fijas o dinamicas, cables, cristal, pared, corte de camara y paneos y giros en horizontal, vertical y las dos diagonales. Junto a cada imagen guarda los motion vectors verdaderos y a que region pertenece cada pixel. Es la referencia para medir f2, f3 y f4. No cambia el add-on.
+
+Congelado: 10 archivos, sin cambios al terminar (`FREEZE_INTACT`). Binarios: add-on `4b622fda...7615` (el mismo de f1), demo `8f115467...a2ee`, demo de referencia `30a17b3e...02fc`. Salida en `..\E1.14f-notes\close-bench\results.txt`.
+
+| Prueba | Corrida | Resultado |
+|---|---|---|
+| Banco de escenas, con capas de DirectX | `run-20261225-233155` | PASS 41/41 |
+| NativeSR, con capas | `run-20261225-233606` | PASS 40/40 |
+| Menu, con capas | `run-20261225-235507` | PASS 22/22 |
+| FG con PresentMon | `run-20261226-000435` | 7 PASS + 2 `ONLY_X2` (XeFG y FSR-FG en caliente), 0 fallos |
+| Imagen visible (2), evaluacion ffx_12, observadores (2), nucleo, ciclo de vida, creaciones | `run-20261226-001308` a `-002000` | PASS (ciclo de vida 3/3) |
+| Regresion con vista inversa | `regression-20261226-002207.md` | 10 pasos sin fallos; suite `run-20261226-002433` PASS 18/18 (`shader-bindings` encendido) |
+| Suite con el add-on activo | `run-20261226-003019` | PASS 18/18 |
+| Fallos provocados del banco | `close-bench\bench-mutations.log` | 61/61 detectados |
+| Mutaciones generales | `close-bench\mutations.log` | 179/179 mueren, controles 19/19, mismos motivos de fallo que en el cierre de f1 |
+
+- Golden `strict_diff=0` en el ciclo; esquema de eventos correcto en las 23 corridas (`close-bench\golden-schema.txt`).
+- **Lectura de logs:** mecanica completa mas manual de lo destacado, cada corrida contra la del mismo paso del cierre de f1. Ninguna linea sospechosa que no este tambien en la referencia; lo nuevo o ausente son identificadores de ventana y filas sueltas de PresentMon y un tiempo de frame (`FrameTimeDeltaInMsec`, `-001447`); los rangos distintos son contadores, tiempos, direcciones, handles, medidas de imagen (`*_dlss_mad`, 1 pixel en `nonblack`) y muestras de vistas (formato 61, texturas de 1024x1024 con mipmaps: su numero cambia entre corridas, tambien en las antiguas; origen de la textura sin determinar). En las dos suites la cola del registro se lleno una vez (`queue_waits` 0..1, `queue_high_water` 4096) y espero: `dropped=0`. El banco no tiene referencia anterior (`base=NONE`): se reviso todo lo que muestra el script. Sus avisos son el recuento de referencias de D3D12 al cerrar (41 casos, el mismo aviso de las corridas de menu) y 6 logs sin `logger_shutdown`, que son los 6 valores invalidos con los que el demo debe salir con error; esos 6 dejan ademas los avisos "Add-ons are still loaded" (ReShade) y "Process is terminating" (D3D11), propios de esa salida.
+
+**Vectores verdaderos por direccion** (desplazamiento medio en px x/y; error de imagen sin vectores -> con ellos):
+
+| Camara | Horizontal | Vertical | Diagonal 1 | Diagonal 2 |
+|---|---|---|---|---|
+| Paneo | 3,18/0 (5,67 -> 1,42) | 0/2,99 (5,66 -> 1,56) | 3,10/3,10 (6,59 -> 1,75) | 3,27/3,27 (6,87 -> 1,81) |
+| Giro | 30,9/0 (14,51 -> 1,98) | 0/25,8 (11,86 -> 1,70) | 26,9/25,8 (14,46 -> 1,93) | 26,8/25,7 (21,60 -> 2,00) |
+
+**Limites del banco:**
+- Las luces, cables y pared del banco no proyectan sombras; las "vigas" parecen columnas; las llamas son discos con dibujo; la letra del HUD es propia y tosca.
+- La zona `light_changed` es aproximada y solo vale si render = pantalla. Sin banco, un pixel de una escena quieta puede variar entre corridas (orden de dibujo).
+- La referencia de B1 es el demo anterior mas una sonda de captura.
+- B4 esta muy justo en la viga aleatoria (0,845 con maximo 0,85; las corridas son identicas byte a byte): si cambia esa escena, reajustarlo. En el fotograma 45 se salta algunas escalas en cristal y HUD movil.
+- El arreglo 11 de la revision en frio (pixeles que destapa la barra de vida) detecta su fallo provocado, pero su recuento nuevo no se ejecuto contra el programa viejo.
+- El demo con el banco solo compila con DX11 encendido (`DONUT_WITH_DX11`, el caso actual): `DemoMain.cpp` 1140 usa `m_Bench` fuera de `#if USE_DX11` (leido por el verificador, sin compilar). Arreglarlo cuando se vuelva a abrir ese archivo, a mas tardar antes de E1.15 (`-dx12`, `-vk`).
+- Unos 770 MB por corrida completa. Falta el grupo 2 (antes de f4).
+
+## Previsto: E1.14 y E1.15 (2026-12-21) ⚙️ (sin ejecutar, salvo E1.14-prep, E1.14a, E1.14b1, E1.14e1, E1.14b2, E1.14e1b, E1.14f1 y el grupo 1 del banco de escenas)
 
 - **E1.13 (cierre):** ejecutada; ver la seccion "E1.13 - Cierre" (evidencia, criterios y lo que queda pendiente).
 - **E1.14:** todas las variantes de XeSS, DLSS, FSR y FG; una corrida limpia por variante (propuesta por el usuario; detalle de Opus 5.6). Partes: **E1.14-prep** (respaldo de V3 y lector de logs con menos RAM; hecha, ver "E1.14-prep - Cierre"); **E1.14a** (backends nativos DX11; hecha, ver "E1.14a - Backends nativos DX11"); **E1.14b1** (upscalers por DX12; hecha, ver "E1.14b1"); **E1.14e1** (add-on usable; hecha, ver "E1.14e1"); **E1.14b2** (FG por DX12; hecha, ver "E1.14b2 - Cierre"); pendientes: **E1.14c** (puente DX11 a Vulkan, con FG), **E1.14d** (cambio en caliente). Traspaso vigente: T4d, retomado con P4e. **Regla del usuario (2026-12-23):** se prueban todas las variantes de upscalers y FG, y las que fallen se intentan arreglar antes de darlas por imposibles (plan, E1.14). Sus tablas 2 (en frio) y 3 (en caliente) van al final de este archivo; la tabla 1 es la de E1.11b.

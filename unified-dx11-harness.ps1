@@ -392,4 +392,11 @@ try {
     if ($LASTEXITCODE -ne 0) { Write-Warning "optimize_runs.py finish: exit $LASTEXITCODE" }
 } catch { Write-Warning "optimize_runs.py finish: $_" }
 
+# Picture album harness-runs\_imagenes: hard links to this run's pictures (user's request, 2026-12-25). Never changes the exit code.
+try {
+    $Album = Join-Path $OptiRepo ".claude\skills\stage-harness\scripts\link_images.py"
+    & python -I -X utf8 $Album --root (Split-Path -Parent $RunRoot) --runs (Split-Path -Leaf $RunRoot) | ForEach-Object { Write-Host $_ }
+    if ($LASTEXITCODE -ne 0) { Write-Warning "link_images.py: exit $LASTEXITCODE" }
+} catch { Write-Warning "link_images.py: $_" }
+
 exit $HarnessExit

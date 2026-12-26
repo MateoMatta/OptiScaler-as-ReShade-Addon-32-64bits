@@ -50,7 +50,7 @@ by walking up from their own location, so they work from this repo checkout wher
 
 - Current order: E1.13 (closed 2026-12-22) -> E1.14-prep (closed 2026-12-23) -> E1.14a (closed 2026-12-23) -> E1.14b1 (DX12 upscalers, closed 2026-12-23) -> E1.14e1 (usable add-on without FG, closes part 1_A) ->
   (E1.14e1b, the original OptiScaler menu opened from the ReShade tab or Insert: approved 2026-12-25, before E1.14c by user decision; closed 2026-12-25)
-  part 1_B: E1.14b2 (DX12 FG, closed 2026-12-25), E1.14e1b -> E1.14f1 (NativeSR, closed 2026-12-25) -> scene bench of the demo -> f2-f3 (upscaling in games without DLSS) -> NativeSR latency -> E1.14e2 (FG in the panel) -> f4 -> c -> d -> f5 -> E1.15 (x64 bridges per game API, last of
+  part 1_B: E1.14b2 (DX12 FG, closed 2026-12-25), E1.14e1b -> E1.14f1 (NativeSR, closed 2026-12-25) -> scene bench of the demo (group 1 closed 2026-12-26) -> f2-f3 (upscaling in games without DLSS) -> NativeSR latency -> E1.14e2 (FG in the panel) -> f4 -> c -> d -> f5 -> E1.15 (x64 bridges per game API, last of
   Stage 1) -> Stage 2 (x86; its plan is renewed first in a docs-only session, STAGE2_HANDOFF-NEXT_STEPS.md). Checks and scope: ARCHITECTURE_PLAN.md section 6. DX9/DX10/DX12/Vulkan/FG are allowed only inside E1.14/E1.15.
 - Add-on selectors that Invoke-StageRegression does NOT run (launch them apart, one at a time): -AddonNgxObserveOnly, -AddonHudObserveOnly,
   -AddonCoreInitOnly, -AddonUpscaleCreateOnly (needs -SecondsPerCase 120), -AddonUpscaleEvalOnly, -AddonVisibleOnly, -AddonFrameGenOnly, -AddonMenuOnly, -AddonNativeSROnly, and the suite with -AddonUpscaleActive.
@@ -60,6 +60,9 @@ by walking up from their own location, so they work from this repo checkout wher
   fg-xefg-restart starts XeFG three times (flags kept in ReShade.ini for the next start; a value in OptiScaler.ini wins); no PresentMon.
 - -AddonNativeSROnly (40 cases, about 19 min) uses the real screen, mouse and keys: nobody may touch the PC, and no window or
   microphone bar of another program may cover the demo.
+- -SceneBenchOnly (41 cases, about 4 min, about 770 MB) runs the deterministic scene bench of the demo; -SceneBenchCase <a,b> picks cases,
+  -SceneBenchReference <exe> is the older demo that check B1 compares with. True motion vectors and regions for f2-f4.
+- Slow closing steps that only read runs can go at the same time: ..\E1.14f-notes\close-bench\post-part.sh check | big | small.
 - Freeze the harness and C++ files before the closing runs; any later edit makes those runs stale evidence.
 - Mutation suite: with 16 GB RAM use -Throttle 2 and groups (-Only). An all-target-bindings replay takes about 1 minute. The full
   single pass was once stopped by the system for low memory. An unknown id in -Only is an error.
@@ -74,6 +77,10 @@ by walking up from their own location, so they work from this repo checkout wher
 - scripts/optimize_runs.py: saves disk space in harness-runs without deleting any path (hard links + LZX, checked by SHA256).
   unified-dx11-harness.ps1 calls `finish` for its own run. For old runs, with no harness running: inventory, link, verify,
   compress, verify. Linked files share contents: never edit evidence in place, copy it first.
+- scripts/link_images.py: picture album harness-runs/_imagenes, one hard link per picture of run-*/results (no disk space), named
+  run-<date>-<time>-<what it shows>. unified-dx11-harness.ps1 calls it for its own run; by hand for the rest, --check to verify.
+  Never edit a picture there: it is the evidence file itself. For new cases add their Spanish text to CASES.
+  Side by side comparisons for the user: save them in ..\E1.14f-notes\comparativas\ as run-<date>-<time>-comparacion-<what>.png; they are linked too.
 - scripts/read_all_logs.py: reads every log line; --brief [--baseline run] prints only what stands out. Standard method since 2026-12-22
   (steps 1 and 5; references/log-reading-modes.md).
 

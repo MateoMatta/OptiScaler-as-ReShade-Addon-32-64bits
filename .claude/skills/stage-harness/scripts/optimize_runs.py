@@ -83,7 +83,7 @@ def physical(root, rows):
 
 
 def inventory(a):
-    names = a.runs or sorted(n for n in os.listdir(a.root) if n != '_optimize')
+    names = a.runs or sorted(n for n in os.listdir(a.root) if n not in ('_optimize', '_imagenes'))
     paths = []
     for n in names:
         top = os.path.join(a.root, n)
