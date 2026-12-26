@@ -4,7 +4,66 @@ Escrito por Opus 5.6. Lee primero `CLAUDE.md`, la memoria (`MEMORY.md`), este ar
 Evidencia y límites de lo cerrado: `STAGE1_RESOURCE_MAP-NATIVE_ADD-ON_X64.md`, sección "E1.13 - Cierre". El traspaso anterior está en git:
 `git log -- STAGE1_HANDOFF-NEXT_STEPS.md`.
 
-## Traspaso T4f (2026-12-25, sesión `1b19b2e7`, Opus 5.6): lo vigente, leer primero
+## Traspaso T4g (2026-12-25, sesión `4027c7a9`, Opus 5.6): lo vigente, leer primero
+
+**Dónde estamos:** parte 1_B, rama `1B_Add-on_x64_DX9-DX12_Vulkan` en los dos repos. E1.14e1b cerrada y subida (app `d2305710`, demo `821dd33`). **E1.14f1 (NativeSR, escalado espacial) terminada de programar y congelada, pero SIN cerrar y con el código SIN commit** en los dos árboles. No usar `git checkout`, `restore`, `clean` ni `stash pop`. Pausa pedida por el usuario tras compactarse la conversación. No queda ningún proceso nuestro abierto.
+
+**Pasada de cierre de f1 (única, sobre el congelado; `..\E1.14f-notes\close\results.txt`):**
+
+| Paso | Resultado | Corrida |
+|---|---|---|
+| NativeSR, con capas de depuración | 40/40 | `run-20261225-193136` |
+| Menú, con capas | 22/22 | `run-20261225-195036` |
+| FG con PresentMon | 7 PASS + 2 ONLY_X2 | `run-20261225-200004` |
+| FG solo log | 1 PASS + 8 PASS_LOG_ONLY (lo esperado sin PresentMon) | `run-20261225-200836` |
+| FG con capas | 7 PASS + 2 ONLY_X2 | `run-20261225-201551` |
+| Visible (12 variantes), eval (4), observadores (2), core-init, lifecycle (3/3), census | todo PASS | `run-20261225-202424` a `-204123` |
+| Regresión, 10 pasos | OK, suite 18/18 | `regression-20261225-204330.md` |
+| Suite con upscaler activo | 18/18 | `run-20261225-205144` |
+| 4 corridas de E1.14e1b (`CL-*`) y 12 de N6 | cierre limpio, código 0 | `..\E1.14e1b-notes\runs`, `..\E1.14f-notes\runs` |
+| Mutaciones de NativeSR | 33/34 en la pasada; `bgra` sobrevivió por un error de la propia mutación (no cambiaba nada). Corregida y repetida: detectada, y también la nueva `bgra-colour` | `close\bgra-rerun.txt` |
+| Suite de mutaciones general | **SIN TERMINAR** (parada por la pausa) | `close\mutations.log` vacío |
+
+Corridas anteriores conservadas: `run-20261225-190610` (39/40; una barra de micrófono de otro programa tapaba el demo) y `run-20261225-192644` (incompleta; se movió el ratón).
+
+**Números de N6 de la pasada** (1280x720 a 1920x1080, V-sync off, monitor a 120 Hz; tabla completa en `close\n6-table.txt`):
+
+| Modo | FPS libre | Latencia de pantalla libre (ms) | FPS con carga | Latencia con carga (ms) |
+|---|---|---|---|---|
+| Nativo 1920x1080, sin add-on | 240 | 8,18 | 92 | 16,87 |
+| Add-on en Off, flip | 240 | 8,16 | 180 | 9,84 |
+| Add-on en Off, blt | 610 | 9,79 | 185 | 18,15 |
+| NativeSR EASU | 625 | 0,75 | 189 | 7,24 |
+| NativeSR bilineal | 606 | 0,67 | 191 | 7,12 |
+| NativeSR 1:1 | 622 | 1,18 | 92 | 12,50 |
+
+El escalado EASU cuesta unos 0,10 ms de GPU. Avisos: con V-sync apagada NativeSR presenta con tearing y parte de la mejora viene de ahí; la métrica va del Present a la pantalla, no es latencia de entrada. Imagen contra el nativo: solo +0,1 a +0,3 dB sobre el estirado normal en movimiento, y el HUD no mejora. f1 es la base; la calidad debe venir de f3.
+
+**Para cerrar f1, en este orden:**
+1. `bash ..\E1.14f-notes\close\close-rest.sh` (suite de mutaciones, solo CPU, no usa la pantalla; comprueba antes y después que el congelado no cambió). No editar código antes: el congelado sigue intacto (22 archivos, `close\freeze.sha256`) y cualquier cambio obliga a repetir la pasada.
+2. Adaptar `..\E1.14e1b-notes\close\post.sh` a f1 y ejecutarlo: golden del ciclo (`run-20261225-204330`), esquema y lectura de logs con referencia (las corridas buenas del cierre de E1.14e1b). Explicar lo que destaque.
+3. Mapa, sección "E1.14f1 - NativeSR": sustituir los números viejos por los de arriba, añadir los límites y F1-F15 (`f1-FIX-B-REPORT.md`), quitar "antes del congelado; sin double-check". Después `check_map_table.py`.
+4. Sincronizar plan, este archivo, los dos README, `CLAUDE.md` (orden) y `SKILL.md` (selector `-AddonNativeSROnly`). La nota de luces estáticas y dinámicas del banco de escenas ya está en el plan.
+5. Double-check, commit y push en los dos repos (HOW TO III).
+6. Enseñar al usuario capturas y números (recortes en `run-20261225-193136\results\nsr-hud\`) y **esperar su visto bueno**.
+
+**Después:** banco de escenas en el demo (grupo 1 antes de f2; grupo 2 antes de f4) → f2 → f3 (visto bueno) → latencia de NativeSR → E1.14e2 (enseñar el alcance antes de programar) → f4 (visto bueno) → c → d → f5 → E1.15 → recordar 1_C.
+
+**Límites conocidos de f1:** Alt+Enter no hace nada con NativeSR; sin probar o sin soporte: DPI distinto de 100 %, HDR/FP16, segundo monitor, cambio de monitor, MSAA, raw input, WM_POINTER, juego que recrea su dispositivo y juegos reales. NativeSR se niega si hay frame generation pedida (hasta f4).
+
+**Avisos para la sesión nueva:** las pruebas de f1 y de FG usan la pantalla y el ratón de verdad: pedir al usuario que no toque nada, ni el dictado por voz. Hace falta RAM libre (unos 2,5 GB); compilar aparte de la pasada. Al parar una tarea, comprobar que no queden procesos propios. `PresentMon_x64.exe` (servicio), Steam y NVIDIA Overlay son del usuario: no cerrarlos. Bash vuelve solo a la carpeta del proyecto: usar rutas absolutas.
+
+| Dónde leer | Datos |
+|---|---|
+| `..\E1.14f-notes\BRIEF.md`, "Scene bench: FINAL LIST" | Banco de escenas aprobado, con luces fijas y dinámicas |
+| `..\E1.14f-notes\BRIEF-f1.md` | Encargo de f1, N1 a N10 y A1 a A14 |
+| `..\E1.14f-notes\f1-REPORT.md`, `f1-FIX-A-REPORT.md`, `f1-FIX-B-REPORT.md`, `f1-COLD-REVIEW.md` | Lo hecho, lo provocado, lo que quedó como límite |
+| `..\E1.14f-notes\close\` | Pasada: `results.txt`, `n6-table.txt`, `nsr-mutations.log`, `bgra-rerun.txt`, `close-rest.sh`, `freeze.sha256` |
+| Mapa, "E1.14f1 - NativeSR" | Estado anterior a la pasada; por actualizar |
+| Plan, "E1.14f" y sección 9 | Partes f1 a f5, latencia, XeFG; prompt vigente P4g |
+| `~\.claude\projects\C--Users-USER-Documents-Optiscaler-as-ReShade-Addon-OptiScaler-as-ReShade-Addon-32-64bits\4027c7a9-7bac-48a3-af53-fbbc52237200.jsonl` | Conversación completa de esta sesión |
+
+## Traspaso T4f (2026-12-25, sesión `1b19b2e7`, Opus 5.6): historia; lo vigente es T4g
 
 **Actualización (2026-12-25, sesión `4027c7a9`, Opus 5.6): E1.14e1b cerrada** en el demo, con F1-F7 y lo hallado después provocado y corregido; pasada de cierre única sin fallos (menú 22/22). El commit de cierre es el que contiene esta línea. Resultados y límites: mapa, "E1.14e1b - Cierre". Sigue E1.14f1 (encargo en `..\E1.14f-notes\BRIEF-f1.md`). Lo que sigue sobre cerrar E1.14e1b queda como historia.
 
@@ -78,6 +137,7 @@ Evidencia y límites de lo cerrado: `STAGE1_RESOURCE_MAP-NATIVE_ADD-ON_X64.md`, 
 - **E1.14b2 cerrada (2026-12-25), en la rama 1_B; el commit de cierre es el que contiene esta línea.** Resultados y límites: mapa, "E1.14b2 - Cierre". (Orden vigente: T4f; E1.14e1b ya cerrada.) Seguía E1.14e1b (menú original; adelantada por el usuario el 2026-12-25) y después E1.14c (puente DX11→Vulkan), partida en c1 (upscalers, en pausa desde el 2026-12-25 con el código guardado fuera del repo; encargo en `..\E1.14c-notes\BRIEF.md`) y c2 (FG Vulkan). Encargo de E1.14e1b: `..\E1.14e1b-notes\BRIEF.md`. Notas de trabajo: `..\E1.14b2-notes\` (`BRIEF.md`, `stages.md`, `close\`). Cómo funciona: el add-on engancha la fábrica DXGI original por debajo de ReShade y devuelve `Dx11wDx12SC`. Apagado por defecto; se prueba con `OPTISCALER_ADDON_FG`.
 - **Decisión del usuario (2026-12-24; propuesta de Opus 5.6), hecha:** FSR 3.1.2 (DX11) es el upscaler por defecto del add-on. FSR 2.2 sigue en el panel como opción, no como respaldo, y su defecto de formato queda documentado (D2, arriba). Prioridad fijada por el usuario: primero compatibilidad y funcionamiento completos en la RTX 5070; después, más variantes de upscaler; después, más APIs (1_B, Etapa 2).
 - **E1.14f (idea del usuario; aprobada el 2026-12-25, con motion vectors y jitter propios):** que el add-on funcione en juegos SIN upscaler ni FG propios, localizando o creando profundidad y motion vectors ("NativeFG"). Orden aprobado: E1.14e1b → f1-f3 (upscaling, lo principal para el usuario) → e2 → f4 (FG) → c → d → f5 → E1.15. Detalle: `ARCHITECTURE_PLAN.md`, sección "E1.14f".
+  - **Banco de escenas del demo (aprobado por el usuario, 2026-12-25; entre f1 y f2):** vigas regular y al azar, HUD con texto, partículas, fuego con y sin luz, sombras, cámara rápida y otras. Lista final: `..\E1.14f-notes\BRIEF.md`, "Scene bench".
 - **E1.14e1b (idea del usuario, 2026-12-24; aprobada por el usuario el 2026-12-25; va en 1_B, antes de E1.14c por decisión del usuario):** botón en la pestaña de ReShade, o tecla Insert, que abra el menú original de OptiScaler. Viable (el menú ya se compila en el add-on); detalle en el plan, "E1.14e".
   - **Regla de pruebas de frame generation (usuario, 2026-12-25):** secuencia x2 → x4 → x2 en caliente en cada generador que lo admita (DLSS-G, XeFG, FSR-FG y los que se añadan). El máximo se lee de la biblioteca en ejecución; si no llega a x4, se usa el mayor disponible y se anota. Hasta esta fecha solo se había probado x2 (E1.14b2).
   - **Estado del árbol (2026-12-25):** E1.14e1b cerrada y subida en los dos repos.

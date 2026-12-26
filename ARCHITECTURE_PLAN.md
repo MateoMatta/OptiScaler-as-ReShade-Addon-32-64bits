@@ -545,6 +545,7 @@ Propuesta por el usuario; redactada por Opus 5.6. **Posición y alcance aprobado
   - **f5. Solo la escena a menos resolución, HUD nítido:** cambiar el tamaño de los render targets de la escena. Depende de cada juego; investigación con resultado incierto.
 - **Límites previstos:** el flujo óptico falla en bordes, transparencias y HUD (halos o deformación); la frame generation añade latencia; la profundidad puede no localizarse en todos los juegos.
 - **Primer banco de pruebas:** el demo con su DLSS apagado (tiene datos verdaderos para comparar) y después How to Fish (Unity, D3D11 x64, sin upscaler propio).
+- **Vigas en movimiento en las pruebas (propuesta del usuario, 2026-12-25; redactada por Opus 5.6):** de f1 a f4 se usan también los dos objetos móviles del demo (`-diagnostic-objects`): uno con vaivén regular y otro hacia destinos al azar con semilla fija, igual en todas las corridas. En f2, el error de los motion vectors se da por separado para fondo, cada objeto y sus bordes. Se comparan imágenes del mismo número de frame. También con el HUD de prueba del demo (`-diagnostic-hud`), opaco y translúcido, y los objetos pasando por detrás. **Ampliación pedida por el usuario el mismo día:** letras e iconos en el HUD (ya en f1), partículas y fuego con y sin luz alrededor; se construyen juntos como banco de escenas del demo, después de f1 y antes de f2. Escenas añadidas por Opus 5.6 (HUD móvil, giro y corte de cámara, cables, humo o cristal, luz sobre pared quieta y un segundo grupo), **aprobadas por el usuario el 2026-12-25**; lista final en el mismo `BRIEF.md`. Detalle: `..\E1.14f-notes\BRIEF.md`. **Luces (pedido del usuario, 2026-12-25):** cada luz del banco (lámpara, foco, fuego) en dos modos, fija y dinámica (se mueve, parpadea o cambia de color), y lo mismo con las sombras; el modo fijo es el control.
 - **Contraste con el diagrama oficial de entradas y salidas (README de OptiScaler, leído el 2026-12-25 a petición del usuario):** todas las entradas oficiales son algo que el juego ya ofrece (DLSS, XeSS, FSR 2+, DLSS-FG, FSR-FG). Falta la fila "el juego no ofrece nada": esa es esta sub-etapa.
   - **Se divide en dos entradas**, como en el diagrama: una entrada "Native" en Super Resolution (f1, f3 y f5; la principal) y `NativeFG` en "FG Input" (f4). Los nombres son de trabajo.
   - **Las salidas no se tocan.** `NativeFG` entregaría lo mismo que entrega OptiFG en `inputs\FG\Upscaler_Inputs_Dx11wDx12.cpp` (`SetResource` de velocidad y profundidad, `SetMVScale`, `SetJitter`, `SetCameraValues`, `StartNewFrame`), con otra procedencia. Leído en el código; sin probar.
@@ -713,7 +714,8 @@ Idea del usuario (2026-12-21); redactado por Opus 5.6. Estados, en orden:
 | T4b | `3519c0b0` → `d8bbd1dc` | terminar E1.14-prep y seguir hasta E1.15 | P4b | aplicado en parte (E1.14-prep, falta el cierre); el resto pasó a T4c |
 | T4c | `d8bbd1dc` → `d7d88c35` | cerrar E1.14-prep y seguir hasta E1.15 | P4c | aplicado: E1.14-prep cerrada; sigue E1.14a |
 | T4d | `d7d88c35` → `42aee7cd` | E1.14a y seguir hasta E1.15 | P4d | recibido; pausa para desactivar herramientas MCP, se retoma con P4e |
-| T4f | `1b19b2e7` → sesión nueva | cerrar E1.14e1b y seguir con E1.14f y E1.14e2 | P4f | usado el 2026-12-25 (sesión `4027c7a9`) |
+| T4f | `1b19b2e7` → sesión nueva | cerrar E1.14e1b y seguir con E1.14f y E1.14e2 | P4f | aplicado en E1.14e1b; el resto pasó a T4g (sus reglas siguen vigentes) |
+| T4g | `4027c7a9` → sesión nueva | cerrar E1.14f1 y seguir con el banco de escenas, f2, f3, E1.14e2 y f4 | P4g | listo |
 | T5 | `ef7e7b56` → sesión de la Etapa 2 | Etapa 2 (S2.0 en adelante) | P5 | sustituido por T6 el 2026-12-22, sin llegar a usarse |
 | T6 | `ef7e7b56` → sesión de planificación con Fable | viabilidad de las formas A a E, y plan y contrato de la Etapa 2, sin código | P6b (sustituye a P6) | listo |
 | T7 | sesión de Fable → sesión que implemente | Etapa 2 (S2.0 en adelante) | P7 | por generar |
@@ -862,6 +864,16 @@ Reglas de cierre:
 Enséñame capturas y números al terminar f1, f3 y f4, y espera mi visto bueno antes de seguir. Al cerrar cada parte: double-check, documentos sincronizados, commit y push en los dos repos.
 ```
 
+**P4g** — escrito en `4027c7a9` (Opus 5.6) a petición del usuario, para cerrar E1.14f1 y seguir.
+
+```text
+Continúa E1.14f (juegos DX11 x64 sin upscaler propio). Lee CLAUDE.md, tu memoria, STAGE1_HANDOFF-NEXT_STEPS.md, empezando por "Traspaso T4g", y la sección "E1.14f" de ARCHITECTURE_PLAN.md. Siguen vigentes el objetivo, las partes y las reglas de cierre del prompt P4f (plan, sección 9). Usa fable-mode v6.6 (workers y verificadores Sonnet, nunca Haiku), la skill stage-harness y matta-prove-it-loop. Trabaja solo en la rama 1B_Add-on_x64_DX9-DX12_Vulkan.
+
+E1.14f1 está programada y congelada, sin commit. Ciérrala con los 6 pasos de T4g, sin tocar el código antes: suite de mutaciones, lectura de logs, mapa y documentos, double-check, commit y push en los dos repos. Después enséñame capturas y números y espera mi visto bueno.
+
+Con mi visto bueno sigue con el banco de escenas del demo (lista final en ..\E1.14f-notes\BRIEF.md, con luces fijas y dinámicas), y luego f2, f3, latencia, E1.14e2 y f4. Vuelve a esperar mi visto bueno tras f3 y f4, y enséñame el alcance de E1.14e2 antes de programarla. Avísame cuando necesites la pantalla.
+```
+
 ### Ramas por etapa (regla del usuario, 2026-12-22)
 
 Cada etapa trabaja en una rama con el **mismo nombre** en la app y en el demo.
@@ -978,3 +990,6 @@ Cada cambio dice **quién lo propuso** (usuario o modelo con versión) y **quié
 - 2026-12-25 (idea del usuario; redactada por Opus 5.6): selector "Upscaler Input" para E1.14f y prompt P4f (sección 9).
 - 2026-12-25 (usuario; redactado por Opus 5.6): nombres de "Upscaler Input" aprobados; baja latencia (Reflex, XeLL, Anti-Lag 2) añadida a E1.14f; P4f actualizado.
 - 2026-12-25 (usuario; redactado por Opus 5.6): P4f ampliado con E1.14e2 y f4, XeFG de x2 a x6 en NVIDIA e investigación de latencia.
+- 2026-12-25 (propuesta del usuario; redactada por Opus 5.6): pruebas de E1.14f con los objetos móviles del demo, el regular y el aleatorio (sección "E1.14f").
+- 2026-12-25 (decisión del usuario; redactada por Opus 5.6): banco de escenas del demo entre f1 y f2 (vigas, HUD con texto, partículas, fuego y luz, sombras y las escenas de Opus 5.6), sección "E1.14f".
+- 2026-12-25 (usuario; redactado por Opus 5.6): luces y sombras del banco de escenas en modo fijo y dinámico; traspaso T4g y prompt P4g, con E1.14f1 congelada y sin cerrar.
