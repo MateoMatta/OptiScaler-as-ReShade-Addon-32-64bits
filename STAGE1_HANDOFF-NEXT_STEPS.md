@@ -4,9 +4,84 @@ Escrito por Opus 5.6. Lee primero `CLAUDE.md`, la memoria (`MEMORY.md`), este ar
 Evidencia y límites de lo cerrado: `STAGE1_RESOURCE_MAP-NATIVE_ADD-ON_X64.md`, sección "E1.13 - Cierre". El traspaso anterior está en git:
 `git log -- STAGE1_HANDOFF-NEXT_STEPS.md`.
 
-## Traspaso T4g (2026-12-25, sesión `4027c7a9`, Opus 5.6): lo vigente, leer primero
+## Traspaso T4h (2026-12-26, sesión `2fdea951`, Opus 5.6): lo vigente, leer primero
 
-**Actualización (2026-12-25, sesión siguiente a `4027c7a9`, Opus 5.6): E1.14f1 cerrada en el demo.** Suite general de mutaciones 179/179 con 19/19 controles, congelado intacto, logs leídos por script contra su referencia. El commit de cierre es el que contiene esta línea. Resultados y límites: mapa, "E1.14f1 - NativeSR: Cierre". **Falta el visto bueno del usuario** (paso 6); después, el banco de escenas del demo. Lo que sigue sobre cerrar f1 queda como historia.
+**Dónde estamos:** parte 1_B, rama `1B_Add-on_x64_DX9-DX12_Vulkan` en los dos repos. E1.14f1 (NativeSR) cerrada, subida (app `e4519886`, demo `5c62f95`) y con el visto bueno del usuario. **Banco de escenas, grupo 1: programado, revisado y congelado, pero SIN cerrar y con el código SIN commit** en los dos árboles. No usar `git checkout`, `restore`, `clean` ni `stash pop`. Pausa pedida por el usuario tras compactarse la conversación. No queda ningún proceso nuestro de pruebas abierto.
+
+**Congelado (10 archivos, `..\E1.14f-notes\close-bench\freeze.sha256`; comprobado intacto tras parar).** App: `link_images.py` (nuevo), `optimize_runs.py`, `unified-dx11-harness.ps1`. Demo: `dx11-diagnostic-harness-V3.ps1`, `harness/Harness.Cases.ps1`, `harness/Harness.SceneBench.ps1` (nuevo), `ngx_dlss_demo/CMakeLists.txt`, `DemoMain.cpp`, `SceneBench.cpp` y `SceneBench.h` (nuevos). El C++ del add-on no cambió desde f1. También hay cambios sin commit en `CLAUDE.md`, `SKILL.md`, el mapa y los dos README: van en el commit de cierre.
+
+**Pasada de cierre del banco (única, sobre el congelado; `close-bench\results.txt`):**
+
+| Paso | Resultado | Corrida |
+|---|---|---|
+| Banco de escenas, con capas de depuración | 41/41 | `run-20261225-233155` |
+| NativeSR, con capas | 40/40 | `run-20261225-233606` |
+| Menú, con capas | 22/22 | `run-20261225-235507` |
+| FG con PresentMon | 7 PASS + 2 ONLY_X2 | `run-20261226-000435` |
+| Visible (2), eval, observadores (2), core-init, lifecycle (3/3), census | todo PASS | `run-20261226-001308` a `-002000` |
+| Regresión, 10 pasos | OK, suite 18/18 | `regression-20261226-002207.md` |
+| Suite con upscaler activo | 18/18 | `run-20261226-003019` |
+| Fallos provocados del banco | 61/61 detectados | `bench-mutations.log` |
+| Suite de mutaciones general | **SIN HACER** (parada nada más empezar, por la pausa) | `mutations.log` vacío |
+
+Sin hacer todavía: golden, esquema, lectura de logs, sección del mapa y double-check. Por eso no se puede dar por cerrado.
+
+**Para cerrar el banco, en este orden:**
+1. `bash ../E1.14f-notes/close-bench/close-rest.sh`, en segundo plano. Salta lo que ya está bien y hace solo las mutaciones generales (CPU, sin pantalla; en f1 tardaron unos 8 minutos: 179/179 y 19/19 controles). Comprueba el congelado antes y después. No editar código antes: cualquier cambio obliga a repetir la pasada. Script nuevo: sintaxis comprobada, nunca ejecutado.
+2. `bash ../E1.14f-notes/close-bench/post.sh`: golden del ciclo, esquema y lectura de logs contra los mismos pasos del cierre de f1. También con la sintaxis comprobada y **nunca ejecutado**. El banco no tiene referencia anterior (sale `base=NONE`). Explicar lo que destaque.
+3. Mapa: sección nueva del banco con resultados y los límites de abajo; después `check_map_table.py`.
+4. Sincronizar plan, este archivo, los dos README, `CLAUDE.md` (orden) y `SKILL.md` (selector `-SceneBenchOnly`, con `-SceneBenchCase` y `-SceneBenchReference`).
+5. Double-check (2 Sonnet y como máximo una ronda de repaso), commit y push en los dos repos (HOW TO III), memoria.
+
+**Números del banco para el mapa** (desplazamiento medio en px x/y; error de imagen sin vectores → con los vectores verdaderos; medidos por el worker antes del congelado: confirmarlos con la corrida de cierre):
+
+| Cámara | Horizontal | Vertical | Diagonal 1 | Diagonal 2 |
+|---|---|---|---|---|
+| Paneo | 3,18/0 (5,67 → 1,42) | 0/2,99 (5,66 → 1,56) | 3,10/3,10 (6,59 → 1,75) | 3,27/3,27 (6,87 → 1,81) |
+| Giro | 30,9/0 (14,51 → 1,98) | 0/25,8 (11,86 → 1,70) | 26,9/25,8 (14,46 → 1,93) | 26,8/25,7 (21,60 → 2,00) |
+
+**Límites del banco:** las luces, cables y pared del banco no proyectan sombras; las "vigas" parecen columnas; las llamas son discos con dibujo; la letra del HUD es propia y tosca; la zona `light_changed` es aproximada y solo vale si render = pantalla; la referencia de B1 es el demo anterior más una sonda de captura; sin banco, un píxel de una escena quieta puede variar entre corridas (orden de dibujo). B4 está justo en la viga aleatoria (0,845 con máximo 0,85; las corridas son idénticas byte a byte): si cambia esa escena, reajustarlo. B4 se salta algunas escalas en cristal y HUD móvil en el fotograma 45. El arreglo 11 de la revisión en frío (píxeles que destapa la barra de vida) detecta su fallo provocado, pero su recuento nuevo no se ejecutó contra el programa viejo. Unos 770 MB por corrida completa.
+
+**Después, en el orden aprobado por el usuario:** comparativa del demo (`compare-PLAN.md`) → f2 → f3 (debe mejorar a f1; si no, decirlo y parar) → Baldur's Gate 3 → **enseñar capturas y números y esperar su visto bueno** → latencia de NativeSR → alcance de E1.14e2 (enseñarlo antes de programar) → grupo 2 del banco → f4 (visto bueno) → c → d → f5 → E1.15 (Resident Evil Requiem solo ahí, DX12) → recordar 1_C.
+
+**Decisiones del usuario de esta sesión:**
+- Visto bueno a f1 y luz verde para lo que haga falta; puede usarse y controlarse el PC. Se le avisa cuando haga falta la pantalla y cuando quede libre.
+- Comparar NativeSR con el DLSS, FSR o XeSS propio del juego en latencia e imagen, en Calidad (67 %) y Ultra rendimiento (33 %). Si no hay Ultra rendimiento, usar Rendimiento (50 %); aplicarlo entonces a todos en esa comparación es interpretación de Opus 5.6. Comprobar el tamaño real de render leyéndolo, no por el nombre del modo.
+- Se pueden usar sus partidas guardadas. Por las reglas del proyecto: copia previa, sin guardar encima ni borrar, y restaurar.
+- Cámara: paneos horizontales, verticales y diagonales en todas las medidas de movimiento, con error por dirección.
+- Álbum de imágenes `harness-runs\_imagenes\`: enlaces duros con nombre `run-<fecha>-<hora>-<descripción>.png`. Las comparativas se guardan en `..\E1.14f-notes\comparativas\demo\` y `\baldurs-gate-3\` como `run-<fecha>-<hora>-comparacion-<qué>.png` y entran con `link_images.py --comparisons`. Son la propia evidencia: no editarlas ni borrarlas.
+
+**Baldur's Gate 3:** `bin\bg3_dx11.exe`; trae `nvngx_dlss.dll`, `libxess.dll` y `libxess_dx11.dll`; no hay DLL de FSR aparte (mirar el menú). Ajustes del usuario que hay que devolver: Medio, 1920x1080, 120 Hz, AntiAliasing=3. Partida candidata: "Sótano de los Zhentarim - 14 h 02 m". Datos en `%LOCALAPPDATA%\Larian Studios\Baldur's Gate 3`.
+
+**Sonda de flujo óptico para f2 (RTX 5070, API 5.0):** la sesión y la inicialización funcionan directamente desde D3D11, también a 1920x1080 con rejilla 1, ida, vuelta y coste. Sin probar: ejecución, tiempo, precisión y sincronización.
+
+**Avisos:** las pruebas del demo usan la pantalla y el ratón. Una sola prueba de GPU a la vez y unos 2,5 GB de RAM libres. No juntar en un comando de consola una orden de borrado (ni un `del` de Python) con el texto `harness-runs`: el hook lo bloquea. `PresentMon_x64.exe` (servicio), Steam, NVIDIA Overlay y VS Code son del usuario: no cerrarlos.
+
+| Dónde leer | Datos |
+|---|---|
+| `..\E1.14f-notes\close-bench\` | Pasada: `results.txt`, `freeze.sha256`, `close-rest.sh`, `post.sh` |
+| `..\E1.14f-notes\BRIEF-bench.md`, `bench-REPORT.md`, `bench-cold-review.md` | Encargo, lo hecho y las 12 correcciones |
+| `..\E1.14f-notes\BRIEF.md`, "Scene bench: FINAL LIST" | Grupos 1 y 2 del banco |
+| `..\E1.14f-notes\bench-pictures\` | Imágenes de cada efecto y de los vectores por dirección |
+| `..\E1.14f-notes\compare-PLAN.md` | Plan de las comparativas (demo y Baldur's Gate 3) |
+| `..\E1.14f-notes\f2-RESEARCH.md`, `nvof-probe\` | Investigación y sonda para f2 |
+| Mapa, "E1.14f1 - NativeSR: Cierre" | Resultados y límites de f1 |
+| Plan, "E1.14f" y sección 9 | Partes, comparativa, paneos; prompt vigente P4h |
+| `~\.claude\projects\C--Users-USER-Documents-Optiscaler-as-ReShade-Addon-OptiScaler-as-ReShade-Addon-32-64bits\2fdea951-c18b-4579-a16e-b4da34e73c85.jsonl` | Conversación completa de esta sesión |
+
+**Prompt para la sesión nueva (P4h, vigente):**
+
+```text
+Continúa E1.14f (juegos DX11 x64 sin upscaler propio). Lee CLAUDE.md, tu memoria, STAGE1_HANDOFF-NEXT_STEPS.md, empezando por "Traspaso T4h", y la sección "E1.14f" de ARCHITECTURE_PLAN.md. Siguen vigentes el objetivo, las partes y las reglas de cierre del prompt P4f (plan, sección 9). Usa fable-mode v6.6 (workers y verificadores Sonnet, nunca Haiku), la skill stage-harness y matta-prove-it-loop. Trabaja solo en la rama 1B_Add-on_x64_DX9-DX12_Vulkan.
+
+E1.14f1 está cerrada, subida y con mi visto bueno. El banco de escenas (grupo 1) está programado y congelado, sin commit: ciérralo con los pasos de T4h, sin tocar el código antes (mutaciones generales, lectura de logs, mapa y documentos, double-check, commit y push en los dos repos).
+
+Después, en este orden: comparativa del demo de NativeSR contra nativo, estirado de Windows, DLSS, FSR 3.1 y XeSS, en Calidad y Ultra rendimiento (si no hay Ultra rendimiento, usa Rendimiento), con recortes rotulados; f2; f3; y Baldur's Gate 3 en Ultra con mis partidas guardadas. Prueba los paneos de cámara horizontales, verticales y diagonales. Enséñame capturas y números y espera mi visto bueno. Luego latencia, E1.14e2 (enséñame el alcance antes de programarla), grupo 2 del banco y f4, y vuelve a esperar mi visto bueno. Puedes usar y controlar el PC; avísame cuando necesites la pantalla y antes de abrir Baldur's Gate 3.
+```
+
+## Traspaso T4g (2026-12-25, sesión `4027c7a9`, Opus 5.6): historia; lo vigente es T4h
+
+**Actualización (2026-12-25, sesión siguiente a `4027c7a9`, Opus 5.6): E1.14f1 cerrada en el demo.** Suite general de mutaciones 179/179 con 19/19 controles, congelado intacto, logs leídos por script contra su referencia. El commit de cierre es el que contiene esta línea. Resultados y límites: mapa, "E1.14f1 - NativeSR: Cierre". **Visto bueno del usuario recibido el mismo día** (paso 6). En marcha: banco de escenas del demo, grupo 1 (encargo en `..\E1.14f-notes\BRIEF-bench.md`, solo en el árbol del demo, sin commit hasta cerrarlo). Propuesta del usuario del mismo día: comparar latencia e imagen de NativeSR con los upscalers propios del juego (plan, "E1.14f", "Comparativa de latencia e imagen"). Lo que sigue sobre cerrar f1 queda como historia.
 
 **Dónde estamos:** parte 1_B, rama `1B_Add-on_x64_DX9-DX12_Vulkan` en los dos repos. E1.14e1b cerrada y subida (app `d2305710`, demo `821dd33`). **E1.14f1 (NativeSR, escalado espacial) terminada de programar y congelada, pero SIN cerrar y con el código SIN commit** en los dos árboles. No usar `git checkout`, `restore`, `clean` ni `stash pop`. Pausa pedida por el usuario tras compactarse la conversación. No queda ningún proceso nuestro abierto.
 
@@ -65,7 +140,7 @@ El escalado EASU cuesta unos 0,10 ms de GPU. Avisos: con V-sync apagada NativeSR
 | Plan, "E1.14f" y sección 9 | Partes f1 a f5, latencia, XeFG; prompt vigente P4g |
 | `~\.claude\projects\C--Users-USER-Documents-Optiscaler-as-ReShade-Addon-OptiScaler-as-ReShade-Addon-32-64bits\4027c7a9-7bac-48a3-af53-fbbc52237200.jsonl` | Conversación completa de esta sesión |
 
-## Traspaso T4f (2026-12-25, sesión `1b19b2e7`, Opus 5.6): historia; lo vigente es T4g
+## Traspaso T4f (2026-12-25, sesión `1b19b2e7`, Opus 5.6): historia; lo vigente es T4h
 
 **Actualización (2026-12-25, sesión `4027c7a9`, Opus 5.6): E1.14e1b cerrada** en el demo, con F1-F7 y lo hallado después provocado y corregido; pasada de cierre única sin fallos (menú 22/22). El commit de cierre es el que contiene esta línea. Resultados y límites: mapa, "E1.14e1b - Cierre". Sigue E1.14f1 (encargo en `..\E1.14f-notes\BRIEF-f1.md`). Lo que sigue sobre cerrar E1.14e1b queda como historia.
 

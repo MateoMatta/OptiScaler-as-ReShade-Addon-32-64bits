@@ -283,11 +283,11 @@ Tamaños: S ≈ un worker corto; M ≈ un worker completo; L ≈ partir en dos s
 | E1.14d | **1_B.** Cambio de variante en caliente | S | E1.14a-c | pendiente | — |
 | E1.14e1b | **1_B.** Menú original de OptiScaler, abierto con un botón en la pestaña de ReShade o la tecla Insert (propuesta del usuario, 2026-12-24) | M | E1.14e1 | cerrada (2026-12-25), en el demo; límites en el mapa, "E1.14e1b - Cierre" | — |
 | E1.14e2 | **1_B.** Frame generation en el add-on utilizable y en su panel | M | E1.14b2, e1, e1b, f1-f3 | pendiente | — |
-| E1.14f | **1_B.** Juegos DX11 x64 SIN upscaler ni FG propios: upscaling (principal) y FG (secundaria) con datos propios (propuesta del usuario, 2026-12-25) | L (partir) | E1.14e1b | aprobada por el usuario (2026-12-25); f1 cerrada en el demo el 2026-12-25; falta el visto bueno del usuario para seguir | — |
+| E1.14f | **1_B.** Juegos DX11 x64 SIN upscaler ni FG propios: upscaling (principal) y FG (secundaria) con datos propios (propuesta del usuario, 2026-12-25) | L (partir) | E1.14e1b | aprobada por el usuario (2026-12-25); f1 cerrada en el demo y aprobada por el usuario el 2026-12-25; en marcha: banco de escenas | — |
 | E1.15 | **1_B.** Puentes x64 por API de juego (DX9, DX10, DX11, DX12, Vulkan) y DX9-DX12→Vulkan. **Última de la Etapa 1** | L (partir) | E1.14e2 | pendiente | — |
 | 1_C | ReShade oficial 6.9.1 o posterior en lugar de la 6.8.0 corregida | S | 1_B cerrada | aprobada, sin ejecutar; recordar al usuario al cerrar 1_B | `STAGE1_PLAN_1C-RESHADE_6.9.1.md` |
 
-**Estado (2026-12-23):** E1.1-E1.13 cerradas el 2026-12-22 (evidencia y límites en `MAPA`). E1.14-prep, E1.14a y E1.14b1 cerradas el 2026-12-23; E1.14e1 (cierra 1_A), el 2026-12-24; E1.14b2, E1.14e1b y E1.14f1, el 2026-12-25; orden: visto bueno de f1 → banco de escenas del demo → E1.14f2 y f3 → latencia de NativeSR → E1.14e2 → E1.14f4 → E1.14c → E1.14d → E1.14f5 → E1.15 (cierra 1_B). Los commits de cada sub-etapa están en `git log` de cada repo.
+**Estado (2026-12-23):** E1.1-E1.13 cerradas el 2026-12-22 (evidencia y límites en `MAPA`). E1.14-prep, E1.14a y E1.14b1 cerradas el 2026-12-23; E1.14e1 (cierra 1_A), el 2026-12-24; E1.14b2, E1.14e1b y E1.14f1, el 2026-12-25; orden: banco de escenas del demo → E1.14f2 y f3 → latencia de NativeSR → E1.14e2 → E1.14f4 → E1.14c → E1.14d → E1.14f5 → E1.15 (cierra 1_B). Los commits de cada sub-etapa están en `git log` de cada repo.
 
 ### E1.1 — Harness que no se cuelga en silencio y staging ligero
 
@@ -539,7 +539,7 @@ Propuesta por el usuario; redactada por Opus 5.6. **Posición y alcance aprobado
 - **De dónde saldría cada dato:** color, el back buffer; profundidad, un buffer del juego localizado como hace el add-on Generic Depth de ReShade; motion vectors, primero los del propio juego si los dibuja (por ejemplo, para su TAA), después flujo óptico (NVIDIA Optical Flow por hardware, o la textura de `Uplift.fx` o Launchpad si el usuario los tiene instalados; Launchpad es propietario: solo leer su textura); HUD, la copia sin HUD y la máscara de E1.9, que en un juego real hay que localizar.
 - **Prioridad del usuario (2026-12-25): el upscaling es lo principal; la frame generation, lo secundario.** Partes, en ese orden:
   - **f1. Dibujar a menos y mostrar a más:** el jugador baja la resolución en el juego y el add-on presenta a la del monitor, primero con un escalador espacial. Da FPS sin necesitar datos del juego y es la referencia que f3 tiene que superar. Dificultad: swapchain de salida mayor que la del juego, ratón, pantalla completa; el HUD se escala con la imagen.
-    **Estado de f1 (2026-12-25): cerrada en el demo** (mapa, "E1.14f1 - NativeSR: Cierre"); a la espera del visto bueno del usuario.
+    **Estado de f1 (2026-12-25): cerrada en el demo** (mapa, "E1.14f1 - NativeSR: Cierre") y aprobada por el usuario el mismo día. En marcha: banco de escenas, grupo 1 (`..\E1.14f-notes\BRIEF-bench.md`).
   - **f2. Localizar datos:** profundidad y posibles motion vectors del juego, con una medida de confianza y un aviso claro si no hay. Si no hay motion vectors: flujo óptico, comparado con los verdaderos del demo (error medido, no a ojo).
   - **f3. Upscaling temporal (FSR, DLSS, XeSS) con esos datos:** necesita jitter. Idea por probar (Opus 5.6): desplazar el viewport menos de un píxel en las pasadas de escena, con el evento `bind_viewports` de ReShade, en vez de modificar la cámara del juego. Criterio: mejor que f1 frente a la referencia nativa, medido en el demo; si no lo supera, se dice y se para. Con resolución nativa sirve además de antialiasing (tipo DLAA), sin ganar FPS.
   - **f4. NativeFG:** FSR-FG, XeFG y DLSS-G con los mismos datos; x2 → x4 → x2 en caliente donde se admita.
@@ -559,6 +559,13 @@ Propuesta por el usuario; redactada por Opus 5.6. **Posición y alcance aprobado
 - **Latencia (idea del usuario, 2026-12-25; redactada por Opus 5.6):** Reflex, Anti-Lag 2 o XeLL dentro de NativeSR y NativeFG. OptiScaler ya trae `low_latency\` con las tres, pero sus entradas esperan señales del juego (salvo la propia, ligada a la salida DLSSG): aquí las daría el add-on, con la espera justo después del Present.
   - **RTX 5070:** Reflex con NativeSR (al final de f3), con FSR-FG y con DLSS-G; XeLL con XeFG, que lo exige. Una sola tecnología activa a la vez. Precedente: Special K añade Reflex a juegos DX11 que no lo traen.
   - **Límites:** Reflex reduce la cola cuando la gráfica va al límite; no quita el fotograma que retiene la FG ni el coste del flujo óptico. Sin señales del motor puede rendir menos que uno integrado en el juego. Anti-Lag 2 queda sin probar (falta una gráfica AMD adecuada).
+- **Comparativa de latencia e imagen con un juego pesado (propuesta del usuario, 2026-12-25; diseño de Opus 5.6; orden aprobado por el usuario el mismo día):** NativeSR contra el nativo y contra el DLSS, FSR o XeSS propio del juego, en Calidad (67 %) y Ultra rendimiento (33 %) (si un upscaler o juego no ofrece Ultra rendimiento, Rendimiento, 50 %, para todos los de esa comparación; usuario, 2026-12-25), con recortes lado a lado como `f1-comparacion.png`.
+  - **Primero el demo**, al cerrar el banco de escenas: f1 contra DLSS, FSR 3.1 y XeSS en los dos modos; repetida con f3.
+  - **Después Baldur's Gate 3** (`bg3_dx11.exe`, D3D11; trae DLSS y XeSS DX11), preset Ultra, al terminar f3 y antes de enseñar resultados. Los modos se prueban por separado, nunca dos escalados a la vez: nativo, upscaler del juego, y NativeSR con el juego a menos resolución y su upscaler apagado.
+  - **Resident Evil Requiem** (`re9.exe`) es DX12: solo cuando exista el puente DX12 de E1.15.
+  - **Medidas:** latencia y FPS con PresentMon, con la gráfica al límite y con un tope de FPS; Reflex igual en todas; misma partida guardada (el usuario autoriza usar las que ya existen, 2026-12-25; con copia previa y sin sobrescribirlas) y misma vista; varias vueltas en orden alterno. Añadir un caso del harness que pueda fallar (hoy la latencia es UNVERIFIABLE en f1).
+  - **Paneos de cámara (pedido del usuario, 2026-12-25):** horizontal, vertical y las dos diagonales, no solo horizontal, en el banco de escenas, en f2-f4 y en las comparativas (demo y juego); error y recortes por dirección.
+  - **Límites:** en el juego no hay verdad por píxel y la escena se mueve sola (hojas, luces): la imagen se juzga con recortes y métricas orientativas; las métricas firmes salen del demo.
 - **XeFG en NVIDIA por encima de x2 (pedido del usuario, 2026-12-25; él lo probó de x2 a x6 en Resident Evil Requiem; investigado por Opus 5.6):** la guía de XeSS-FG 1.3 limita las tarjetas que no son Intel a un fotograma generado. Vías, sin probar aquí:
   - **`dlssg-to-xefg`** (FakeMichau, GPL-3.0, activo a 2026-12-25): hasta x6 y núcleos CUDA para RTX, según su README. Se usa como reemplazo con salida DLSSG, y necesita `libxess_fg.dll` 1.3.1 o 1.3.4 (tenemos la 1.3.1.78, firmada). Escollo: el add-on rechaza hoy los reemplazos (`replacement_needs_ngx_redirection`, E1.14b2); hay que resolver esa redirección.
   - **Parche en memoria** (`XeFGUnlock.h` de Coldwood1026/OptiScalerDp4aUnlock, basado en OptiScaler): no toca el archivo en disco; depende de la versión exacta de la DLL. ShyVortex (PR 27 de su fork) avisa de que en NVIDIA hay que iniciar con 1 fotograma y subir después.
@@ -716,7 +723,8 @@ Idea del usuario (2026-12-21); redactado por Opus 5.6. Estados, en orden:
 | T4c | `d8bbd1dc` → `d7d88c35` | cerrar E1.14-prep y seguir hasta E1.15 | P4c | aplicado: E1.14-prep cerrada; sigue E1.14a |
 | T4d | `d7d88c35` → `42aee7cd` | E1.14a y seguir hasta E1.15 | P4d | recibido; pausa para desactivar herramientas MCP, se retoma con P4e |
 | T4f | `1b19b2e7` → sesión nueva | cerrar E1.14e1b y seguir con E1.14f y E1.14e2 | P4f | aplicado en E1.14e1b; el resto pasó a T4g (sus reglas siguen vigentes) |
-| T4g | `4027c7a9` → sesión nueva | cerrar E1.14f1 y seguir con el banco de escenas, f2, f3, E1.14e2 y f4 | P4g | recibido; f1 cerrada; el resto sigue vigente |
+| T4g | `4027c7a9` → sesión nueva | cerrar E1.14f1 y seguir con el banco de escenas, f2, f3, E1.14e2 y f4 | P4g | aplicado en f1 (cerrada); el resto pasó a T4h |
+| T4h | `2fdea951` → sesión nueva | cerrar el banco de escenas (grupo 1) y seguir con la comparativa del demo, f2, f3 y Baldur's Gate 3 | P4h | listo |
 | T5 | `ef7e7b56` → sesión de la Etapa 2 | Etapa 2 (S2.0 en adelante) | P5 | sustituido por T6 el 2026-12-22, sin llegar a usarse |
 | T6 | `ef7e7b56` → sesión de planificación con Fable | viabilidad de las formas A a E, y plan y contrato de la Etapa 2, sin código | P6b (sustituye a P6) | listo |
 | T7 | sesión de Fable → sesión que implemente | Etapa 2 (S2.0 en adelante) | P7 | por generar |
@@ -875,6 +883,16 @@ E1.14f1 está programada y congelada, sin commit. Ciérrala con los 6 pasos de T
 Con mi visto bueno sigue con el banco de escenas del demo (lista final en ..\E1.14f-notes\BRIEF.md, con luces fijas y dinámicas), y luego f2, f3, latencia, E1.14e2 y f4. Vuelve a esperar mi visto bueno tras f3 y f4, y enséñame el alcance de E1.14e2 antes de programarla. Avísame cuando necesites la pantalla.
 ```
 
+**P4h** — escrito en `2fdea951` (Opus 5.6) a petición del usuario, para cerrar el banco de escenas y seguir.
+
+```text
+Continúa E1.14f (juegos DX11 x64 sin upscaler propio). Lee CLAUDE.md, tu memoria, STAGE1_HANDOFF-NEXT_STEPS.md, empezando por "Traspaso T4h", y la sección "E1.14f" de ARCHITECTURE_PLAN.md. Siguen vigentes el objetivo, las partes y las reglas de cierre del prompt P4f (plan, sección 9). Usa fable-mode v6.6 (workers y verificadores Sonnet, nunca Haiku), la skill stage-harness y matta-prove-it-loop. Trabaja solo en la rama 1B_Add-on_x64_DX9-DX12_Vulkan.
+
+E1.14f1 está cerrada, subida y con mi visto bueno. El banco de escenas (grupo 1) está programado y congelado, sin commit: ciérralo con los pasos de T4h, sin tocar el código antes (mutaciones generales, lectura de logs, mapa y documentos, double-check, commit y push en los dos repos).
+
+Después, en este orden: comparativa del demo de NativeSR contra nativo, estirado de Windows, DLSS, FSR 3.1 y XeSS, en Calidad y Ultra rendimiento (si no hay Ultra rendimiento, usa Rendimiento), con recortes rotulados; f2; f3; y Baldur's Gate 3 en Ultra con mis partidas guardadas. Prueba los paneos de cámara horizontales, verticales y diagonales. Enséñame capturas y números y espera mi visto bueno. Luego latencia, E1.14e2 (enséñame el alcance antes de programarla), grupo 2 del banco y f4, y vuelve a esperar mi visto bueno. Puedes usar y controlar el PC; avísame cuando necesites la pantalla y antes de abrir Baldur's Gate 3.
+```
+
 ### Ramas por etapa (regla del usuario, 2026-12-22)
 
 Cada etapa trabaja en una rama con el **mismo nombre** en la app y en el demo.
@@ -995,3 +1013,7 @@ Cada cambio dice **quién lo propuso** (usuario o modelo con versión) y **quié
 - 2026-12-25 (decisión del usuario; redactada por Opus 5.6): banco de escenas del demo entre f1 y f2 (vigas, HUD con texto, partículas, fuego y luz, sombras y las escenas de Opus 5.6), sección "E1.14f".
 - 2026-12-25 (usuario; redactado por Opus 5.6): luces y sombras del banco de escenas en modo fijo y dinámico; traspaso T4g y prompt P4g, con E1.14f1 congelada y sin cerrar.
 - 2026-12-25 (Opus 5.6): E1.14f1 (NativeSR) cerrada en el demo; a la espera del visto bueno del usuario antes del banco de escenas.
+- 2026-12-25 (usuario): visto bueno a f1 y luz verde para lo que haga falta. Se mantienen las paradas para enseñar resultados tras f3 y f4 y el alcance de E1.14e2 (interpretación de Opus 5.6).
+- 2026-12-25 (propuesta del usuario; diseño de Opus 5.6): comparativa de latencia e imagen de NativeSR contra los upscalers propios de un juego pesado en Ultra, en Calidad y Ultra rendimiento (sección "E1.14f").
+- 2026-12-25 (pedido del usuario): paneos de cámara verticales y diagonales además de los horizontales, en el banco de escenas y en todas las medidas de movimiento (sección "E1.14f").
+- 2026-12-26 (pedido del usuario; redactado por Opus 5.6): pausa y traspaso T4h con el prompt P4h; banco de escenas (grupo 1) congelado, con la pasada de cierre sin fallos salvo la suite de mutaciones general, que quedó sin hacer.
