@@ -283,7 +283,7 @@ Tamaños: S ≈ un worker corto; M ≈ un worker completo; L ≈ partir en dos s
 | E1.14d | **1_B.** Cambio de variante en caliente | S | E1.14a-c | pendiente | — |
 | E1.14e1b | **1_B.** Menú original de OptiScaler, abierto con un botón en la pestaña de ReShade o la tecla Insert (propuesta del usuario, 2026-12-24) | M | E1.14e1 | cerrada (2026-12-25), en el demo; límites en el mapa, "E1.14e1b - Cierre" | — |
 | E1.14e2 | **1_B.** Frame generation en el add-on utilizable y en su panel | M | E1.14b2, e1, e1b, f1-f3 | pendiente | — |
-| E1.14f | **1_B.** Juegos DX11 x64 SIN upscaler ni FG propios: upscaling (principal) y FG (secundaria) con datos propios (propuesta del usuario, 2026-12-25) | L (partir) | E1.14e1b | aprobada por el usuario (2026-12-25); f1 cerrada en el demo y aprobada por el usuario el 2026-12-25; banco de escenas, grupo 1, cerrado el 2026-12-26 | — |
+| E1.14f | **1_B.** Juegos DX11 x64 SIN upscaler ni FG propios: upscaling (principal) y FG (secundaria) con datos propios (propuesta del usuario, 2026-12-25) | L (partir) | E1.14e1b | aprobada por el usuario (2026-12-25); f1 cerrada en el demo y aprobada por el usuario el 2026-12-25; banco de escenas, grupo 1, FG por encima de x2 (solo demo), comparativa del demo y ronda de diagnóstico, cerrados el 2026-12-26; f2 medida (el primer intento no superó a f1); f3 reabierta, segundo intento en marcha | — |
 | E1.15 | **1_B.** Puentes x64 por API de juego (DX9, DX10, DX11, DX12, Vulkan) y DX9-DX12→Vulkan. **Última de la Etapa 1** | L (partir) | E1.14e2 | pendiente | — |
 | 1_C | ReShade oficial 6.9.1 o posterior en lugar de la 6.8.0 corregida | S | 1_B cerrada | aprobada, sin ejecutar; recordar al usuario al cerrar 1_B | `STAGE1_PLAN_1C-RESHADE_6.9.1.md` |
 
@@ -541,7 +541,18 @@ Propuesta por el usuario; redactada por Opus 5.6. **Posición y alcance aprobado
   - **f1. Dibujar a menos y mostrar a más:** el jugador baja la resolución en el juego y el add-on presenta a la del monitor, primero con un escalador espacial. Da FPS sin necesitar datos del juego y es la referencia que f3 tiene que superar. Dificultad: swapchain de salida mayor que la del juego, ratón, pantalla completa; el HUD se escala con la imagen.
     **Estado de f1 (2026-12-25): cerrada en el demo** (mapa, "E1.14f1 - NativeSR: Cierre") y aprobada por el usuario el mismo día. Banco de escenas, grupo 1: cerrado el 2026-12-26 (mapa, "Banco de escenas del demo, grupo 1: Cierre").
   - **f2. Localizar datos:** profundidad y posibles motion vectors del juego, con una medida de confianza y un aviso claro si no hay. Si no hay motion vectors: flujo óptico, comparado con los verdaderos del demo (error medido, no a ojo).
+    **Estado de f2 (2026-12-26, en marcha):** ensayo fuera del add-on (`..\E1.14f-notes\f2\REPORT-A.md`). NVIDIA Optical Flow funciona directamente en D3D11 (0,87 ms a 1280x720, gráfica libre; hay que esperar con un fence de D3D11.4, no basta un event query) y acierta por debajo de 1 px el 84 % de la escena. Aun así, acumular fotogramas con esos vectores pierde casi toda la ganancia (28,6 dB con jitter, frente a 30,2 con los verdaderos y 28,7 de f1; cámara quieta), y sin jitter no se gana ni con vectores perfectos. Propuesta de Opus 5.6, en prueba: calcular con la profundidad un solo movimiento de cámara por fotograma, usarlo en la geometría fija y dejar el flujo para lo que se mueve solo. Si tampoco recupera la ganancia, f3 se queda en los juegos que dibujan sus propios motion vectors.
+    **Resultado (2026-12-26, ensayos A2 y A3, sin código en el add-on):** no cumple. Con criterio fijado antes de medir y con DLSS (modelo del controlador, 310.9.16; no la DLL local de la comparativa) y FSR 3.1 reales, los vectores nuevos no superan a NativeSR: DLSS -0,67 dB en movimiento y -1,61 dB con la cámara quieta; FSR 3.1 con máscara, +0,03 y -0,47. Hacían falta +0,5 dB en ambos. En aplicación de la regla del usuario ("si f3 no supera a f1, dilo y para"), f3 queda **parada a la espera de su decisión**. Matices: el criterio tampoco lo cumplen del todo los vectores verdaderos; con los que daría un juego normal, DLSS sí supera a NativeSR en la configuración de color corregida (+0,80 y +1,67 dB), pero parpadea más con la cámara quieta y falla en partículas; el método nuevo no reconoce la cámara quieta, sin corregir. Una sola escena sintética. `..\E1.14f-notes\f2\REPORT-A2.md` y `REPORT-A3.md`.
   - **f3. Upscaling temporal (FSR, DLSS, XeSS) con esos datos:** necesita jitter. Idea por probar (Opus 5.6): desplazar el viewport menos de un píxel en las pasadas de escena, con el evento `bind_viewports` de ReShade, en vez de modificar la cámara del juego. Criterio: mejor que f1 frente a la referencia nativa, medido en el demo; si no lo supera, se dice y se para. Con resolución nativa sirve además de antialiasing (tipo DLAA), sin ganar FPS.
+  - **Decisiones y propuestas del usuario al empezar P4j (2026-12-26, tercera tanda; redactadas por Opus 5.6):**
+    - **Nivel de calidad de NativeSR (propuesta):** meta "casi perfecta" por defecto y, si se puede, niveles más baratos (idea del usuario: 99,99 % / 66 % / 50 %). Se decide con el coste medido en f3. Un porcentaje no se puede medir en un juego: los nombres serían Alta, Media y Baja. Mínimo que pide: acercarse al mejor de la tabla.
+    - **Persistencia de lo aprendido sobre HUD y mira (aprobada):** en disco por defecto, en la carpeta `OptiScaler` del juego, por juego y resolución; subopción "Solo esta sesión", que aprende de nuevo cada vez. Nombre de trabajo del usuario: "NativeSR FG Create List". Activa por defecto solo si HUD y mira no se pueden separar.
+    - **V-sync:** a criterio de Opus 5.6 en las pruebas de velocidad o latencia, junto con el tope de 240 FPS.
+    - **"FrameWarp"** es el add-on de xPoiler (GPL-3.0), no Reflex 2. **NVIDIA Reflex 2 Frame Warp:** sin SDK oficial encontrado el 2026-12-26; no se implementa hasta que NVIDIA publique el código y el usuario lo apruebe. Mencionarlo al cerrar 1_B.
+    - **xBR:** licencia MIT comprobada en las cabeceras de xBR-lv2, xBR-lv3, super-xBR y xBRZ-freescale (Hyllian) del repositorio `libretro/slang-shaders`; ScaleFX (Sp00kyFox), también MIT, queda como alternativa propuesta por Opus 5.6.
+    - **FSR 4 no oficial en las pruebas (autorizado por el usuario, 2026-12-26):** se puede usar en f3 en la RTX 5070 aunque AMD no lo admita. Candidatas, en la carpeta de DLL del usuario: INT8 4.0.2d (SHA256 `0E60F2FF9130...`), INT8 4.0.2c con arreglo RDNA2 (`C7720BC16BED...`) y 4.1.1B (`0DD77D9C78D1...`), sin firma. Se copian, nunca se suben al repo; resultado aparte, con la etiqueta "DLL no oficial". Sin probar todavía. Es DX12: necesita el puente DX11 a DX12.
+    - **Vídeos de YouTube:** el usuario acepta `kimtaeyoon83/mcp-server-youtube-transcript` (MIT). Código leído el 2026-12-26, sin instalar ni usar: la comprobación automática de permisos bloqueó su ejecución. El vídeo se ve en el navegador del usuario.
+    **f3 reabierta (decisión del usuario, 2026-12-26; diseño de Opus 5.6; ronda de diagnóstico y comparativa cerradas el 2026-12-26, mapa "Ronda de diagnostico"; el resto, sin programar):** segundo intento con detector de cámara quieta, HUD y mira separados, color correcto por upscaler, cámara leída del juego, NativeSR + EASU en los píxeles no fiables y acumulación propia en los píxeles quietos; después, f3 con los vectores del propio juego. HUD y mira: detección Automático / Separados / En la imagen final; Automático / Respetar / Escalar para cada uno; filtro de definición que se suma; método propio o la lista aprendida de OptiScaler, mejorada. Selectores en E1.14e2; redibujado completo en f5 si hace falta. V-sync apagada contra encendida en el paso de latencia, en E1.14e2 y en f4. Al final de 1_B: "Motor de movimiento de NativeSR" con AeonSR, EDAA y FrameWarp como opciones (propuesta del usuario). Detalle: prompt P4j, sección 9.
   - **f4. NativeFG:** FSR-FG, XeFG y DLSS-G con los mismos datos; x2 → x4 → x2 en caliente donde se admita.
   - **f5. Solo la escena a menos resolución, HUD nítido:** cambiar el tamaño de los render targets de la escena. Depende de cada juego; investigación con resultado incierto.
 - **Límites previstos:** el flujo óptico falla en bordes, transparencias y HUD (halos o deformación); la frame generation añade latencia; la profundidad puede no localizarse en todos los juegos.
@@ -703,6 +714,8 @@ Pedido por el usuario el 2026-12-21; estructura propuesta por Opus 5.6. Esta sec
 | `3519c0b0` | Opus 5.6 | pruebas con el proxy, arreglo de XeFG, E1.14-prep a medias (sin commit) | sin prompt de traspaso; preguntas directas del usuario | `STAGE1_HANDOFF-NEXT_STEPS.md`, "Pausa del 2026-12-23" + P4b |
 | `d8bbd1dc` | Opus 5.6 | E1.14-prep: "autor de cada píxel", XeFG a pantalla completa, regresión (sin commit) | P4b | `STAGE1_HANDOFF-NEXT_STEPS.md`, "Estado en vivo" + P4c |
 | `d7d88c35` | Opus 5.6 | cierre de E1.14-prep (commit y push) | P4c | `STAGE1_HANDOFF-NEXT_STEPS.md`, "Estado en vivo" + P4d |
+| `42aee7cd` a `2fdea951` | Opus 5.6 | E1.14a a E1.14f1 y banco de escenas | P4d a P4g | ver "Estado de los traspasos" (T4d a T4h) |
+| `869a904b` | Opus 5.6 | cierre del banco de escenas, FG por encima de x2, comparativa y ensayos de f2 | P4h | `STAGE1_HANDOFF-NEXT_STEPS.md`, T4i y T4j + P4i y P4j |
 
 Las conversaciones completas se exportan a la carpeta de Handover, fuera del repo.
 
@@ -729,6 +742,8 @@ Idea del usuario (2026-12-21); redactado por Opus 5.6. Estados, en orden:
 | T4f | `1b19b2e7` → sesión nueva | cerrar E1.14e1b y seguir con E1.14f y E1.14e2 | P4f | aplicado en E1.14e1b; el resto pasó a T4g (sus reglas siguen vigentes) |
 | T4g | `4027c7a9` → sesión nueva | cerrar E1.14f1 y seguir con el banco de escenas, f2, f3, E1.14e2 y f4 | P4g | aplicado en f1 (cerrada); el resto pasó a T4h |
 | T4h | `2fdea951` → sesión nueva | cerrar el banco de escenas (grupo 1) y seguir con la comparativa del demo, f2, f3 y Baldur's Gate 3 | P4h | recibido; banco de escenas (grupo 1) y FG por encima de x2 cerrados; el resto, en marcha |
+| T4i | `869a904b` → sesión nueva | cerrar la comparativa, segundo intento de f3, f3 con los vectores del juego, HUD y mira | P4i | sustituido por T4j el mismo día, sin llegar a usarse |
+| T4j | `869a904b` → sesión nueva | lo de T4i más las decisiones del usuario al revisarlo | P4j | recibido (2026-12-26); en marcha |
 | T5 | `ef7e7b56` → sesión de la Etapa 2 | Etapa 2 (S2.0 en adelante) | P5 | sustituido por T6 el 2026-12-22, sin llegar a usarse |
 | T6 | `ef7e7b56` → sesión de planificación con Fable | viabilidad de las formas A a E, y plan y contrato de la Etapa 2, sin código | P6b (sustituye a P6) | listo |
 | T7 | sesión de Fable → sesión que implemente | Etapa 2 (S2.0 en adelante) | P7 | por generar |
@@ -897,6 +912,155 @@ E1.14f1 está cerrada, subida y con mi visto bueno. El banco de escenas (grupo 1
 Después, en este orden: comparativa del demo de NativeSR contra nativo, estirado de Windows, DLSS, FSR 3.1 y XeSS, en Calidad y Ultra rendimiento (si no hay Ultra rendimiento, usa Rendimiento), con recortes rotulados; f2; f3; y Baldur's Gate 3 en Ultra con mis partidas guardadas. Prueba los paneos de cámara horizontales, verticales y diagonales. Enséñame capturas y números y espera mi visto bueno. Luego latencia, E1.14e2 (enséñame el alcance antes de programarla), grupo 2 del banco y f4, y vuelve a esperar mi visto bueno. Puedes usar y controlar el PC; avísame cuando necesites la pantalla y antes de abrir Baldur's Gate 3.
 ```
 
+**P4i** — escrito en `869a904b` (Opus 5.6) a petición del usuario, para el segundo intento de f3.
+
+```text
+Continúa E1.14f en la rama 1B_Add-on_x64_DX9-DX12_Vulkan (app y demo). Lee CLAUDE.md, la memoria, STAGE1_HANDOFF-NEXT_STEPS.md empezando por "Traspaso T4i", la sección "E1.14f" de ARCHITECTURE_PLAN.md y los informes E1.14f-notes\compare-demo\REPORT.md y E1.14f-notes\f2\REPORT-A.md, REPORT-A2.md y REPORT-A3.md. Usa fable-mode v6.6 (workers y verificadores Sonnet, nunca Haiku), stage-harness y matta-prove-it-loop.
+
+OBJETIVO: volver a intentar f3 y corregir lo que falló en vez de pasar de ello. Tienes luz verde para investigar, descargar de fuentes oficiales, corregir e implementar. Si algo parece imposible o fuera de alcance, NO lo descartes tú: explícame el problema, qué probaste y con qué números, y pregúntame si lo dejamos o lo intentamos de nuevo.
+
+0. DOCUMENTOS. Completa en todos los documentos de la sección 9 del plan las propuestas mías que recoge T4i. En tablas, escribe "NativeSR + EASU", "NativeSR + DLSS", etc.: NativeSR es el puente, no un algoritmo.
+
+1. RONDA DE DIAGNÓSTICO DIRIGIDA Y CIERRE DE LA COMPARATIVA
+- Casos nuevos con el banco de escenas: qué escriben partículas, cristal, fuego, luces, sombras, cables y HUD en profundidad, motion vectors, color y máscaras. Prueba también hud-observe y Test-AddonDepthOwner con ellos.
+- Captura la salida de NativeSR dentro del add-on, no de la pantalla, para medir las filas 0-47 y el parpadeo en movimiento.
+- Comprueba qué modelo de DLSS se cargó de verdad en la comparativa (A3 usó el del controlador, no la DLL local) y corrige los documentos si hace falta.
+- Una sola pasada de cierre junto con el código pendiente de la comparativa, double-check, commit y push en los dos repos.
+
+2. INVESTIGACIÓN (código, no solo README). Resume qué sirve, qué no y su licencia.
+- github.com/BarbatosAWLS/AeonSR (MIT): flujo óptico, ajuste de cámara con profundidad, jitter, restauración del HUD.
+- github.com/Siegfried-Origin/EDAA (MIT): cámara desde constant buffers, jitter por viewport, resolución antes del HUD.
+- github.com/xPoiler/Reshade-Asynchronous-Reprojection (FrameWarp, GPL-3.0): cámara, vectores, HUD y miras.
+- github.com/apex-compute/ANR y apexcompute.com/neural-rendering, youtube.com/watch?v=tZvo8WuRQ9Q, github.com/ENE4S/Optiscaler-ILION (rama ilion-1.4.1.2-beta), github.com/versodv/noexcuse-fg, github.com/optiscaler/OptiScaler.
+- Optical flow de NVIDIA, AMD (FidelityFX) e Intel, en sus repositorios y documentación públicos.
+- Reutiliza código solo si la licencia lo permite y con atribución. ANR no declara licencia y noexcuse-fg reserva todos los derechos: solo leer o usar sus binarios.
+- Si es posible, mide AeonSR en el demo como referencia externa.
+
+3. F3, SEGUNDO INTENTO. Primero fuera del add-on; intégralo solo si los números lo justifican. Mide cada mejora por separado:
+a) Detector de movimiento: cámara quieta, cámara en movimiento, objeto en movimiento y corte de escena. Usa la cámara del juego si se encuentra; si no, compara "movimiento cero" con el movimiento ajustado, con histéresis. Provoca sus fallos.
+b) HUD y mira fuera de la imagen que recibe el upscaler, compuestos después (punto 5).
+c) Color y exposición correctos para cada upscaler.
+d) Cámara real leída de los constant buffers y verificada contra el flujo óptico; el ajuste con profundidad queda como alternativa.
+e) Partículas, cristal y fuego: máscara reactiva automática y NativeSR + EASU en los píxeles no fiables, también con DLSS, que ignoró la máscara.
+f) Líneas finas y objetos en movimiento: vector del píxel más cercano en profundidad y movimiento por objeto.
+g) Tiempo real: pasa el ajuste a la GPU (hoy, 92 ms de CPU) y mide su coste.
+Prueba DLSS, FSR 3.1 y XeSS, en Calidad, Rendimiento y Ultra rendimiento, con cámara quieta, paneos y giros en horizontal, vertical y las dos diagonales. Ajusta con unos fotogramas y puntúa con otros.
+Mantén las 4 condiciones de BRIEF-A3.md sin cambiarlas. Añade una segunda vara: la distancia al DLSS propio del juego. Si solo se cumple la segunda, enséñamelo y decido yo. Máximo 5 intentos por problema; después, pregunta.
+
+4. F3 CON LOS VECTORES DEL JUEGO
+- El add-on busca profundidad, motion vectors, jitter y capa de HUD, comprueba que son correctos y da una medida de confianza. Si no los encuentra, usa el método del punto 3; si tampoco es fiable, NativeSR + EASU.
+- Compruébalo en Baldur's Gate 3 (bg3_dx11.exe) antes de programar esa parte y después en How to Fish. Resident Evil Requiem es DX12: déjalo para E1.15.
+- Usa mis partidas guardadas, con copia previa y sin sobrescribirlas; mueve personaje y cámara; V-sync desactivada; sin conexión; restaura mis ajustes al terminar. Avísame antes de abrir cada juego.
+
+5. HUD Y MIRA
+- Opciones: "HUD" = Automático | Respetar el original | Escalar también. "Mira" = las mismas tres. Si no se pueden separar con fiabilidad, una sola opción "HUD y mira".
+- Automático: en Rendimiento y Ultra rendimiento, HUD y mira se quedan tal cual, sin pasar por el upscaler ni por la acumulación de fotogramas; en los demás modos, lo que dé mejor resultado medido.
+- "Tal cual" según el caso:
+  a) Si el juego ya dibuja el HUD a la resolución de salida: dejar sus píxeles intactos.
+  b) Si lo dibuja a la resolución baja: intentar redibujarlo a la resolución de salida, con el mismo tamaño y posición que en nativo.
+  c) Si no se puede redibujar: ampliarlo con píxeles exactos cuando la escala sea entera (x2 en Rendimiento y x3 en Ultra rendimiento, si coinciden los tamaños reales) y con un filtro sencillo si no lo es. Dime en qué caso está cada juego.
+- Comprueba HUD opaco, translúcido y móvil, texto pequeño, líneas de 1 píxel y mira, con cámara quieta y en movimiento: sin estelas, sin bordes de la escena vieja, sin cambio de tamaño ni posición, y con el ratón bien alineado. Las miras dibujadas dentro de la escena (punto rojo) van aparte.
+- Dónde: separación, modo Automático y prueba de viabilidad de b) en f3; selector en el panel, en E1.14e2, también para frame generation; si b) resulta difícil, su versión completa en f5. Compara las opciones con recortes en Rendimiento y Ultra rendimiento.
+
+6. PARADA. Enséñame capturas y números del demo y de los juegos, con lo que cumple y lo que no, y espera mi visto bueno.
+
+7. DESPUÉS DE MI VISTO BUENO
+- Latencia de NativeSR, con V-sync apagada, encendida y encendida con tope por debajo de 120 FPS. Repítelo con frame generation en E1.14e2 y f4.
+- Alcance de E1.14e2: enséñamelo antes de programar.
+- ANR FG como variante nueva y aparte, por la vía dlssg+custom, con x2 -> x4 -> x2. DLSS-G y las variantes cerradas no se tocan.
+- Grupo 2 del banco, f4 y el resto del orden aprobado.
+
+REGLAS: las de CLAUDE.md. Avísame cuando necesites la pantalla y cuando quede libre. Usa Mem Reduct entre pruebas si falta RAM. No borres nada de harness-runs. Cada arreglo se cierra solo si una prueba provocó antes su fallo. Al cerrar cada parte: double-check, documentos sincronizados, commit y push con el mismo mensaje en los dos repos.
+```
+
+**P4j** — escrito en `869a904b` (Opus 5.6) a petición del usuario; sustituye a P4i.
+
+```text
+Continúa E1.14f en la rama 1B_Add-on_x64_DX9-DX12_Vulkan (app y demo). Lee CLAUDE.md, la memoria, STAGE1_HANDOFF-NEXT_STEPS.md empezando por "Traspaso T4j", la sección "E1.14f" de ARCHITECTURE_PLAN.md y los informes E1.14f-notes\compare-demo\REPORT.md y E1.14f-notes\f2\REPORT-A.md, REPORT-A2.md y REPORT-A3.md. Usa fable-mode v6.6 (workers y verificadores Sonnet, nunca Haiku), stage-harness y matta-prove-it-loop.
+
+OBJETIVO: volver a intentar f3 y corregir lo que falló en vez de pasar de ello. Tienes luz verde para investigar, descargar de fuentes oficiales, corregir e implementar. Si algo parece imposible o fuera de alcance, NO lo descartes tú: explícame el problema, qué probaste y con qué números, y pregúntame si lo dejamos o lo intentamos de nuevo.
+
+ESTADO
+- Cerrado y subido: banco de escenas grupo 1 (app b07096ab, demo 26f5bda) y FG por encima de x2 (app c1110754, demo 2ae7b565).
+- SIN COMMIT: el código de la comparativa (solo en el demo) y documentos de los dos repos. No uses git checkout, restore, clean ni stash hasta cerrarlo.
+- f3 no superó a NativeSR + EASU (28,08 dB en movimiento / 27,94 con cámara quieta): DLSS 27,41 / 26,33; FSR 3.1 con máscara 28,11 / 27,47. XeSS no se probó en esos ensayos.
+- Pistas con DLSS: vectores cero con la cámara quieta dan 28,83; el HUD en la entrada cuesta 0,75 dB; el color sin HDR ni autoexposición, 0,81 dB. DLSS ignoró la máscara.
+
+MIS DECISIONES
+1. HUD "tal cual" en Rendimiento y Ultra rendimiento: aprobado como lo propusiste (punto 5), a tu criterio.
+2. Tope de 240 FPS del demo: quítalo (opción `tearing`) solo en las pruebas que midan velocidad o latencia. En las demás, consérvalo para no forzar el PC.
+3. Pruebas con y sin V-sync: sí. Ronda de Probe diagnostics con las escenas nuevas: sí.
+4. NativeSR es un puente con un escalador sencillo opcional, no un algoritmo. En tablas: "NativeSR + EASU", "NativeSR + DLSS", etc.
+5. Parpadeo con cámara quieta y partículas: intenta arreglarlos del todo. Si DLSS no lo consigue, mira cómo lo resuelven AMD e Intel.
+6. AeonSR, EDAA y FrameWarp como opciones elegibles: me gustan, pero primero nuestra solución propia, que será la predeterminada. Las opciones, al final (punto 7).
+7. Volcados de E1.14f-notes\f2 (65 GB): no los borres; recuérdamelo al cerrar 1_B.
+8. Juegos reales y arreglos de bordes: confío en tu criterio.
+
+TRABAJO, EN ESTE ORDEN
+0. DOCUMENTOS. Marca T4j como recibido y comprueba que las propuestas de T4j están en todos los documentos de la sección 9 del plan.
+
+1. RONDA DE DIAGNÓSTICO DIRIGIDA Y CIERRE DE LA COMPARATIVA
+- Casos nuevos con el banco de escenas: qué escriben partículas, cristal, fuego, luces, sombras, cables y HUD en profundidad, motion vectors, color y máscaras. Prueba también hud-observe y Test-AddonDepthOwner con ellos.
+- Captura la salida de NativeSR dentro del add-on, no de la pantalla, para medir las filas 0-47 y el parpadeo en movimiento.
+- Comprueba qué modelo de DLSS se cargó de verdad en la comparativa (A3 usó el del controlador, no la DLL local) y corrige los documentos si hace falta.
+- Una sola pasada de cierre junto con el código pendiente de la comparativa, double-check, commit y push en los dos repos.
+
+2. INVESTIGACIÓN (código, no solo README). Resume qué sirve, qué no y su licencia.
+- github.com/BarbatosAWLS/AeonSR (MIT): flujo óptico, ajuste de cámara con profundidad, jitter, restauración del HUD.
+- github.com/Siegfried-Origin/EDAA (MIT): cámara desde constant buffers, jitter por viewport, resolución antes del HUD.
+- github.com/xPoiler/Reshade-Asynchronous-Reprojection (FrameWarp, GPL-3.0, como OptiScaler): cámara, vectores, HUD y miras.
+- github.com/apex-compute/ANR, apexcompute.com/neural-rendering, github.com/ENE4S/Optiscaler-ILION (rama ilion-1.4.1.2-beta), github.com/versodv/noexcuse-fg, github.com/optiscaler/OptiScaler.
+- Vídeo youtube.com/watch?v=tZvo8WuRQ9Q: ábrelo en mi navegador, lee la transcripción y mira capturas de los momentos clave. Avísame antes. No instales plugins de YouTube.
+- Optical flow de NVIDIA, AMD (FidelityFX) e Intel, y sus máscaras para partículas y transparencias (reactiva y de composición en FSR, responsiva en XeSS), en sus repositorios y guías públicos.
+- Reutiliza código solo si la licencia lo permite y con atribución. ANR no declara licencia y noexcuse-fg reserva todos los derechos: solo leer o usar sus binarios.
+- Si es posible, mide AeonSR en el demo como referencia externa.
+
+3. F3, SEGUNDO INTENTO. Primero fuera del add-on; intégralo solo si los números lo justifican. Mide cada mejora por separado:
+a) Detector de movimiento: cámara quieta, cámara en movimiento, objeto en movimiento y corte de escena. Usa la cámara del juego si se encuentra; si no, compara "movimiento cero" con el movimiento ajustado, con histéresis. Provoca sus fallos.
+b) HUD y mira fuera de la imagen que recibe el upscaler, compuestos después (punto 5).
+c) Color y exposición correctos para cada upscaler.
+d) Cámara real leída de los constant buffers y verificada contra el flujo óptico; el ajuste con profundidad queda como alternativa.
+e) Partículas, cristal y fuego: máscara automática y NativeSR + EASU en los píxeles no fiables, también con DLSS.
+f) Parpadeo con cámara quieta: acumulación propia después del upscaler, solo en píxeles quietos, que se reinicia en cuanto algo cambia.
+g) Líneas finas y objetos en movimiento: vector del píxel más cercano en profundidad y movimiento por objeto.
+h) Tiempo real: pasa el ajuste a la GPU (hoy, 92 ms de CPU) y mide su coste.
+Prueba DLSS, FSR 3.1 y XeSS (y FSR 4 si funciona en la RTX 5070), en Calidad, Rendimiento y Ultra rendimiento, con cámara quieta, paneos y giros en horizontal, vertical y las dos diagonales. Ajusta con unos fotogramas y puntúa con otros.
+Mantén las 4 condiciones de BRIEF-A3.md sin cambiarlas. Añade una segunda vara: la distancia al DLSS propio del juego. Si solo se cumple la segunda, enséñamelo y decido yo. Máximo 5 intentos por problema; después, pregunta.
+Deja una sola entrada interna para vectores, profundidad, jitter, máscara de HUD y confianza, para poder conectar después otros motores (punto 7).
+
+4. F3 CON LOS VECTORES DEL JUEGO
+- El add-on busca profundidad, motion vectors, jitter y capa de HUD, comprueba que son correctos y da una medida de confianza. Si no los encuentra, usa el método del punto 3; si tampoco es fiable, NativeSR + EASU.
+- Compruébalo en Baldur's Gate 3 (bg3_dx11.exe) antes de programar esa parte y después en How to Fish. Resident Evil Requiem es DX12: déjalo para E1.15.
+- Usa mis partidas guardadas, con copia previa y sin sobrescribirlas; mueve personaje y cámara; V-sync desactivada; sin conexión; restaura mis ajustes al terminar. Avísame antes de abrir cada juego.
+
+5. HUD Y MIRA (CROSSHAIR)
+Opciones del panel:
+- "HUD y mira del juego": Automático [predeterminado: detecta si se pueden separar] | Separados | En la imagen final.
+- "HUD": Automático [predeterminado] | Respetar el original | Escalar también. "Mira": las mismas tres. Si no se distinguen entre sí, una sola opción "HUD y mira".
+- "Definición de HUD y mira" (se suma a cualquiera de las anteriores; por separado si se puede): Apagada [predeterminado] | RCAS (FSR 1) | CAS | NIS | Anime4K | xBR. Se aplica solo en los píxeles de HUD y mira. FSR 1, CAS, NIS y Anime4K son MIT; confirma la licencia de xBR. LS1 y LSFG, de Lossless Scaling, son propietarios: no se usan.
+- "Método si está en la imagen final": NativeSR HUD & Crosshair fixes [predeterminado] | Lista aprendida de OptiScaler, mejorada.
+Automático de "HUD" y "Mira": en Rendimiento y Ultra rendimiento se quedan tal cual, sin upscaler ni acumulación; en los demás modos, lo que dé mejor resultado medido. "Tal cual" es:
+  a) Si ya están a la resolución de salida: píxeles intactos.
+  b) Si están a la resolución baja: redibujarlos a la de salida, con el mismo tamaño y posición que en nativo.
+  c) Si no se puede: ampliarlos con píxeles exactos si la escala es entera (x2 en Rendimiento, x3 en Ultra rendimiento) y con un filtro sencillo si no lo es.
+Orden de detección: 1) capa propia del juego; 2) copia de la imagen justo antes de que el juego dibuje el HUD; 3) si nada de eso sirve, máscara de píxeles aprendida mientras se juega. Dime en qué caso está cada juego.
+Lista aprendida de OptiScaler ("FG Create List" / "FG Use List"): recuerda qué texturas son la imagen sin HUD, no los píxeles del HUD, y olvida las que el juego recrea. Mejórala: aprender sola, reconocer cada textura por sus características y no por su identificador, guardar lo aprendido por juego y resolución, y volver a aprender cuando falle. Comprueba primero que su versión DX11 funciona en el add-on.
+Comprueba HUD opaco, translúcido, móvil y que aparece y desaparece, texto pequeño, líneas de 1 píxel y mira, con cámara quieta y en movimiento: sin estelas, sin bordes de la escena vieja, sin cambio de tamaño ni posición y con el ratón bien alineado. Las miras dibujadas dentro de la escena (punto rojo) van aparte.
+Dónde: separación, detección, Automático, prueba de viabilidad de b) y filtros en f3; selectores en el panel, en E1.14e2, también para frame generation; si b) resulta difícil, su versión completa en f5. Compara las opciones con recortes en Rendimiento y Ultra rendimiento.
+
+6. PARADA. Enséñame capturas y números del demo y de los juegos, con lo que cumple y lo que no, y espera mi visto bueno.
+
+7. DESPUÉS DE MI VISTO BUENO
+- Latencia de NativeSR en el demo y en un juego, con V-sync apagada, encendida y encendida con tope por debajo de 120 FPS. Repítelo con frame generation en E1.14e2 y f4.
+- Alcance de E1.14e2: enséñamelo antes de programar.
+- ANR FG como variante nueva y aparte, por la vía dlssg+custom, con x2 -> x4 -> x2. DLSS-G y las variantes cerradas no se tocan.
+- Grupo 2 del banco, f4 y el resto del orden aprobado.
+- Al final de 1_B: lista desplegable "Motor de movimiento de NativeSR": Propio [predeterminado] | AeonSR | EDAA | FrameWarp, cada uno con una explicación corta de lo que soluciona al pasar el ratón. Antes dime cuáles se pueden conectar de verdad.
+- Al cerrar 1_B recuérdame: esas opciones, los 65 GB de f2 y ReShade 6.9.1 (1_C).
+
+REGLAS: las de CLAUDE.md. Avísame cuando necesites la pantalla y cuando quede libre. Usa Mem Reduct entre pruebas si falta RAM. No borres nada de harness-runs. Cada arreglo se cierra solo si una prueba provocó antes su fallo. Al cerrar cada parte: double-check, documentos sincronizados, commit y push con el mismo mensaje en los dos repos. Salidas de comandos cortas y recortes pequeños en las capturas, para gastar menos contexto.
+```
+
 ### Ramas por etapa (regla del usuario, 2026-12-22)
 
 Cada etapa trabaja en una rama con el **mismo nombre** en la app y en el demo.
@@ -1024,3 +1188,7 @@ Cada cambio dice **quién lo propuso** (usuario o modelo con versión) y **quié
 - 2026-12-26 (Opus 5.6): banco de escenas del demo, grupo 1, cerrado.
 - 2026-12-26 (pedido del usuario; investigado por Opus 5.6): DLL de la comunidad para llevar XeFG y FSR-FG por encima de x2; DLSS-G sin cambios (sección "E1.14f", "XeFG en NVIDIA").
 - 2026-12-26 (Opus 5.6 + Sonnet 5.6): XeFG y FSR-FG a x4 en el demo con DLL de la comunidad, cerrado; DLSS-G sin cambios.
+- 2026-12-26 (pedido del usuario; redactado por Opus 5.6): f3 reabierta (segundo intento, y con los vectores del juego), detector de cámara quieta, ronda de diagnóstico con las escenas nuevas, pruebas con y sin V-sync, opciones de HUD y mira (sin escalar en Rendimiento y Ultra rendimiento) y ANR FG como variante aparte; traspaso T4i y prompt P4i.
+- 2026-12-26 (decisiones del usuario; redactado por Opus 5.6): traspaso T4j y prompt P4j (sustituyen a T4i / P4i): detección, definición y método para HUD y mira; AeonSR, EDAA y FrameWarp como motores elegibles al final de 1_B; tope de 240 FPS del demo solo se quita al medir velocidad o latencia; los volcados de f2 se conservan.
+- 2026-12-26 (decisiones y propuestas del usuario; redactado por Opus 5.6): T4j recibido; niveles de calidad de NativeSR (propuesta), persistencia en disco de lo aprendido sobre HUD y mira, Reflex 2 a la espera de código oficial y licencia MIT de xBR confirmada (sección "E1.14f").
+- 2026-12-26 (Opus 5.6 + Sonnet 5.6): ronda de diagnóstico con el banco de escenas y comparativa del demo, cerradas; investigación de código para f3 en `..\E1.14f-notes\f3\research\REPORT.md`.

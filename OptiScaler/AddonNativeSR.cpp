@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cstdio>
 #include <mutex>
 #include <set>
 #include <vector>
@@ -89,6 +90,49 @@ std::atomic<HWND> _shownWindow = nullptr;
 std::atomic<int> _shownX = 0, _shownY = 0, _shownW = 0, _shownH = 0, _shownGameW = 0, _shownGameH = 0;
 std::atomic<const char*> _shownState = "no_swapchain";
 std::atomic<uint64_t> _presents = 0, _scaled = 0, _plain = 0, _failures = 0;
+
+// Diagnostic capture of the picture the add-on puts in the real back buffer, before it is presented (so nothing another
+// program draws on the screen is in it). Off unless OPTISCALER_ADDON_NATIVESR_CAPTURE="<folder>|<first>-<last>" is set at
+// start (environment only, never a stored setting). The numbers are the frame numbers the game tags its back buffer with
+// (kFrameTag private data: the demo's scene bench), or the present count when there is no tag. Each number is written once.
+constexpr GUID kFrameTag = { 0x6d1f4a52, 0x0b3e, 0x4c8d, { 0x9a, 0x21, 0x5e, 0x07, 0xc4, 0x9b, 0x36, 0xf1 } };
+constexpr uint64_t kCaptureLimit = 600; // frames: 8 MB each at 1080p
+std::wstring _captureFolder;            // empty = off
+uint64_t _captureFirst = 0, _captureLast = 0;
+
+void CaptureSettings()
+{
+    wchar_t value[1024] {};
+    const DWORD size = GetEnvironmentVariableW(L"OPTISCALER_ADDON_NATIVESR_CAPTURE", value, 1024);
+    _captureFolder.clear();
+    if (size == 0)
+        return;
+    const std::wstring text = size < 1024 ? std::wstring(value) : std::wstring();
+    const size_t bar = text.find(L'|');
+    unsigned long long first = 0, last = 0;
+    const std::wstring range = bar == std::wstring::npos ? std::wstring() : text.substr(bar + 1);
+    int used = 0;
+    // Digits and one dash only, the whole rest of the value: a sign or anything behind the range is refused.
+    if (bar == std::wstring::npos || bar == 0 || range.find_first_not_of(L"0123456789-") != std::wstring::npos ||
+        swscanf_s(range.c_str(), L"%llu-%llu%n", &first, &last, &used) != 2 || used != static_cast<int>(range.size()) ||
+        first == 0 || last < first || last - first >= kCaptureLimit)
+    {
+        Log("event=addon_nativesr phase=capture_config result=refused reason=bad_value");
+        return;
+    }
+    const std::wstring folder = text.substr(0, bar);
+    CreateDirectoryW(folder.c_str(), nullptr); // one level; an existing folder is fine
+    const DWORD attributes = GetFileAttributesW(folder.c_str());
+    if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0)
+    {
+        Log("event=addon_nativesr phase=capture_config result=refused reason=folder");
+        return;
+    }
+    _captureFolder = folder;
+    _captureFirst = first;
+    _captureLast = last;
+    Log("event=addon_nativesr phase=capture_config result=on first=%llu last=%llu", first, last);
+}
 
 // Declared test modes (OPTISCALER_ADDON_TEST_INJECT): nsr_fail_<step> makes that step fail, nsr_no_scale never scales,
 // nsr_black leaves the picture out after a size change.
@@ -532,6 +576,68 @@ class NativeSwapChain final : public IDXGISwapChain4
         int filter = Easu;
     };
 
+    void Capture(const Layout& layout, ID3D11Texture2D* game, ID3D11Texture2D* back, bool scaleFailed)
+    {
+        uint64_t number = 0;
+        UINT bytes = sizeof(number);
+        const bool tagged = SUCCEEDED(game->GetPrivateData(kFrameTag, &bytes, &number)) && bytes == sizeof(number);
+        if (!tagged)
+            number = _presents;
+        if (number < _captureFirst || number > _captureLast || !_captured.insert(number).second)
+            return;
+        D3D11_TEXTURE2D_DESC desc {};
+        back->GetDesc(&desc);
+        const bool four = desc.Format == DXGI_FORMAT_R8G8B8A8_UNORM || desc.Format == DXGI_FORMAT_B8G8R8A8_UNORM ||
+                          desc.Format == DXGI_FORMAT_R10G10B10A2_UNORM;
+        const bool usable = four && !Inject("nsr_fail_capture_format");
+        desc.BindFlags = 0;
+        desc.MiscFlags = 0;
+        desc.Usage = D3D11_USAGE_STAGING;
+        desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        ComPtr<ID3D11Texture2D> staging;
+        D3D11_MAPPED_SUBRESOURCE mapped {};
+        // Why nothing was written; null = written. A picture whose scaling failed is not the add-on's picture.
+        const char* reason = scaleFailed ? "scale" : !usable ? "format" : nullptr;
+        if (reason == nullptr && FAILED(_device->CreateTexture2D(&desc, nullptr, &staging)))
+            reason = "staging";
+        if (reason == nullptr)
+        {
+            _context->CopyResource(staging.Get(), back);
+            // Waits for the GPU: a capture run is not a timing run.
+            if (FAILED(_context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped)))
+                reason = "map";
+            else
+            {
+                // Under another name until it is whole.
+                const std::wstring path = _captureFolder + L"\\f" + std::to_wstring(number) + L".raw";
+                const std::wstring part = path + L".part";
+                bool written = false;
+                FILE* file = nullptr;
+                if (_wfopen_s(&file, part.c_str(), L"wb") == 0)
+                {
+                    written = true;
+                    for (UINT y = 0; written && y < desc.Height; ++y)
+                        written = !(Inject("nsr_fail_capture_write") && y == desc.Height / 2) &&
+                                  fwrite(static_cast<const char*>(mapped.pData) + size_t(y) * mapped.RowPitch, 4,
+                                         desc.Width, file) == desc.Width;
+                    written = fclose(file) == 0 && written;
+                }
+                _context->Unmap(staging.Get(), 0);
+                if (written)
+                    written = MoveFileExW(part.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING) != FALSE;
+                if (!written)
+                {
+                    DeleteFileW(part.c_str());
+                    reason = "write";
+                }
+            }
+        }
+        Log("event=addon_nativesr phase=capture result=%s frame=%llu tagged=%u present=%llu state=%s width=%u height=%u "
+            "format=%u%s%s", reason == nullptr ? "ok" : "error", static_cast<unsigned long long>(number), tagged ? 1u : 0u,
+            static_cast<unsigned long long>(_presents.load()), layout.state, desc.Width, desc.Height,
+            static_cast<unsigned>(desc.Format), reason == nullptr ? "" : " reason=", reason == nullptr ? "" : reason);
+    }
+
     bool GameUpscalerRuns()
     {
         const uint64_t count = AddonNgxObserver::EvaluateCount();
@@ -902,6 +1008,7 @@ class NativeSwapChain final : public IDXGISwapChain4
                 result = _hidden->GetBuffer(0, IID_PPV_ARGS(&game));
                 if (SUCCEEDED(result))
                     result = _real->GetBuffer(0, IID_PPV_ARGS(&back));
+                bool scaleFailed = false;
                 if (FAILED(result))
                     Fail("buffers", result);
                 else if (_blackFrames > 0)
@@ -931,7 +1038,10 @@ class NativeSwapChain final : public IDXGISwapChain4
                     if (ok)
                         ++_scaled;
                     else
+                    {
+                        scaleFailed = true;
                         Fail("scale", E_FAIL); // the next present takes the plain path
+                    }
                 }
                 else
                 {
@@ -947,6 +1057,8 @@ class NativeSwapChain final : public IDXGISwapChain4
                     }
                     ++_plain;
                 }
+                if (!_captureFolder.empty() && SUCCEEDED(result))
+                    Capture(layout, game.Get(), back.Get(), scaleFailed);
             }
         }
         return PresentReal(sync, flags);
@@ -1011,6 +1123,8 @@ class NativeSwapChain final : public IDXGISwapChain4
         _failed = true;
         Log("event=addon_nativesr phase=failed_later step=%s hr=0x%08X result=plain_stretch", step, static_cast<unsigned>(code));
     }
+
+    std::set<uint64_t> _captured; // frame numbers already written
 
     struct Timer
     {
@@ -1378,6 +1492,7 @@ void Initialize(LogFn log, HMODULE reshade, bool frameGenerationRequested)
         return;
     }
     _requested = true;
+    CaptureSettings();
     Log("event=addon_nativesr phase=config input=NativeSR result=on filter=%s sharpness=%.2f aspect=%s fill=%u",
         kFilterNames[_filter], _sharpness.load(), _stretch ? "stretch" : "keep", _fill ? 1u : 0u);
 }

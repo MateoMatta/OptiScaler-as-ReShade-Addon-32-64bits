@@ -4,11 +4,56 @@ Escrito por Opus 5.6. Lee primero `CLAUDE.md`, la memoria (`MEMORY.md`), este ar
 Evidencia y límites de lo cerrado: `STAGE1_RESOURCE_MAP-NATIVE_ADD-ON_X64.md`, sección "E1.13 - Cierre". El traspaso anterior está en git:
 `git log -- STAGE1_HANDOFF-NEXT_STEPS.md`.
 
-## Traspaso T4h (2026-12-26, sesión `2fdea951`, Opus 5.6): lo vigente, leer primero
+## Traspaso T4j (2026-12-26, sesión `869a904b`, Opus 5.6; sustituye a T4i, que no se usó; RECIBIDO el 2026-12-26 por la sesión siguiente, en marcha): lo vigente, leer primero
+
+**Dónde estamos:** parte 1_B. Cerrado y subido: banco de escenas grupo 1 (app `b07096ab`, demo `26f5bda`) y FG por encima de x2 (app `c1110754`, demo `2ae7b565`). Ninguna prueba, worker ni proceso nuestro en marcha, salvo una segunda copia de Mem Reduct que el usuario puede cerrar.
+
+**Actualización (2026-12-26, sesión siguiente):** pasos 0, 1 y 2 de P4j hechos; la comparativa y la ronda de diagnóstico están cerradas (mapa, "Ronda de diagnostico"). Sigue el paso 3, con `..\E1.14f-notes\f3\BRIEF-B1.md`. El párrafo siguiente es historia.
+
+**Sin commit, no perder (nada de `git checkout`, `restore`, `clean` ni `stash pop`):** código de la comparativa, solo en el demo: `donut/src/app/dx11/DeviceManager_DX11.cpp` (`tearing`), `ngx_dlss_demo/DemoMain.cpp` (`quality=`, `sr_render`), `ngx_dlss_demo/SceneBench.cpp` (`layers=`), `dx11-diagnostic-harness-V3.ps1`, `harness/Harness.Cases.ps1`, nuevos `harness/Harness.Compare.ps1` y `Harness.CompareLib.ps1`. Probado: caso `compare` PASS (`run-20261226-053621`), 7/7 fallos provocados, banco 41/41 (`run-20261226-054241`). Falta: congelar, pasada de cierre, mutaciones generales, golden, esquema, lectura de logs y double-check. También hay documentos sin commit en los dos repos. El add-on no cambió desde `c1110754`.
+
+**f3 parada y reabierta por el usuario.** Con vectores propios no superó a NativeSR + EASU (28,08 dB en movimiento / 27,94 quieta): DLSS (modelo del controlador, no la DLL local) 27,41 / 26,33 y FSR 3.1 con máscara 28,11 / 27,47. Pistas medidas con DLSS: vectores cero con la cámara quieta dan 28,83 (el método no reconoce la cámara quieta); el HUD dentro de la entrada cuesta 0,75 dB, y el color LDR en vez de lineal + HDR + autoexposición, 0,81 (ambas medidas con cámara quieta y vectores verdaderos). Con ese color, en movimiento sigue 0,17 dB por debajo. Techo con los vectores de un juego y ese color: +0,80 / +1,67. DLSS ignoró la máscara. Las condiciones c (parpadeo con cámara quieta) y d (partículas, fuego) tampoco las cumple DLSS con vectores verdaderos.
+
+**Hallazgos de la investigación (leídos, sin ejecutar):** AeonSR (MIT) usa flujo óptico propio, ajuste de cámara con profundidad y jitter, y no aumenta los FPS; EDAA (MIT) lee la cámara de los constant buffers y resuelve antes del HUD; FrameWarp (GPL-3.0) dice que en Baldur's Gate 3 toma profundidad y vectores del DLSS del juego y el HUD de una capa propia. ANR solo ofrece FG hoy y se instala en `OptiScaler/custom/`, la vía `dlssg+custom`.
+
+**Propuestas y decisiones del usuario (2026-12-26):** corregir y reintentar antes de descartar, y preguntarle si algo parece imposible; detector de cámara quieta; ronda de diagnóstico con las escenas nuevas; pruebas con y sin V-sync; f3 con los vectores del juego (opción 1, aprobada); opciones de HUD y mira, con HUD y mira sin escalar en Rendimiento y Ultra rendimiento; investigar ANR, ILION, noexcuse-fg, OptiScaler y los optical flow públicos; probar en juegos reales cuando haga falta. Ampliación exacta x2 / x3 y redibujado del HUD: idea de Opus 5.6.
+
+**Decisiones del usuario al revisar P4i (2026-12-26, segunda tanda):**
+- HUD "tal cual" en Rendimiento y Ultra rendimiento: aprobado (intacto; si no, redibujado a la resolución final; si no, píxeles exactos x2 / x3).
+- Tope de 240 FPS del demo: se quita (`tearing`) solo al medir velocidad o latencia; en lo demás se conserva.
+- V-sync apagada contra encendida, y ronda de Probe diagnostics con las escenas nuevas: aprobadas.
+- Parpadeo con cámara quieta y partículas: intentar arreglarlos, mirando también a AMD e Intel. Con los vectores del demo, en Calidad (PSNR de partículas en movimiento / quieta; parpadeo de la escena con cámara quieta, medida aproximada): NativeSR + EASU 30,9 / 31,1; 0,93. DLSS 31,4 / 31,1; 1,28. XeSS 24,0 / 32,3; 1,45. FSR 3.1 24,1 / 20,8; 1,72. Ninguno lo resuelve entero.
+- AeonSR, EDAA y FrameWarp como motores elegibles: después de la solución propia, al final de 1_B.
+- HUD y mira: selector Automático / Separados / En la imagen final; filtro de definición que se suma (RCAS, CAS, NIS, Anime4K, xBR); método propio o la lista aprendida de OptiScaler, mejorada.
+- Volcados de f2 (65 GB): se conservan; recordárselo al cerrar 1_B.
+
+- **Decisiones y propuestas del usuario al empezar P4j (2026-12-26, tercera tanda; redactadas por Opus 5.6):**
+  - **Nivel de calidad de NativeSR (propuesta):** meta "casi perfecta" por defecto y, si se puede, niveles más baratos (idea del usuario: 99,99 % / 66 % / 50 %). Se decide con el coste medido en f3. Un porcentaje no se puede medir en un juego: los nombres serían Alta, Media y Baja. Mínimo que pide: acercarse al mejor de la tabla.
+  - **Persistencia de lo aprendido sobre HUD y mira (aprobada):** en disco por defecto, en la carpeta `OptiScaler` del juego, por juego y resolución; subopción "Solo esta sesión", que aprende de nuevo cada vez. Nombre de trabajo del usuario: "NativeSR FG Create List". Activa por defecto solo si HUD y mira no se pueden separar.
+  - **V-sync:** a criterio de Opus 5.6 en las pruebas de velocidad o latencia, junto con el tope de 240 FPS.
+  - **"FrameWarp"** es el add-on de xPoiler (GPL-3.0), no Reflex 2. **NVIDIA Reflex 2 Frame Warp:** sin SDK oficial encontrado el 2026-12-26; no se implementa hasta que NVIDIA publique el código y el usuario lo apruebe. Mencionarlo al cerrar 1_B.
+  - **xBR:** licencia MIT comprobada en las cabeceras de xBR-lv2, xBR-lv3, super-xBR y xBRZ-freescale (Hyllian) del repositorio `libretro/slang-shaders`; ScaleFX (Sp00kyFox), también MIT, queda como alternativa propuesta por Opus 5.6.
+  - **FSR 4 no oficial en las pruebas (autorizado por el usuario, 2026-12-26):** se puede usar en f3 en la RTX 5070 aunque AMD no lo admita. Candidatas, en la carpeta de DLL del usuario: INT8 4.0.2d (SHA256 `0E60F2FF9130...`), INT8 4.0.2c con arreglo RDNA2 (`C7720BC16BED...`) y 4.1.1B (`0DD77D9C78D1...`), sin firma. Se copian, nunca se suben al repo; resultado aparte, con la etiqueta "DLL no oficial". Sin probar todavía. Es DX12: necesita el puente DX11 a DX12.
+  - **Vídeos de YouTube:** el usuario acepta `kimtaeyoon83/mcp-server-youtube-transcript` (MIT). Código leído el 2026-12-26, sin instalar ni usar: la comprobación automática de permisos bloqueó su ejecución. El vídeo se ve en el navegador del usuario.
+
+**Comprobado en el código para esas opciones:** la lista de OptiScaler (`FG Create List` / `FG Use List`; `_captureList` en `OptiScaler/hudfix/Hudfix_Dx11.*` y `Hudfix_Dx12.*`) guarda identificadores de texturas aceptadas como imagen sin HUD, no píxeles; se quitan cuando la textura se recrea y no se guardan en el `.ini`. Falta comprobar que la versión DX11 funciona en el add-on. OptiScaler es GPL-3.0, compatible con FrameWarp (GPL-3.0) y con AeonSR y EDAA (MIT); EDAA está hecho para Elite Dangerous.
+
+| Dónde leer | Datos |
+|---|---|
+| Mapa, "Comparativa del demo" y "Frame generation por encima de x2" | resultados y límites |
+| Plan, "E1.14f", f2, "Resultado" | ensayos A, A2 y A3 |
+| `..\E1.14f-notes\f2\REPORT-A.md`, `-A2.md`, `-A3.md`, `BRIEF-A3.md` | método, trampas (fence D3D11.4) y las 4 condiciones |
+| `..\E1.14f-notes\compare-demo\REPORT.md`, `table.csv`, `compare.ps1` | comparativa y cómo repetirla |
+| `..\E1.14f-notes\close-mfg\step.sh`, `post-part.sh` | pasada de cierre por tramos |
+| `..\E1.14f-notes\PROMPT-P4j.txt` y plan, sección 9 | prompt P4j literal |
+
+Los volcados de `..\E1.14f-notes\f2` ocupan 65 GB: el usuario decidió conservarlos (2026-12-26).
+
+## Traspaso T4h (2026-12-26, sesión `2fdea951`, Opus 5.6): historia; lo vigente es T4j
 
 **Actualización (2026-12-26, sesión siguiente a `2fdea951`, Opus 5.6): banco de escenas, grupo 1, cerrado.** Mutaciones generales: 179/179 mueren, controles 19/19, mismos motivos de fallo que en el cierre de f1. Resultados en el mapa, "Banco de escenas del demo, grupo 1: Cierre". Los pasos 1 a 5 de abajo son historia. Siguiente: DLL de la comunidad para XeFG y FSR-FG por encima de x2 (pedido del usuario del 2026-12-26; plan, "XeFG en NVIDIA"; archivos en `..\E1.14f-downloads\`) y la comparativa del demo.
 
-**Actualización 2 (2026-12-26, sesión `869a904b`, Opus 5.6): FG por encima de x2, cerrada en el demo.** XeFG (realdody) y FSR-FG (DLSS Enabler) a x4 real, 226 → 903 y 225 → 901 FPS; DLSS-G igual. Detalle y límites en el mapa, "Frame generation por encima de x2"; scripts en `..\E1.14f-notes\fg-mfg\phase2.ps1` y `close-mfg\step.sh` (pasada de cierre por tramos, con Mem Reduct entre pruebas si falta RAM). Siguiente: comparativa del demo (`compare-PLAN.md`).
+**Actualización 2 (2026-12-26, sesión `869a904b`, Opus 5.6): FG por encima de x2, cerrada en el demo.** XeFG (realdody) y FSR-FG (DLSS Enabler) a x4 real, 226 → 903 y 225 → 901 FPS; DLSS-G igual. Detalle y límites en el mapa, "Frame generation por encima de x2"; scripts en `..\E1.14f-notes\fg-mfg\phase2.ps1` y `close-mfg\step.sh` (pasada de cierre por tramos, con Mem Reduct entre pruebas si falta RAM). Comparativa del demo: medida (mapa, "Comparativa del demo"); su codigo, solo del demo y sin commit, sin cerrar. f2: ensayos A, A2 y A3 hechos fuera del repo; el upscaling temporal con vectores propios no supera a NativeSR (plan, "f2", Resultado). **f3 parada: decide el usuario.**
 
 **Dónde estamos (al escribir T4h):** parte 1_B, rama `1B_Add-on_x64_DX9-DX12_Vulkan` en los dos repos. E1.14f1 (NativeSR) cerrada, subida (app `e4519886`, demo `5c62f95`) y con el visto bueno del usuario. **Banco de escenas, grupo 1: programado, revisado y congelado, pero SIN cerrar y con el código SIN commit** en los dos árboles. No usar `git checkout`, `restore`, `clean` ni `stash pop`. Pausa pedida por el usuario tras compactarse la conversación. No queda ningún proceso nuestro de pruebas abierto.
 

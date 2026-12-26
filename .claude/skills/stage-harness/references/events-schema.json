@@ -1,7 +1,7 @@
 {
 "version": 1,
 "comment": "events-schema.json: single source of truth for harness events. Types: int, float, hex, word (int fits float/hex, any value fits word, empty values fit all). required = present on every observed line. Regenerate known-events.txt with Update-KnownEvents.ps1; extend with Update-EventsSchema.ps1 (-FromSources / -FromRuns). Validate logs with Test-LogSchema.ps1.",
-"generated": "2026-12-25 18:57",
+"generated": "2026-12-26 13:58",
 "events": {
  "aa_fallback": {"observed":false,"required":{},"optional":{"from":"word","to":"word","status":"word"}},
  "addon_attach": {"observed":true,"required":{"module":"hex"},"optional":{}},
@@ -20,7 +20,7 @@
  "addon_menu": {"observed":true,"required":{"state":"word"},"optional":{"int":""}},
  "addon_menu_setting": {"observed":true,"required":{"applies":"word","key":"word","value":"word"},"optional":{}},
  "addon_mv_sanity": {"observed":true,"required":{"format":"int","frame":"int","limit":"word","max_abs":"float","nonfinite":"int","offset":"word","out_of_range":"int","pixels":"int","render":"word","scale":"word","status":"word"},"optional":{}},
- "addon_nativesr": {"observed":true,"required":{"phase":"word"},"optional":{"action":"word","aspect":"word","buffers":"int","client":"word","convert":"int","dest":"word","emulated":"int","emulating":"int","evaluates":"int","exstyle":"hex","exstyle_was":"hex","failures":"int","fill":"int","filter":"word","flags":"hex","format":"int","fullscreen":"int","game":"word","gpu_us_avg":"float","gpu_us_max":"float","height":"int","hr":"hex","input":"word","later":"int","mode":"word","monitor":"word","origin":"word","output":"word","plain":"int","presents":"int","reason":"word","rect":"word","rect_was":"word","restored":"int","result":"word","samples":"int","scaled":"int","sharpness":"float","slot10":"int","slot15":"int","state":"word","step":"word","style":"hex","style_was":"hex","swap_effect":"int","tearing":"int","width":"int","window":"hex","windowed":"int","winner":"word","wrapper":"hex","wrapper_alive":"int"}},
+ "addon_nativesr": {"observed":true,"required":{"phase":"word"},"optional":{"aspect":"word","buffers":"int","client":"word","dest":"word","emulating":"int","failures":"int","fill":"int","filter":"word","first":"int","flags":"hex","format":"int","frame":"int","fullscreen":"int","game":"word","gpu_us_avg":"float","gpu_us_max":"float","height":"int","hr":"hex","input":"word","last":"int","output":"word","plain":"int","present":"int","presents":"int","reason":"word","result":"word","samples":"int","scaled":"int","sharpness":"float","slot10":"int","slot15":"int","state":"word","swap_effect":"int","tagged":"int","tearing":"int","width":"int","window":"hex","windowed":"int","wrapper":"hex","wrapper_alive":"int","action":"word","convert":"int","emulated":"int","evaluates":"int","exstyle":"hex","exstyle_was":"hex","later":"int","mode":"word","monitor":"word","origin":"word","rect":"word","rect_was":"word","restored":"int","step":"word","style":"hex","style_was":"hex","winner":"word"}},
  "addon_ngx_create": {"observed":true,"required":{"feature":"int","flags":"hex","handle_id":"int","has_flags":"int","output":"word","quality":"int","render":"word"},"optional":{}},
  "addon_ngx_evaluate": {"observed":true,"required":{"color":"hex","depth":"hex","frame":"int","mv":"hex","output":"hex","present":"int","status":"word"},"optional":{}},
  "addon_ngx_feature_hook": {"observed":true,"required":{"create":"int","detour_result":"int","module":"word","release":"int","status":"word"},"optional":{}},

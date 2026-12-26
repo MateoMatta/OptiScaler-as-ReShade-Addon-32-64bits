@@ -61,9 +61,15 @@ by walking up from their own location, so they work from this repo checkout wher
   (..\E1.14f-notes\fg-mfg\overlay-realdody | overlay-fsrfg); otherwise FG_NOT_STAGED. fg-mfg-smoke-* and fg-mfg-foreign-fsrfg only by name.
   fg-xefg-restart starts XeFG three times (flags kept in ReShade.ini for the next start; a value in OptiScaler.ini wins); no PresentMon.
 - -AddonNativeSROnly (40 cases, about 19 min) uses the real screen, mouse and keys: nobody may touch the PC, and no window or
-  microphone bar of another program may cover the demo.
+  microphone bar of another program may cover the demo. -AddonNativeSRCase <a,b> splits it: keep nsr-ref and nsr-off in every part,
+  other cases compare with their pictures.
 - -SceneBenchOnly (41 cases, about 4 min, about 770 MB) runs the deterministic scene bench of the demo; -SceneBenchCase <a,b> picks cases,
   -SceneBenchReference <exe> is the older demo that check B1 compares with. True motion vectors and regions for f2-f4.
+- -CompareOnly (case compare; -ComparePresentMon <exe>) puts NativeSR next to native, stretch, DLSS, FSR 3.1 and XeSS on one bench frame;
+  full comparison: ..\E1.14f-notes\compare-demo\compare.ps1. For FPS above 240 the demo needs `tearing` in OPTISCALER_DEMO_SR_TEST.
+- -DiagOnly (2 cases, about 6 min, about 670 MB; needs the screen): 'writes' measures what each bench effect writes in depth, motion and colour;
+  'capture' checks NativeSR's own pictures (OPTISCALER_ADDON_NATIVESR_CAPTURE=<folder>|<first>-<last>, off by default). -DiagCase picks one.
+- Low RAM between tests: ..\E1.14f-notes\free-ram.ps1 (Mem Reduct; it does nothing while a test runs).
 - Slow closing steps that only read runs can go at the same time: ..\E1.14f-notes\close-bench\post-part.sh check | big | small.
 - Closing pass in short steps, so that a stop loses one step only: ..\E1.14f-notes\close-mfg\step.sh <step> [<step>...]; it checks the freeze
   each time and runs the user's Mem Reduct between tests when less than 5 GB of RAM is free (OK of the user, 2026-12-26).

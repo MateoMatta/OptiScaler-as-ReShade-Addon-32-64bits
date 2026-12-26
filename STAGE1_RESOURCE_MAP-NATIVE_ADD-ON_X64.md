@@ -1128,6 +1128,78 @@ Antes del congelado, con el mismo add-on (compilado a las 02:26):
 - Sin probar: x3, x5 y x6; que el juego recree el dispositivo D3D12 al reiniciar NGX; un juego con su propio Streamline (si ya esta cargado se rechaza; si se carga justo entre la seleccion y el parche, tambien se redirigiria).
 - `FakeMichau/dlssg-to-xefg` build-29 y `MFG-Unlocker` 1.8.1 estan descargados, sin ejecutar: la primera opcion funciono.
 
+## E1.14f - Comparativa del demo: NativeSR frente a nativo, estirado, DLSS, FSR 3.1 y XeSS (2026-12-26, sesion `869a904b`, Opus 5.6 + worker Sonnet 5.6) ✅✅ (medida; codigo cerrado con la ronda de diagnostico, seccion siguiente)
+
+Salida 1920x1080. Calidad = 1280x720 y Ultra Rendimiento = 640x360, tamanos reales leidos del programa. Escena del banco completa, fotogramas 113 a 120. Referencia: la misma escena a 3840x2160 reducida en luz lineal. Media de los paneos en horizontal, vertical y las dos diagonales. PSNR en dB: mas es mejor.
+
+| Fila | PSNR escena | Nitidez de bordes (1 = referencia) | PSNR del HUD | FPS sin tope | Latencia ms |
+|---|---|---|---|---|---|
+| Nativo sin AA | 33,52 | 0,93 | 41,92 | 577 | 3,27 |
+| Nativo + TAA del demo | 28,43 | 0,54 | 36,69 | 542 | 3,49 |
+| Calidad, estirado de Windows | 28,51 | 0,48 | 22,90 | 1057 | 1,53 |
+| Calidad, NativeSR (f1) | 28,76 | 0,59 | 23,25 | 998 | 1,69 |
+| Calidad, DLSS | 30,25 | 0,80 | 35,98 | 604 | 3,01 |
+| Calidad, FSR 3.1 | 28,32 | 0,64 | 34,66 | 500 | 3,49 |
+| Calidad, XeSS (`xess_12`) | 29,80 | 0,57 | 36,22 | 371 | 3,94 |
+| Ultra Rendimiento, estirado | 25,20 | 0,28 | 19,03 | 1193 (limite de CPU) | 0,45 |
+| Ultra Rendimiento, NativeSR (f1) | 25,17 | 0,32 | 19,04 | 1140 (limite de CPU) | 0,57 |
+| Ultra Rendimiento, DLSS | 28,66 | 0,69 | 33,55 | 835 | 2,08 |
+| Ultra Rendimiento, FSR 3.1 | 24,44 | 0,44 | 31,81 | 679 | 2,43 |
+| Ultra Rendimiento, XeSS | 27,12 | 0,48 | 33,72 | 458 | 3,44 |
+
+- **NativeSR (f1)** es algo mas nitido que el estirado, pero en error medio casi empata: +0,25 dB en Calidad y -0,03 dB en Ultra Rendimiento, con algo mas de parpadeo. Cuesta unos 0,11 ms. El HUD se dibuja a la resolucion baja y pierde lineas finas. Es la marca que f3 debe superar.
+- **DLSS** es el mejor en los dos modos. **FSR 3.1** queda por debajo de NativeSR en el promedio por particulas y cristal, que se mueven sin motion vectors ni mascara reactiva: deja estelas (mapa de error con la camara quieta, `errmap.ps1`). En geometria fija es mas nitido. Si algun ajuste del add-on influye, sin investigar.
+- La escena es ligera (1,7 ms por fotograma nativo): el coste fijo de FSR y XeSS pesa mas que lo que ahorra bajar la resolucion. En un juego pesado la relacion de FPS cambia; se vera en Baldur's Gate 3.
+- Trampa de medida: sin permiso de tearing, la ventana del demo se queda en 240 FPS (2 x 120 Hz). Las cifras de 240 FPS de f1 son ese tope. Todas las filas de velocidad usan ahora la opcion `tearing`.
+- Comprobado: las filas espaciales se capturan con la escena detenida y muestran el mismo fotograma que las demas (MAD 0,002-0,007; con un fotograma de diferencia, 15-16). Caso `compare` PASS en `run-20261226-053621`, 7/7 fallos provocados detectados; banco 41/41 en `run-20261226-054241` con el demo cambiado.
+- Limites: una escena y un PC; las filas de pixeles 0 a 47 no se miden (barra del controlador; medidas despues dentro del add-on, seccion siguiente); el parpadeo es aproximado. DLSS = `nvngx_dlss.dll` local 310.9.16.0. Datos por region y direccion en `..\E1.14f-notes\compare-demo\table.csv`; imagenes en `..\E1.14f-notes\comparativas\demo\` y en el album.
+
+## E1.14f - Ronda de diagnostico con el banco de escenas y cierre de la comparativa (2026-12-26, Opus 5.6 + worker Sonnet 5.6) ✅✅ (solo en el demo; ningun juego real)
+
+Pedida por el usuario (prompt P4j, paso 1). Cierra tambien el codigo de la "Comparativa del demo" de arriba.
+
+**Que escribe cada efecto** (caso `writes`, `run-20261226-143258`; fotograma 40, 1920x1080, camara quieta y paneo horizontal; tabla completa en `writes.csv` y `..\E1.14f-notes\diag\REPORT.md`):
+
+| Efecto | Profundidad | Vector de movimiento | Vector del juego en esos pixeles |
+|---|---|---|---|
+| Vigas, cables, pared (control) | si | si (cables y pared: cero con camara quieta, como debe ser) | correcto |
+| Particulas, fuego, cristal | no | no | equivocado en todos los pixeles con vector verdadero (error medio 1,5 a 9,4 px; en el fuego, el 90 % de sus pixeles lo tiene) |
+| Luces y sombras, fijas y dinamicas | no | no | correcto para la superficie; el color cambia |
+| HUD opaco y translucido | no | no | correcto con camara quieta; 4 a 5 px de error en paneo |
+| HUD movil | no | no | 0,65 px con camara quieta; 5,3 px en paneo |
+
+- **Mascaras:** ninguna. El demo no entrega mascara reactiva, de transparencia ni de sesgo.
+- **DLSS de la comparativa:** la `nvngx_dlss.dll` local 310.9.16.0 (lista de modulos del proceso). El ensayo A3 de f2 uso el modelo del controlador, porque su ejecutable no esta en el perfil de prueba.
+- **Observadores del add-on:** el localizador de HUD no ve el HUD del banco (solo reconoce texturas que el juego marca). El autor de profundidad acierta en vigas, cables y pared; no puede nombrar particulas, fuego ni cristal, que se dibujan despues de la pasada observada.
+- **Salida de NativeSR capturada dentro del add-on** (`OPTISCALER_ADDON_NATIVESR_CAPTURE`, apagada por defecto). Filas 0 a 47, media de los cuatro paneos: 37,39 dB en Calidad y 33,61 en Ultra Rendimiento; parpadeo 1,61 y 1,72. Filas 48 en adelante: parpadeo en movimiento 3,18 y 3,85, igual que en la comparativa, que sostenia cada fotograma (con camara quieta es 0,93 y 1,28).
+
+**Revision en frio (Sonnet) antes de congelar:** 14 observaciones. 11 defectos provocados, arreglados y repetidos; los demas quedan como limites. Los tres mas serios estaban en el harness: una comprobacion pasaba sin datos validos, otra con imagenes de distinto tamano, y repetir el analisis reescribia `writes.csv` en la evidencia (no llego a pasar con una corrida real).
+
+Congelado: 10 archivos, sin cambios al terminar (`FREEZE_INTACT`). Binarios: add-on `4818ff6d...480d`, proxy `42d787f8...0d57`, demo `877b4cd9...a03f`. Salida en `..\E1.14f-notes\close-compare\results.txt`.
+
+| Prueba | Corrida | Resultado |
+|---|---|---|
+| Banco de escenas, con capas | `run-20261226-142823` | PASS 41/41 |
+| Diagnostico (`writes`, `capture`) | `run-20261226-143258` | PASS 2/2 |
+| Comparativa, con PresentMon | `run-20261226-143818` | PASS 1/1 |
+| NativeSR, con capas, en cuatro partes | `run-20261226-144204`, `run-20261226-144831`, `run-20261226-145310`, `run-20261226-145843` | 40 casos distintos en PASS |
+| Menu, con capas | `run-20261226-150353` | PASS 22/22 |
+| FG oficial con PresentMon | `run-20261226-151333` | 7 PASS + 2 `ONLY_X2`, como en el cierre anterior |
+| FSR-FG x2/x4 en caliente | `run-20261226-152209` | PASS |
+| XeFG x2/x4 en caliente | `run-20261226-152409` | PASS |
+| Imagen visible (2), evaluacion ffx_12, observadores (2), nucleo, ciclo de vida, creaciones | `run-20261226-152612` a `-153310` | PASS (ciclo de vida 3/3) |
+| Regresion con vista inversa | `regression-20261226-153524.md` | sin fallos; suite `run-20261226-153752` PASS 18/18 (`shader-bindings` encendido) |
+| Suite con el add-on activo | `run-20261226-154340` | PASS 18/18 |
+| Fallos provocados del diagnostico y de la comparativa | `close-compare\diag-mutations.log`, `close-compare\compare-mutations.log` | 15/15 y 7/7 detectados, con el codigo congelado y sobre las corridas de esta tabla |
+| Fallos provocados del banco | `close-compare\bench-mutations.log` | 61/61 detectados |
+| Mutaciones generales, en dos mitades | `close-compare\mutations-0.log`, `-1.log` | 179/179 mueren (90 + 89), controles 16/16 y 17/17 |
+
+- Golden `strict_diff=0` en el ciclo; esquema correcto en las 30 corridas (`close-compare\golden-schema.txt`). `check_map_table.py` avisa de `-143258` y `-143818` ("no logger_shutdown") porque no busca en sus subcarpetas; comprobado aparte: sus 51 logs del add-on cierran limpios.
+- **Lectura de logs:** mecanica completa mas manual de lo destacado, 30 corridas contra su referencia. Ninguna linea sospechosa que no este en la referencia. Lo nuevo son identificadores de ventana, tiempos, rutas temporales y filas de PresentMon.
+- `nsr-bicubic` salio UNVERIFIED en `run-20261226-144204` porque el reparto dejo fuera las imagenes con las que compara; repetido en `run-20261226-144831`, PASS. `run-20261226-142335` termino sus 41 casos, pero Claude Code paro la tarea por falta de memoria antes de cerrar la corrida; se conserva y se repitio entera.
+
+**Limites:** una escena sintetica y un PC. La captura solo funciona si NativeSR se elige al arrancar. El formato no admitido de la captura se provoco por inyeccion, no con un juego HDR. `Test-AddonDepthOwner.ps1` no sirve con el banco encendido (2812 pixeles del dibujo que la repeticion del demo no incluye).
+
 ## Previsto: E1.14 y E1.15 (2026-12-21) ⚙️ (sin ejecutar, salvo E1.14-prep, E1.14a, E1.14b1, E1.14e1, E1.14b2, E1.14e1b, E1.14f1, el grupo 1 del banco de escenas y la FG por encima de x2)
 
 - **E1.13 (cierre):** ejecutada; ver la seccion "E1.13 - Cierre" (evidencia, criterios y lo que queda pendiente).
@@ -1135,6 +1207,7 @@ Antes del congelado, con el mismo add-on (compilado a las 02:26):
   - "Autor de cada píxel" (idea del usuario, aprobada el 2026-12-22; redactada por Opus 5.6): **hecho**, ver la sección "E1.14-prep".
 - **E1.14e** (pedida por el usuario el 2026-12-23; redactada por Opus 5.6; partida el mismo dia: e1, sin FG, va despues de E1.14b1 y cierra 1_A; e2, con FG, va despues de E1.14f1-f3 desde el 2026-12-25; alcance de e1 aprobado, el de e2 por ensenar al usuario antes de programar)**:** salida visible, panel en ReShade y eleccion de upscaler/FG en el add-on. Detalle: plan, E1.14e.
 - **E1.14e1b** (propuesta del usuario, 2026-12-24; redactada por Opus 5.6; aprobada por el usuario el 2026-12-25, en 1_B, adelantada a E1.14c por el usuario; cerrada el mismo dia, ver "E1.14e1b - Cierre"): abrir el menu original de OptiScaler desde un boton en la pestana de ReShade o con la tecla Insert.
+- **E1.14f3, segundo intento** (decision del usuario, 2026-12-26; redactada por Opus 5.6; ronda de diagnostico hecha, el resto sin ejecutar): ronda de diagnostico con el banco de escenas, detector de camara quieta, HUD y mira separados con opciones, vectores del propio juego y pruebas con y sin V-sync. Tambien, del usuario: tope de 240 FPS del demo quitado solo al medir velocidad o latencia; FSR 4 no oficial en las pruebas; lo aprendido del HUD guardado en disco por juego y resolucion; niveles de calidad de NativeSR (propuesta); al final de 1_B, "Motor de movimiento de NativeSR" con AeonSR, EDAA y FrameWarp. Detalle: `ARCHITECTURE_PLAN.md`, "E1.14f", y prompt P4j.
 - **E1.15** (propuesta por el usuario; detalle de Opus 5.6; pendiente)**:** puentes x64 por API de juego (DX9, DX10, DX11, DX12, Vulkan) y DX9-DX12 hacia Vulkan. Mide compatibilidad; el rendimiento se compara al final del proyecto (paso 7 "Comparar").
 - Comprobado en este PC, solo por cabecera PE, DLL importada o `config.ini` (sin ejecutar los juegos con el add-on): x64 `bg3.exe` (Vulkan), `bg3_dx11.exe` (D3D11), `re8.exe` y `re9.exe` (DirectX 12). Resident Evil 4 (2005) y el lanzador de Resident Evil 5 son x86: fuera de E1.15. Falta un juego x64 confirmado para DX9 y DX10.
 - Comentarios de `Harness.Assert.Hud.ps1` y `Harness.Assert.GBuffer.ps1` corregidos tras cerrar E1.11c (solo comentarios, sin cambio de logica): su fecha es posterior a las corridas de la ronda 4; E1.13 las repite.
