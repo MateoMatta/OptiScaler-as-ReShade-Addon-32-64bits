@@ -4,11 +4,68 @@ Escrito por Opus 5.6. Lee primero `CLAUDE.md`, la memoria (`MEMORY.md`), este ar
 Evidencia y límites de lo cerrado: `STAGE1_RESOURCE_MAP-NATIVE_ADD-ON_X64.md`, sección "E1.13 - Cierre". El traspaso anterior está en git:
 `git log -- STAGE1_HANDOFF-NEXT_STEPS.md`.
 
-## Traspaso T4j (2026-12-26, sesión `869a904b`, Opus 5.6; sustituye a T4i, que no se usó; RECIBIDO el 2026-12-26 por la sesión siguiente, en marcha): lo vigente, leer primero
+## Traspaso T4k (2026-12-26, sesión `b1aaf39f`, Opus 5.6; sustituye a T4j): lo vigente, leer primero
+
+**Dónde estamos:** parte 1_B, E1.14f, segundo intento de f3. Pausa pedida por el usuario. Ningún worker, prueba ni juego en marcha. No hay código sin commit; todo lo de f3 está fuera de los repos, en `..\E1.14f-notes\f3`. El add-on no cambió desde `c1110754`.
+
+| Punto de P4j | Estado |
+|---|---|
+| 0, 1 y 2 (documentos, diagnóstico y cierre de la comparativa, investigación) | Hechos; app `cf7a1cf2`, demo `bca6b5d` |
+| 3 (f3 fuera del add-on) | B1 y B2 hechas y verificadas aparte; **B3 a medias y sin verificar**. Sin hacer: d) cámara desde constant buffers, h) GPU y coste, entrada interna única, decisión de integrar, y Rendimiento y Ultra rendimiento con los métodos de B2 y B3 (en B1 se midieron solo con `allE`: DLSS M y FSR 4.1.1b) |
+| 4 (vectores del juego) | Sonda hecha y probada solo en el demo, sin verificador aparte; **ningún juego abierto** |
+| 5 (HUD y mira), 6 (parada), 7 | Sin empezar |
+
+**Resultados de f3** (dB de la escena frente a NativeSR + EASU, en movimiento / quieta; DLSS preset M; condiciones de `f2\BRIEF-A3.md`):
+
+| Método | Fotogramas 349-366 (B2) | Fotogramas 501-518, otra posición de cámara (B3) |
+|---|---|---|
+| `allNE`: cualquier juego (color con HUD, profundidad, flujo, jitter) | +1,39 / +1,88; cumple a, b y d | **+0,81 / +2,05; d NO se cumple (fuego -2,2)** |
+| `allE2`: además, imagen real sin HUD | +1,90 / +2,12; cumple a, b y d | +1,25 / +2,21; cumple a, b y d |
+
+- **Corrección:** "la versión para cualquier juego cumple 3 de las 4 condiciones" solo vale para los fotogramas de B2. En la tercera posición falla también d. `allE2` sí mantiene a, b y d en las dos.
+- **c (parpadeo con cámara quieta):** no la cumple nada. En los fotogramas de B2: NativeSR 0,88, `allNE` 1,36, `allE2` 1,24, vectores verdaderos del juego 1,13. En B3 (ajuste): DLSS sin composición 1,38 y con ella 1,52, contra 0,93 de NativeSR: el suelo es el propio DLSS, y arreglar la composición no basta. Van 4 intentos de 5.
+- **De B3 se conserva** `sm=1 smT=10` (`Es`): parpadeo 1,49 → 1,45 y nada empeora; se eligió después de puntuar. **Se rechaza** la mezcla con historial (`tb`): `Ex` y `Efin` rompen d (fuego -2,9, cristal -2,3). `NEfin` también falla d, pero `allNE` ya la fallaba sin ella.
+- **Sombra del HUD que cambia** (`allNE`): error 9-11 → 6,1-6,6 con `hr=6 hrg=96 hra=30` (5,58 antes del cambio); empeora algo el parpadeo quieto (1,55 → 1,60). Medido solo con `allNE` + `hr`.
+- **Otros upscalers:** ninguno cumple a en movimiento con `allNE`, salvo FSR 4.1.1b (DLL no oficial), que falla b y d. FSR 3.1 falla b y d.
+- **Error corregido por el verificador de B2:** el "paso 2" de B2 no cambiaba ningún píxel, así que no se probó allí. El "8,5 % de píxeles que se repiten" no se reproduce.
+- El preset M solo se activa con la `nvngx_dlss.dll` local 310.9.16 y el nombre de exe del perfil de prueba; falta saber si un juego normal puede usarlo.
+- Límite: escena sintética, 18 fotogramas por conjunto, sin tiempos y sin juegos.
+
+**Sonda para juegos (`f3\gamevec`):** add-on pasivo aparte (`vecprobe.addon64`) y analizador. En el demo: 0 respuestas equivocadas en 9 grabaciones y 8 fallos provocados; se abstiene con la cámara quieta. Los umbrales se ajustaron con esas mismas grabaciones. El caso "HUD en capa propia" nunca apareció. Cargada sin grabar, coste dentro del ruido.
+
+**Baldur's Gate 3, listo para empezar:**
+- Copia de partidas y ajustes hecha y comprobada (116 archivos, SHA256): `f3\gamevec\bg3-backup-20261226`. Nada copiado todavía a la carpeta del juego; `bin` no contiene `dxgi.dll`, `ReShade.ini` ni la sonda.
+- Pasos en `f3\gamevec\README-USE.md`: copiar los 4 archivos de `bg3-kit` a `bin`, sin OptiScaler; grabar con la cámara en movimiento, una tanda con DLSS Calidad (referencia) y otra con DLSS apagado y TAA; después borrar esos archivos y los que crean, y devolver los ajustes.
+- Ajustes del usuario que hay que devolver: Medio, 1920x1080, 120 Hz, AntiAliasing=3, modo ventana. Partida: "Continuar" o "Sótano de los Zhentarim - 14 h 02 m".
+- El juego mata su proceso al salir y no escribe `logger_shutdown`: esperar a `record_written` antes de cerrarlo. Había 5,5 GB de RAM libres con otra ronda en marcha.
+
+**Lo que dijo el usuario en esta sesión:**
+- Pantalla: usarla cuando haga falta sin esperar, aunque esté navegando; decir cuándo empieza y cuándo queda libre. P4j pide además avisar antes de abrir cada juego.
+- FG por encima de x2 también en juegos reales, como en el demo.
+- FSR 4 no oficial en la RTX 5070, autorizado en estas pruebas. Microsoft Edge si se abre un navegador.
+- `..\E1.14f-notes\free-ram.ps1` pasa Mem Reduct y cierra solo su ventana de aviso.
+- Ideas para los límites de E1.14f: dos prototipos hechos, sin verificar aparte ni integrar (`f3\limits\REPORT.md`): bordes del fotograma generado 22,19 → 23,17 dB (Opus 5.6 lo propone para f4), y elección de profundidad.
+
+**Preguntas para el usuario, en la parada del punto 6:** si acepta el parpadeo con cámara quieta a cambio del detalle, ya que los vectores del juego tampoco cumplen c; si se gasta el quinto intento; si se adopta el ajuste de brillo `lf=24` (hasta +0,4 dB con el modelo de DLSS del controlador).
+
+| Dónde leer | Datos |
+|---|---|
+| `..\E1.14f-notes\PROMPT-P4k.txt` y `PROMPT-P4j.txt` | prompt vigente y el que amplía |
+| `f3\b3\REPORT-B3.md`, "Continue" | comandos para terminar B3 |
+| `f3\b2\REPORT-B2.md`, `f3\b1\REPORT-B1.md` y `f3\BRIEF-B1.md` a `-B3.md` | métodos, tablas y encargos |
+| `f3\gamevec\REPORT-V1.md` y `README-USE.md` | sonda y uso en un juego |
+| `f3\b2-check\VERDICT-B2.md` | veredicto de la verificación de B2 |
+| `f3\research\REPORT.md` | AeonSR, EDAA, FrameWarp, ANR, NVIDIA, AMD, Intel y licencias |
+| `..\E1.14f-notes\comparativas\demo\` | imágenes `f3_b1`, `f3_b2` y `f3-limites` |
+| Mapa, "E1.14f - Ronda de diagnostico..." | cierre de la comparativa y límites |
+
+Rutas `f3\...` relativas a `..\E1.14f-notes`. Datos grandes: `f3\b1` unos 110 GB en disco (`b1\vec`, 86), `b2` unos 13, `b3` 21 (`b3\vec`, 12 GB, se puede regenerar), `gamevec\recs` unos 8, `f2` 65 (el usuario pidió conservar los de f2). `f3\b2-check\data` contiene enlaces de carpeta hacia `b2\data`: un borrado recursivo ahí podría llevarse los datos de B2.
+
+## Traspaso T4j (2026-12-26, sesión `869a904b`, Opus 5.6; recibido y aplicado en parte): historia; lo vigente es T4k
 
 **Dónde estamos:** parte 1_B. Cerrado y subido: banco de escenas grupo 1 (app `b07096ab`, demo `26f5bda`) y FG por encima de x2 (app `c1110754`, demo `2ae7b565`). Ninguna prueba, worker ni proceso nuestro en marcha, salvo una segunda copia de Mem Reduct que el usuario puede cerrar.
 
-**Actualización (2026-12-26, sesión siguiente):** pasos 0, 1 y 2 de P4j hechos; la comparativa y la ronda de diagnóstico están cerradas (mapa, "Ronda de diagnostico"). Sigue el paso 3, con `..\E1.14f-notes\f3\BRIEF-B1.md`. El párrafo siguiente es historia.
+**Actualización (2026-12-26, sesión siguiente):** pasos 0, 1 y 2 de P4j hechos; la comparativa y la ronda de diagnóstico están cerradas (mapa, "Ronda de diagnostico"). Sigue el paso 3, con `..\E1.14f-notes\f3\BRIEF-B1.md`. Ronda B1 hecha y verificada (supera a NativeSR + EASU; falla el parpadeo con cámara quieta), ronda B2 hecha y verificada (versión para cualquier juego: 3 de 4 condiciones), ronda B3 (`f3\BRIEF-B3.md`) y sonda para juegos (`f3\gamevec`) en marcha. En B1 se probó también la mejora i) (copias de la imagen antes y después de lo transparente; `research\REPORT.md`, sección 8). FG por encima de x2 autorizada también en juegos reales (usuario, 2026-12-26). Prototipos para los límites de E1.14f (bordes y elección de profundidad), sin integrar: `..\E1.14f-notes\f3\limits\REPORT.md`. El párrafo siguiente es historia.
 
 **Sin commit, no perder (nada de `git checkout`, `restore`, `clean` ni `stash pop`):** código de la comparativa, solo en el demo: `donut/src/app/dx11/DeviceManager_DX11.cpp` (`tearing`), `ngx_dlss_demo/DemoMain.cpp` (`quality=`, `sr_render`), `ngx_dlss_demo/SceneBench.cpp` (`layers=`), `dx11-diagnostic-harness-V3.ps1`, `harness/Harness.Cases.ps1`, nuevos `harness/Harness.Compare.ps1` y `Harness.CompareLib.ps1`. Probado: caso `compare` PASS (`run-20261226-053621`), 7/7 fallos provocados, banco 41/41 (`run-20261226-054241`). Falta: congelar, pasada de cierre, mutaciones generales, golden, esquema, lectura de logs y double-check. También hay documentos sin commit en los dos repos. El add-on no cambió desde `c1110754`.
 

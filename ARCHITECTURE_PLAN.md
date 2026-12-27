@@ -716,6 +716,7 @@ Pedido por el usuario el 2026-12-21; estructura propuesta por Opus 5.6. Esta sec
 | `d7d88c35` | Opus 5.6 | cierre de E1.14-prep (commit y push) | P4c | `STAGE1_HANDOFF-NEXT_STEPS.md`, "Estado en vivo" + P4d |
 | `42aee7cd` a `2fdea951` | Opus 5.6 | E1.14a a E1.14f1 y banco de escenas | P4d a P4g | ver "Estado de los traspasos" (T4d a T4h) |
 | `869a904b` | Opus 5.6 | cierre del banco de escenas, FG por encima de x2, comparativa y ensayos de f2 | P4h | `STAGE1_HANDOFF-NEXT_STEPS.md`, T4i y T4j + P4i y P4j |
+| `b1aaf39f` | Opus 5.6 | cierre de la comparativa y del diagnóstico, investigación, f3 rondas B1 a B3 (B3 a medias), sonda para juegos | P4j | `STAGE1_HANDOFF-NEXT_STEPS.md`, T4k + P4k |
 
 Las conversaciones completas se exportan a la carpeta de Handover, fuera del repo.
 
@@ -743,7 +744,8 @@ Idea del usuario (2026-12-21); redactado por Opus 5.6. Estados, en orden:
 | T4g | `4027c7a9` → sesión nueva | cerrar E1.14f1 y seguir con el banco de escenas, f2, f3, E1.14e2 y f4 | P4g | aplicado en f1 (cerrada); el resto pasó a T4h |
 | T4h | `2fdea951` → sesión nueva | cerrar el banco de escenas (grupo 1) y seguir con la comparativa del demo, f2, f3 y Baldur's Gate 3 | P4h | recibido; banco de escenas (grupo 1) y FG por encima de x2 cerrados; el resto, en marcha |
 | T4i | `869a904b` → sesión nueva | cerrar la comparativa, segundo intento de f3, f3 con los vectores del juego, HUD y mira | P4i | sustituido por T4j el mismo día, sin llegar a usarse |
-| T4j | `869a904b` → sesión nueva | lo de T4i más las decisiones del usuario al revisarlo | P4j | recibido (2026-12-26); en marcha |
+| T4j | `869a904b` → sesión nueva | lo de T4i más las decisiones del usuario al revisarlo | P4j | recibido (2026-12-26); puntos 0 a 2 cerrados, el resto pasó a T4k |
+| T4k | `b1aaf39f` → sesión nueva | terminar B3, vectores del juego en Baldur's Gate 3 y How to Fish, HUD y mira | P4k | listo |
 | T5 | `ef7e7b56` → sesión de la Etapa 2 | Etapa 2 (S2.0 en adelante) | P5 | sustituido por T6 el 2026-12-22, sin llegar a usarse |
 | T6 | `ef7e7b56` → sesión de planificación con Fable | viabilidad de las formas A a E, y plan y contrato de la Etapa 2, sin código | P6b (sustituye a P6) | listo |
 | T7 | sesión de Fable → sesión que implemente | Etapa 2 (S2.0 en adelante) | P7 | por generar |
@@ -1061,6 +1063,23 @@ Dónde: separación, detección, Automático, prueba de viabilidad de b) y filtr
 REGLAS: las de CLAUDE.md. Avísame cuando necesites la pantalla y cuando quede libre. Usa Mem Reduct entre pruebas si falta RAM. No borres nada de harness-runs. Cada arreglo se cierra solo si una prueba provocó antes su fallo. Al cerrar cada parte: double-check, documentos sincronizados, commit y push con el mismo mensaje en los dos repos. Salidas de comandos cortas y recortes pequeños en las capturas, para gastar menos contexto.
 ```
 
+**P4k** — escrito en `b1aaf39f` (Opus 5.6) a petición del usuario; continúa P4j, que sigue vigente en lo no hecho.
+
+```text
+Continúa E1.14f en la rama 1B_Add-on_x64_DX9-DX12_Vulkan (app y demo). Lee CLAUDE.md, la memoria, STAGE1_HANDOFF-NEXT_STEPS.md empezando por "Traspaso T4k", la sección "E1.14f" de ARCHITECTURE_PLAN.md y E1.14f-notes\PROMPT-P4j.txt, que sigue vigente entero salvo lo que ya está hecho. Usa fable-mode v6.6 (workers y verificadores Sonnet, nunca Haiku), stage-harness y matta-prove-it-loop.
+
+HECHO DE P4j: puntos 0, 1 y 2, cerrados y subidos (app cf7a1cf2, demo bca6b5d). Punto 3: rondas B1 y B2 verificadas aparte; B3, a medias y sin verificar.
+
+TRABAJO, EN ESTE ORDEN
+1. Termina la puntuación de B3 (comandos en E1.14f-notes\f3\b3\REPORT-B3.md, "Continue"; unos 30 minutos, sin pantalla). Después, un verificador Sonnet en frío para B3.
+2. Punto 4 de P4j: Baldur's Gate 3 (bg3_dx11.exe) con la sonda de E1.14f-notes\f3\gamevec (README-USE.md). Avísame antes de abrirlo. Después, How to Fish.
+3. Lo que falta del punto 3 de P4j: d) cámara desde constant buffers; h) paso a la GPU y coste; Rendimiento y Ultra rendimiento con los métodos de B2 y B3; una sola entrada interna para vectores, profundidad, jitter, máscara de HUD y confianza; y decidir con los números si se integra en el add-on.
+4. Punto 5 de P4j (HUD y mira).
+5. PARADA del punto 6 de P4j: capturas y números del demo y de los juegos, con lo que cumple y lo que no, y las preguntas pendientes de T4k. Espera mi visto bueno antes del punto 7.
+
+REGLAS: las de CLAUDE.md y las de P4j.
+```
+
 ### Ramas por etapa (regla del usuario, 2026-12-22)
 
 Cada etapa trabaja en una rama con el **mismo nombre** en la app y en el demo.
@@ -1192,3 +1211,9 @@ Cada cambio dice **quién lo propuso** (usuario o modelo con versión) y **quié
 - 2026-12-26 (decisiones del usuario; redactado por Opus 5.6): traspaso T4j y prompt P4j (sustituyen a T4i / P4i): detección, definición y método para HUD y mira; AeonSR, EDAA y FrameWarp como motores elegibles al final de 1_B; tope de 240 FPS del demo solo se quita al medir velocidad o latencia; los volcados de f2 se conservan.
 - 2026-12-26 (decisiones y propuestas del usuario; redactado por Opus 5.6): T4j recibido; niveles de calidad de NativeSR (propuesta), persistencia en disco de lo aprendido sobre HUD y mira, Reflex 2 a la espera de código oficial y licencia MIT de xBR confirmada (sección "E1.14f").
 - 2026-12-26 (Opus 5.6 + Sonnet 5.6): ronda de diagnóstico con el banco de escenas y comparativa del demo, cerradas; investigación de código para f3 en `..\E1.14f-notes\f3\research\REPORT.md`.
+- 2026-12-26 (sugerencia del usuario: mirar cómo lo resuelven otros; idea de Opus 5.6; en prueba en la ronda B1): **f3, mejora i)**, copiar la imagen antes del primer dibujo transparente, antes del HUD y al final, y sacar de sus diferencias la máscara de partículas, fuego y cristal y la capa de HUD (método de FSR y de TSR de Unreal). Detalle: `..\E1.14f-notes\f3\research\REPORT.md`, sección 8.
+- 2026-12-26 (decisión del usuario; redactada por Opus 5.6; sin ejecutar): **FG por encima de x2 también en juegos reales**, igual que en el demo: x2 → x4 → x2 en caliente, con las DLL de comunidad de XeFG y FSR-FG, cuando toquen las pruebas de FG con juegos. Siguen las reglas de juegos: sin conexión, sin anti-cheat, copia previa y restaurar al terminar.
+- 2026-12-26 (pedido del usuario: ideas para los límites previstos de E1.14f, crearlas e investigarlas; Opus 5.6): dos prototipos fuera del add-on. **Bordes:** elegir entre los vectores vecinos el que cuadra en los dos fotogramas reales sube la escena de 22,19 a 23,17 dB y baja los píxeles malos de los bordes del 30,0 al 17,4 % (6 movimientos reservados). **Profundidad:** selector automático sin fallos, pero se abstiene demasiado fuera de los datos de ajuste (22 de 36). **Latencia:** ideas sin programar; van con la latencia de NativeSR y f4. Propuesta para f4, sin integrar. Detalle: `..\E1.14f-notes\f3\limits\REPORT.md`.
+- 2026-12-26 (Opus 5.6 + Sonnet 5.6): **f3, ronda B1**, fuera del add-on, confirmada por un verificador independiente. DLSS (preset M) con detector de cámara quieta, máscara y HUD aparte: +1,25 dB en movimiento y +1,83 con cámara quieta frente a NativeSR + EASU (media de 8 movimientos; en el paneo horizontal, solo +0,38). Sin imágenes extra del juego: +1,05 / +1,72, pero falla en fuego y partículas. Ninguno cumple la condición de parpadeo con cámara quieta (1,84 contra 0,92); causas halladas: vectores que no son cero y píxeles pegados con jitter. **Ronda B2** en marcha para arreglarlo. Informes: `..\E1.14f-notes\f3\b1\REPORT-B1.md`, `..\E1.14f-notes\f3\BRIEF-B2.md`.
+- 2026-12-26 (Opus 5.6 + Sonnet 5.6): **f3, ronda B2**, verificada aparte con fotogramas nuevos. Versión para cualquier juego (sin imágenes extra; DLSS preset M): +1,39 dB en movimiento y +1,88 con cámara quieta frente a NativeSR + EASU, mejora en los 9 movimientos y cumple 3 de las 4 condiciones; falla el parpadeo con cámara quieta (1,36 contra 0,88; con los vectores del juego, 1,13) y deja una sombra tenue de unos 8 fotogramas en el HUD que cambia. Un arreglo del parpadeo no llegaba a actuar: **ronda B3**. En paralelo, sonda para juegos reales (`f3\gamevec\BRIEF-V1.md`), primero en el demo. Informe: `..\E1.14f-notes\f3\b2\REPORT-B2.md`.
+- 2026-12-26 (pausa pedida por el usuario; Opus 5.6 + Sonnet 5.6): traspaso **T4k** y prompt **P4k**. **Corrección de B2:** en una tercera posición de cámara (ronda B3, a medias y sin verificar) la versión para cualquier juego da +0,81 / +2,05 dB y falla también d (fuego -2,2); con la imagen real sin HUD, +1,25 / +2,21 y cumple a, b y d. El parpadeo con cámara quieta viene sobre todo del propio DLSS. Sonda para juegos probada solo en el demo; ningún juego abierto. Detalle: `STAGE1_HANDOFF-NEXT_STEPS.md`, T4k.
