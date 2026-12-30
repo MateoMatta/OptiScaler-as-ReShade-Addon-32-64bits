@@ -39,3 +39,5 @@ Fixed rules (apply to every stage):
 - Never busy-wait (`until ...; do :; done`) or sleep-poll; use background-task notifications or `timeout`.
 - Never start long background `sleep N` timers as a wait fallback, and before your final report make sure no background shell
   or timer you started is still running (2026-12-21: leftover `sleep 580..1700` and one idle bash kept finished workers "alive" up to ~86 min).
+- Deleting your own files: write the full path, or `"${VAR:?}/file"`; a bare `$VAR/...` is refused by a built-in safety check. If a command is blocked, do not leave the step out:
+  correct its form and repeat it, or report it as not done. Never look for another way to delete what the project hook protects (harness-runs).

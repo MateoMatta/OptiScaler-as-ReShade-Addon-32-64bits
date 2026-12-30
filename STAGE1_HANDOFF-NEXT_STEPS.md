@@ -4,9 +4,82 @@ Escrito por Opus 5.6. Lee primero `CLAUDE.md`, la memoria (`MEMORY.md`), este ar
 Evidencia y límites de lo cerrado: `STAGE1_RESOURCE_MAP-NATIVE_ADD-ON_X64.md`, sección "E1.13 - Cierre". El traspaso anterior está en git:
 `git log -- STAGE1_HANDOFF-NEXT_STEPS.md`.
 
-## Traspaso T4k (2026-12-26, sesión `b1aaf39f`, Opus 5.6; sustituye a T4j): lo vigente, leer primero
+## Estado de la sesión `46298c1f` (2026-12-29, Opus 5.6): lo vigente, leer antes que T4l
+
+- **Hecho:** punto 1 de P4l. Baldur's Gate 3 y How to Fish grabados, analizados y restaurados; Steam, en línea. Copias: `f3\gamevec\bg3-user-20261227`, `bg3-backup-20261226`, `htf-backup-20261229`. Resultados y fallos corregidos: `f3\gamevec\REPORT-V2.md`.
+> **Traspaso vigente: `..\E1.14f-notes\PROMPT-P4p.md`** (sustituye a P4o). Texto literal para la sesión nueva: "Lee ..\E1.14f-notes\PROMPT-P4p.md (estado) y ..\E1.14f-notes\PROMPT-P4n.md (orden de trabajo) y continúa con la ronda B5."
+>
+> P4p recibido el 2026-12-30 (sesión `6e6d2a1f`). Decisión: cámara del juego, selector de tres opciones excluyentes: **Prudente [predeterminado]** (`rawv=0.05`) | Preciso (`rawv=0.2`) | Solo la imagen, sin cámara del juego; decidido por el usuario el 2026-12-30 (Prudente como base, a propuesta de Opus 5.6; las otras dos como opciones, a propuesta del usuario).
+>
+> **Round B5, live state (2026-12-30, session `2b1fe5c7`, then `6e6d2a1f`):** read `..\E1.14f-notes\f3\b5\STATE.md` first: parts, checks, decisions, what is running, how to resume.
+
+- **Parada del punto 6: respondida por el usuario el 2026-12-29. No se integra todavía; antes, ronda B5.** **Estado actual: `..\E1.14f-notes\PROMPT-P4p.md` (leer primero)**; orden de trabajo en `PROMPT-P4n.md` y detalle en `PROMPT-P4m.md`. **La investigación ya llegó y está leída; B5 empezó el 2026-12-30 en la sesión `2b1fe5c7`: briefs e informes en `..\E1.14f-notes\f3\b5` (`BRIEF-B5.md`; `speed`, `behave`, `camera`).** Investigación original (tenerla en cuenta en los planes, pedido del usuario): `G:\Otros ordenadores\Mi PC\Migracion PCSX2 - Archivos de Documentos - y Juegos - Otros - Backup\Documentos de proyecto Optiscaler wrapper reshade\Para Claude y-o la IA - Handover\investigacion-tecnica-reescalado.md`, igual que `f3\b5\investigacion-duet.md`. El PC está libre. Orden de sub-etapas: `ARCHITECTURE_PLAN.md`, "Orden vigente de la Etapa 1". Entorno de Python con numpy, scikit-image y FLIP: `..\E1.14f-notes\pyenv`.
+- (Texto de la parada) Material: `f3\stop`. Nada en marcha. Sin commit (la sub-etapa no está cerrada).
+- **Ronda B4 y punto 5, verificados aparte:** `f3\b4\gpu`, `f3\b4\sizes`, `f3\hud`, cada uno con su `-check`; las correcciones van al principio de cada informe y mandan sobre el resto.
+- **Decisión propuesta: no integrar todavía en el add-on.** Falta: fuego y parpadeo con cámara quieta; 24-29 ms por fotograma; al fallar, vuelve a EASU con jitter y parpadea; un panel que aparece de golpe deja ver la escena vieja 8 fotogramas; `f3_input.h` a medias; cortes falsos que reinician el historial.
+- **Almacenamiento:** fases 1 a 3 hechas (`..\E1.14f-notes\storage\REPORT.md`); los archivos enlazados no se editan en su sitio.
+- **Punto 5 (HUD y mira), prototipo hecho y verificado:** `f3\hud\REPORT-HUD.md`, recortes en `f3\hud\crops`.
+- **Dato nuevo sobre How to Fish:** en las sesiones del usuario del 27 y el 29, NativeSR cargó bien, pero el juego estaba a 1920x1080 o en una ventana de su mismo tamaño: nunca llegó a escalar. Probado a 1280x720 el 2026-12-29: **el juego ignora esa resolución** (sin bordes y a pantalla completa pide 1920x1080; en ventana, la ventana mide lo mismo), así que NativeSR no tiene nada que escalar. Además, al cambiar en caliente a pantalla completa, NativeSR se salta la segunda swapchain (`already_wrapped`). Detalle y dos vías: `f3\nsr-htf\REPORT.md`.
+- **Decisiones del usuario:** `ARCHITECTURE_PLAN.md`, sección 9, entrada del 2026-12-29 (sesión `46298c1f`).
+
+## Traspaso T4l (2026-12-29, sesión `6b3df0b1`, Opus 5.6; sustituye a T4k): lo vigente, leer primero
+
+**Dónde estamos:** parte 1_B, E1.14f, segundo intento de f3. Ningún worker, prueba ni juego en marcha. El código no cambió en esta sesión; hay documentos sin commit en la app. Todo lo de f3 está en `..\E1.14f-notes\f3`.
+
+| Punto de P4k | Estado |
+|---|---|
+| 1. Terminar B3 | Hecho y verificado aparte. El verificador halló dos fallos en el informe, ya corregidos (`f3\b3\REPORT-B3-END.md`, `f3\b3-check\VERDICT-B3.md`) |
+| 2. Baldur's Gate 3 | A medias: 6 grabaciones con DLSS Calidad, 1 analizada. Faltan la tanda con DLSS apagado y TAA, y restaurar. How to Fish, sin empezar |
+| 3. Ronda B4 (`f3\BRIEF-B4.md`) | Cámara: hecha, sin verificador aparte. GPU: a medias. Tamaños: sin empezar |
+| 4. HUD y mira; 5. parada | Sin empezar |
+
+**Resultados** (dB frente a NativeSR + EASU, en movimiento / quieta; tercera posición de cámara, que es la que decide; DLSS preset M):
+- `Es` (con la imagen real sin HUD): +1,25 / +2,26; cumple a, b y d. `NEs` (cualquier juego): +0,81 / +2,10; cumple a y b, no d (fuego quieto -2,2).
+- c con cámara quieta no la cumple nada: 1,45 y 1,50 contra 0,87 de NativeSR. No probado: pegar, mezclar o acumular en todos los píxeles quietos (candidato al quinto intento).
+- Cámara desde constant buffers, solo en el demo: 30 de 30 pares, error medio 0,0016-0,033 píxeles. Punto débil: si el jitter se quita con el signo equivocado, lo acepta en 30 de 35.
+- Sonda en Baldur's Gate 3, grabación `005500`: vectores y jitter encontrados y correctos según la llamada de DLSS del propio juego; el HUD va en **capa propia**; la profundidad elige la textura correcta, pero se abstiene ("camera did not move enough").
+
+**Lo que hay que deshacer en Baldur's Gate 3** (el proceso estaba cerrado el 2026-12-29):
+- En `bin`, añadido por la sonda o por ReShade: `dxgi.dll`, `vecprobe.addon64`, `vecprobe.ini`, `vecprobe.log`, `ReShade.ini`, `ReShade.log`, `steam_appid.txt` y quizá `vecprobe.trigger` y `ReShadePreset.ini`. Comparar con `f3\gamevec\recs-bg3\bin-before.txt` y copiar antes los logs.
+- Ajustes originales: ventana sin bordes, 1920x1080, 120 Hz, buffering triple, escalado No, antialiasing DLAA, preset Medio. Ahora: V-sync desactivada y DLSS Calidad. Puede que el usuario haya jugado después: mirar los ajustes y partidas actuales y no restaurar a ciegas.
+- Steam quedó en modo desconectado; se reinició el 29. Comprobarlo.
+
+**Avisos:** `f3\HOLD` existe: borrarlo sin juego abierto antes de seguir con la GPU. El worker de GPU era `a1a392038b6c03a5d`; en otra sesión, uno nuevo que lea `f3\b4\gpu\PLAN.md`. `f3\b2-check\data` tiene accesos directos a `b2\data`: nunca un borrado recursivo ahí. El hook de proyecto también frena scripts de solo lectura que nombren harness-runs y usen una variable `rd`, `ri` o `del` a principio de línea.
+
+**Pedidos nuevos del usuario (2026-12-29):**
+- 32 GB de RAM; Mem Reduct solo cuando quede cerca del 10 % libre.
+- Propuesta de almacenamiento en `STAGE1_STORAGE_PROPOSAL-HARNESS_RUNS.md`: **sin aprobar, no ejecutar.** Unos 307 GB recuperables con enlaces, sin borrar nada; los harness-runs ocupan solo 30 GB.
+- Efectos nuevos para el demo: propuesta en `ARCHITECTURE_PLAN.md`, "Efectos futuros del demo". **Recordársela al cerrar la Etapa 1; no hacerla antes.**
+- Pidió cómo instalar `OptiScaler.addon64` con NativeSR en un juego; se le respondió. Binario: `x64\Release\a\OptiScaler.addon64` (SHA256 `4818ff6d...480d`). La copia de `bin\ngx_dlss_demo` del demo es del 18 de diciembre: no usarla.
+
+**Preguntas para la parada:** si acepta el parpadeo con cámara quieta a cambio del detalle; si se gasta el quinto intento; si se adopta `lf=24`.
+
+**Por hacer al cerrar:** anotar en los dos README las herramientas nuevas (`score3p.py`, `samecheck.py`, `nesh.py`, `bg3cam.py`, sonda v2) y el commit de la sub-etapa.
+
+| Dónde leer | Datos |
+|---|---|
+| `..\E1.14f-notes\PROMPT-P4l.md`, `PROMPT-P4k.txt`, `PROMPT-P4j.txt` | prompt vigente y los que amplía |
+| `..\E1.14f-notes\f3\b4\cam\REPORT.md` | cámara desde constant buffers |
+| `..\E1.14f-notes\f3\gamevec\README-USE.md` | uso de la sonda; la versión corregida está en `v2\` |
+| "Traspaso T4k", aquí abajo | métodos y resultados anteriores |
+
+**Prompt P4l (literal):**
+
+> Continúa E1.14f en la rama 1B_Add-on_x64_DX9-DX12_Vulkan (app y demo). Lee CLAUDE.md, la memoria, STAGE1_HANDOFF-NEXT_STEPS.md empezando por "Traspaso T4l", la sección "E1.14f" de ARCHITECTURE_PLAN.md y E1.14f-notes\PROMPT-P4j.txt y PROMPT-P4k.txt, que siguen vigentes salvo lo que ya está hecho. Usa fable-mode v6.6 (workers y verificadores Sonnet, nunca Haiku), stage-harness y matta-prove-it-loop.
+>
+> En este orden:
+> 1. Baldur's Gate 3: analiza las 5 grabaciones que faltan y averigua por qué la profundidad se abstiene. Avísame antes de abrirlo, graba con DLSS apagado y TAA, devuelve mis ajustes, quita del juego solo lo que añadió la sonda y vuelve a poner Steam en línea. Después, How to Fish.
+> 2. Ronda B4: borra f3\HOLD cuando no haya ningún juego abierto, termina la parte de GPU y la de tamaños (Rendimiento y Ultra rendimiento), y pasa un verificador en frío por B4 y por la sonda. Decide con números si se integra en el add-on.
+> 3. Punto 5 de P4j (HUD y mira).
+> 4. PARADA del punto 6 de P4j: capturas y números del demo y de los juegos, lo que cumple y lo que no, y las preguntas pendientes. Espera mi visto bueno antes del punto 7.
+>
+> Almacenamiento: no ejecutes STAGE1_STORAGE_PROPOSAL-HARNESS_RUNS.md hasta que yo lo apruebe. No borres ninguna corrida.
+
+## Traspaso T4k (2026-12-26, sesión `b1aaf39f`, Opus 5.6; sustituye a T4j): historia; lo vigente es T4l
 
 **Dónde estamos:** parte 1_B, E1.14f, segundo intento de f3. Pausa pedida por el usuario. Ningún worker, prueba ni juego en marcha. No hay código sin commit; todo lo de f3 está fuera de los repos, en `..\E1.14f-notes\f3`. El add-on no cambió desde `c1110754`.
+
+**Actualización (2026-12-27, sesión `6b3df0b1`, Opus 5.6):** T4k recibido. B3 terminada de puntuar (`f3\b3\REPORT-B3-END.md`), en verificación aparte. Ronda B4 en marcha (`f3\BRIEF-B4.md`: cámara desde constant buffers, paso a la GPU con entrada interna única, y Rendimiento y Ultra rendimiento). Lo de abajo es el estado al recibirlo.
 
 | Punto de P4j | Estado |
 |---|---|
